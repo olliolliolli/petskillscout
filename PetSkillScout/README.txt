@@ -206,6 +206,12 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.214
+- Quests: quests written for both factions in AllTheThings are imported (+242 entries, e.g.
+  Corruption of Earth and Seed in Maraudon); items made from a quest reward count as rewards
+  (Rhok'delar); raid quest rewards follow the Raids switch in the Gear tab.
+- Data update 2026-11-28: AllTheThings commit c5eb800; learned data from the game.
+
 3.7.213
 - Data update 2026-11-28: AllTheThings commit 14e61d4; learned data from the game.
 
