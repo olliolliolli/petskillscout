@@ -1,7 +1,7 @@
 -- Quests of WoW Forever (generated, do not edit by hand).
 -- Data: AllTheThings by the ATT team (https://github.com/ATTWoWAddon/AllTheThings),
 -- Forever database, MIT licence - the licence text is in QuestDB-LICENSE.txt.
--- Source commit 14e61d4. Fields: g quest giver NPC, ob start object, x/y/m giver position (0-100, uiMapID),
+-- Source commit c5eb800. Fields: g quest giver NPC, ob start object, x/y/m giver position (0-100, uiMapID),
 -- l minimum level, s faction, rc races, cl classes, p previous quests (pn: how many of them),
 -- a alternative quests, b breadcrumb, r repeatable, sk skill line needed, mr {faction, reputation}, d dungeon / raid,
 -- o objectives (n kill, i item, o object, x other), ox/oy/om first objective position, i rewards, hol holiday event ID (calendar; -1 unknown), n name.
@@ -5051,8 +5051,8 @@ PSS.QuestDB = {
 [97275]={g=3347,x=56.4,y=33.2,m=1454,l=9,s="H",i={929,3385},n="Whuut's the Rush"},
 [97277]={g=2756,x=28.7,y=67.5,m=1426,l=4,s="A",o="in",ox=27.3,oy=62.8,om=1426,i={277977},n="Grund and Gozwin"},
 [97279]={g=3143,x=42,y=68.4,m=1411,s="H",o="i",n="Wayward Weapons"},
-[97281]={l=7,s="H",n="A Simmering Storm"},
-[97282]={g=3293,x=46.4,y=23,m=1411,l=7,s="H",p={97281},o="i",i={281274,287060},n="Stormy Potential"},
+[97281]={l=7,n="A Simmering Storm"},
+[97282]={g=3293,x=46.4,y=23,m=1411,l=7,p={97281},o="i",i={281274,287060},n="Stormy Potential"},
 [97284]={g=5642,x=66.4,y=11.4,m=1443,l=30,s="A",o="nnnn",n="Vahlarriel's Vengeance"},
 [97286]={cl={8},n="Research Access"},
 [97287]={g=2410,x=61.6,y=20.85,m=1424,l=24,s="H",p={96984},d=1,n="Shrewd Negotiations"},
