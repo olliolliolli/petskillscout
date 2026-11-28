@@ -268,6 +268,13 @@ try("upgraded quest rewards", function()
   local has = false
   for _, v in ipairs(q and q.i or {}) do if v == 18713 then has = true end end
   ok(has, "Stave of the Ancients lists Rhok'delar")
+  -- A raid quest: its rewards follow the "Raids" switch, both of them alike.
+  local lok = G:Get(18715)
+  ok(r.raid and lok and lok.raid, "Rhok'delar and Lok'delar are raid rewards")
+  -- One quest written for both factions: two quests, real name, each its side.
+  local h, a2 = PSS.QuestDB[7064], PSS.QuestDB[7065]
+  ok(h and a2 and h.s == "H" and a2.s == "A", "Corruption of Earth and Seed: a quest per faction")
+  ok(h and h.n == "Corruption of Earth and Seed", "no (H) in the quest name")
 end)
 
 print(string.format("passed %d, failed %d", pass, fail))

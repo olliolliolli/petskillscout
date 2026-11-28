@@ -95,7 +95,9 @@ local function AddQuestRewards()
           if ok then
             local lvl = math.max(r.l or 1, from or 0)
             local rec = {id = id, n = it.n, slot = inv[1], q = it.q, lvl = lvl, req = lvl, st = {}, fac = r.s,
-              src = {{t = "q", n = r.n, f = r.s}}, forever = true}
+              src = {{t = "q", n = r.n, f = r.s}}, forever = true,
+              -- Quests of a raid (QuestDB d=2): only with raids included.
+              raid = r.d == 2 or nil}
             byId[id] = rec
             bySlot[rec.slot] = bySlot[rec.slot] or {}
             table.insert(bySlot[rec.slot], rec)

@@ -67,7 +67,7 @@ PSS.QuestData = {
     inames={[17686]="Master Hunter's Bow", [17687]="Master Hunter's Rifle"}},
   {key="highland", kind="ranged", lvl=46, side="H", zone="The Hinterlands",
     name="Return to Primal Torntusk", quests={7847}, items={19114}, inames={[19114]="Highland Bow"}},
-  {key="maraudon", kind="ranged", lvl=45, zone="Desolace", tag="dungeon", inst="Maraudon", unconfirmed=true,
+  {key="maraudon", kind="ranged", lvl=45, zone="Desolace", tag="dungeon", inst="Maraudon",
     name="Corruption of Earth and Seed", quests={7064}, final={7064, 7065}, items={17753},
     inames={[17753]="Verdant Keeper's Aim"}},
   -- Levels 51-60 -------------------------------------------------------------

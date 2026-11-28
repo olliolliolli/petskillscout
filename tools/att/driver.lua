@@ -113,7 +113,7 @@ local function walk(node, ctx, depth)
     c = {}
     for k, v in pairs(ctx) do c[k] = v end
     if node.mapID then c.map = node.mapID end
-    if node.instanceID then c.inst = node.instanceID end
+    if node.instanceID then c.inst = node.instanceID; c.raid = rawget(node, "isRaid") and true or nil end
     if node.maps and not node.questID then c.maps = node.maps end
   end
   -- Holiday content (ROOTS.Holidays, or a node with an event): seasonal NPCs
@@ -124,6 +124,23 @@ local function walk(node, ctx, depth)
   if ev or (ctx.root and ROOTS and ctx.root == tostring(ROOTS.Holidays) and not c.holiday) then
     if c == ctx then c = {}; for k, v in pairs(ctx) do c[k] = v end end
     c.holiday = ev or c.holiday or -1
+  end
+  -- One quest written for both factions: {allianceQuestData = q(A, ...),
+  -- hordeQuestData = q(H, ...), lvl, groups...}. Each becomes a quest of its
+  -- own with the shared fields plus its own (giver, position) and its faction.
+  local aq, hq = rawget(node, "allianceQuestData"), rawget(node, "hordeQuestData")
+  if type(aq) == "table" or type(hq) == "table" then
+    for _, pair in ipairs({{aq, ALLIANCE_ONLY}, {hq, HORDE_ONLY}}) do
+      local q, races = pair[1], pair[2]
+      if type(q) == "table" then
+        local m = {}
+        for k, v in pairs(node) do if k ~= "allianceQuestData" and k ~= "hordeQuestData" then m[k] = v end end
+        for k, v in pairs(q) do m[k] = v end
+        if m.races == nil then m.races = races end
+        walk(m, c, depth + 1)
+      end
+    end
+    return
   end
   if rawget(node, "questID") then
     count = count + 1

@@ -90,7 +90,8 @@ for _, id in ipairs(ids) do
     if type(n.minReputation) == "table" and tonumber(n.minReputation[1]) then
       f[#f + 1] = "mr={" .. tonumber(n.minReputation[1]) .. "," .. (tonumber(n.minReputation[2]) or 0) .. "}"
     elseif n.minReputation then f[#f + 1] = "mr={0,0}" end
-    if ctx.inst or ctx.root == "Instances" then f[#f + 1] = "d=1" end
+    -- d=1 dungeon, d=2 raid (ATT isRaid on the instance).
+    if ctx.inst or ctx.root == "Instances" then f[#f + 1] = ctx.raid and "d=2" or "d=1" end
     -- Objectives (n kill, i item, o object, other) and the first objective position; rewards.
     local obj, ox, items = {}, nil, {}
     for _, ch in ipairs(rawget(n, "groups") or {}) do
@@ -136,7 +137,8 @@ for _, id in ipairs(ids) do
     if ox then f[#f + 1] = string.format("ox=%s,oy=%s,om=%d", num(ox[1]), num(ox[2]), ox[3]) end
     if #items > 0 then f[#f + 1] = "i=" .. arr(items) end
     if Q[id].holiday then f[#f + 1] = "hol=" .. num(Q[id].holiday) end
-    if QNAME[id] then f[#f + 1] = "n=" .. string.format("%q", ForeverName(QNAME[id])) end
+    -- ATT marks the two halves of a both-factions quest "(A)" / "(H)": not part of the name.
+    if QNAME[id] then f[#f + 1] = "n=" .. string.format("%q", (ForeverName(QNAME[id]):gsub(" %([AH]%)$", ""))) end
     lines[#lines + 1] = string.format("[%d]={%s},", id, table.concat(f, ","))
     stats.kept = stats.kept + 1
   end
