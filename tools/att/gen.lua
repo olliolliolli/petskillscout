@@ -105,6 +105,14 @@ for _, id in ipairs(ids) do
           if not ox and type(oc) == "table" and oc[3] then ox = oc end
         elseif ch.itemID and not removed(ch.timeline) and not ch.u then
           if type(ch.itemID) == "number" then items[#items + 1] = ch.itemID end
+          -- Items made from the reward (Ancient Rune Etched Stave -> Rhok'delar):
+          -- ATT keeps them inside the reward item's groups.
+          -- Only upgrades of the reward (it has a cost), not bag contents.
+          for _, sub in ipairs(rawget(ch, "cost") and rawget(ch, "groups") or {}) do
+            if type(sub) == "table" and type(sub.itemID) == "number" and not removed(sub.timeline) and not sub.u then
+              items[#items + 1] = sub.itemID
+            end
+          end
         end
       end
     end
@@ -156,7 +164,7 @@ for _, l in ipairs(lines) do
   local is = l:match(",i=(%b{})")
   if is then for v in is:gmatch("%d+") do need[tonumber(v)] = true end end
 end
-for _, v in ipairs({18713, 7064}) do need[v] = nil end
+for _, v in ipairs({7064}) do need[v] = nil end
 local iids = {}
 for v in pairs(need) do if IDB[v] then iids[#iids + 1] = v end end
 table.sort(iids)

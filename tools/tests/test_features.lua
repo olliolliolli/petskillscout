@@ -259,5 +259,16 @@ try("gossip dark text codes", function()
   ok(fs:GetText() == "|cffffd100Gold title|r", "light codes are kept")
 end)
 
+-- 12. Rewards made from a quest reward (Ancient Rune Etched Stave -> Rhok'delar) --
+try("upgraded quest rewards", function()
+  local G = PSS.Gear
+  local r = G:Get(18713)
+  ok(r and r.slot == "ranged" and #G:Sources(r) > 0, "Rhok'delar is a ranged quest reward in the Gear tab")
+  local q = PSS.QuestDB[7636]
+  local has = false
+  for _, v in ipairs(q and q.i or {}) do if v == 18713 then has = true end end
+  ok(has, "Stave of the Ancients lists Rhok'delar")
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
