@@ -275,8 +275,8 @@ function T:MapPoints(mapID)
   for _, p in ipairs(self.SPOTS) do
     out[#out + 1] = {p[1], p[2], icon, "1. " .. self:ItemName(), PSS:L("tashkalSpot")}
   end
-  -- Step 2, like a quest turn-in: the "?" where the figurine is used.
-  out[#out + 1] = {self.LANTERN.x, self.LANTERN.y, "Interface\Icons\Spell_Fire_Fire", "2. " .. self.LANTERN_NAME, PSS:L("tashkalUseHere"), "QuestTurnin"}
+  -- Step 2: a lantern icon (bigger) where the figurine is used.
+  out[#out + 1] = {self.LANTERN.x, self.LANTERN.y, "Interface\Icons\INV_Misc_Lantern_01", "2. " .. self.LANTERN_NAME, PSS:L("tashkalUseHere"), true}
   return out
 end
 
@@ -286,18 +286,9 @@ function T:UpdateMap()
   local pts = self:MapPoints(mapID)
   for i, p in ipairs(pts) do
     local pin = self:MapPin(i, canvas)
-    local atlas = p[6] and pin.icon.SetAtlas and pcall(pin.icon.SetAtlas, pin.icon, p[6])
-    if atlas then
-      pin.icon:SetTexCoord(0, 1, 0, 1)
-      pin.ring:Hide()
-      pin:SetSize(24, 24)
-    else
-      pin.icon:SetTexture(p[3])
-      pin.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-      pin.ring:Show()
-      pin:SetSize(14, 14)
-    end
-    pin.step2 = p[6] ~= nil
+    pin.icon:SetTexture(p[3])
+    pin:SetSize(p[6] and 20 or 14, p[6] and 20 or 14)
+    pin.step2 = p[6] == true
     pin.title, pin.sub = p[4], p[5]
     PSS.Map:Place(pin, canvas, p[1], p[2], width, height, scale)
     pin:Show()
@@ -305,17 +296,12 @@ function T:UpdateMap()
   for i = #pts + 1, #mapPins do mapPins[i]:Hide() end
 end
 
--- Minimap: the same spots (gold ring) and the lantern as a turn-in "?".
+-- Minimap: the same spots and the lantern, each in a gold ring.
 function T:MinimapCandidates(mapID)
   local out = {}
   for _, p in ipairs(self:MapPoints(mapID)) do
     local c = {label = p[4], sub = p[5], target = {name = p[4], mapID = mapID, points = {{p[1], p[2]}}}}
-    if p[6] then
-      c.obj, c.turnin = true, true
-      c.icon = PSS.QuestPins and PSS.QuestPins.TURNIN_ICON or p[3]
-    else
-      c.icon, c.color = p[3], GOLD
-    end
+    c.icon, c.color = p[3], GOLD
     out[#out + 1] = c
   end
   return out
