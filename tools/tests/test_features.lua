@@ -91,6 +91,12 @@ try("plates", function()
   PSS.inEncounter = true
   ok(PSS:IsBoss("nameplate1"), "top elite is the boss in an encounter")
   ok(not PSS:IsBoss("nameplate2"), "lower elite is not the boss")
+  -- Urok Doomhowl (LBRS): the boss is a level 60 rare elite, his ogres 54 elites.
+  local urok, ogre = Plate(60, "rareelite"), Plate(54, "elite")
+  plates.nameplate3, plates.nameplate4 = urok, ogre
+  ok(PSS:IsBoss("nameplate3"), "rare elite boss in an encounter (Urok Doomhowl)")
+  ok(not PSS:IsBoss("nameplate4") and not PSS:IsBoss("nameplate1"), "his elites are not the boss")
+  plates.nameplate3, plates.nameplate4 = nil, nil
   PSS.inEncounter = false
   UnitLevel, UnitClassification, UnitCanAttack = oldLevel, oldCls, oldAtk
   UnitExists = function() return false end

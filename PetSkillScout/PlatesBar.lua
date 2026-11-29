@@ -34,7 +34,7 @@ end
 -- not in BossDB.lua, which tools/att/genbosses.py rewrites on every check.
 -- In Forever dungeons a boss looks like trash to addons: no boss1..5 unit,
 -- name and GUID are secret, UnitClassification "elite", UnitIsBossMob false;
--- only the level is readable (boss 47, trash 43-44). ENCOUNTER_START comes
+-- only the level is readable (boss 47, trash 43-44; a boss can be a rare elite - Urok Doomhowl). ENCOUNTER_START comes
 -- before the pull and ENCOUNTER_END after the fight (OneButtonRotation's
 -- bossLog, 2026-11-20). So during an encounter the boss is the hostile elite
 -- with the highest level among the plates.
@@ -48,7 +48,8 @@ local function EncounterTopLevel()
   local top
   for i = 1, 40 do
     local u = "nameplate" .. i
-    if Call(UnitExists, u) and Plain(Call(UnitCanAttack, "player", u)) and Classif(u) == "elite" then
+    local c = Classif(u)
+    if Call(UnitExists, u) and Plain(Call(UnitCanAttack, "player", u)) and (c == "elite" or c == "rareelite") then
       local l = Lvl(u)
       if l and l > 0 and (not top or l > top) then top = l end
     end
@@ -71,7 +72,9 @@ function PSS:IsBoss(unit)
   end
   pcall(function() if id and PSS.BossNPC and PSS.BossNPC[id] then yes = true end end)
   if yes then return true end
-  if self.inEncounter and cls == "elite" and lvl and lvl > 0 and Plain(Call(UnitCanAttack, "player", unit)) then
+  -- (rare elites too: Urok Doomhowl, LBRS, is a level 60 rare elite and his ogres 54 elites - the boss frame
+  -- went on an ogre, 2026-11-28)
+  if self.inEncounter and (cls == "elite" or cls == "rareelite") and lvl and lvl > 0 and Plain(Call(UnitCanAttack, "player", unit)) then
     local top = EncounterTopLevel()
     return top ~= nil and lvl >= top
   end
