@@ -442,6 +442,11 @@ try("feed button", function()
   PC:UpdateButton()
   ok(b:IsShown() and b.food and b.food.id == 8952, "hungry with meat: feeds that meat")
   ok((b.attr or {}).type == "spell" and b.attr["target-bag"] == 0 and b.attr["target-slot"] == 2, "button casts Feed Pet on bag 0 slot 2")
+  -- A Forever-only steak (from the client's own pet food data) is food too.
+  bags[2] = 287973
+  MOCK.Fire("BAG_UPDATE_DELAYED")
+  PC:UpdateButton()
+  ok(b.food and b.food.id == 287973, "Forever item Tender Wolf Steak (287973) is meat for the pet")
   -- Happy: hidden.
   C_PetInfo.GetPetHappiness = function() return 3 end
   PC:UpdateButton()
