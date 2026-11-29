@@ -206,6 +206,15 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.217
+- Ta'shkal: every known Corrupted Cat Figurine spot and the Lonely Lantern on the Mount Hyjal map
+  and minimap (step 1 / step 2 with tips); optional golden aura on the figurine (off by default).
+- Optional aura on the usable object in front of you (off by default).
+- Pet food: the full WoW: Forever food list (378 items, new Forever dishes and meats included); the
+  Feed button also finds food in the reagent bag and, with nothing to eat, says so.
+- Theme: swing timers in the theme style.
+- Data update 2026-11-29: AllTheThings commit 2b41254 (Forever tier 0.5 quests and rewards).
+
 3.7.216
 - Theme minimap: the game's addon menu button joins the addon button bar; coordinates inside the map
   bottom left and a small day/night badge bottom right, both following the map size.
