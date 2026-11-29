@@ -410,6 +410,8 @@ try("interact aura", function()
   PetSkillScoutDB.tashkalBeacon = false; PSS.Minimap._update()
   ok(mmShown() == 0, "minimap: Ta'shkal off and pins off, nothing")
   PetSkillScoutDB.tashkalBeacon = nil; PetSkillScoutDB.minimapPins = nil
+  local np = #MOCK.prints; T:Debug()
+  ok(#MOCK.prints == np + 3, "/pss tashkal prints 3 lines")
   PSS.Nav.PlayerPos = oldPos
   PSS.Nav.DistanceTo, UnitName, C_NamePlate = oldDist, oldName, nil
 end)

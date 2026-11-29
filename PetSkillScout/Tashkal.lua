@@ -111,7 +111,7 @@ function T:Kind()
   name = ok and Plain(name) or nil
   if not name then return nil end
   if self:Enabled() then
-    if name == self:ItemName() or name == "Corrupted Cat Figurine" then return "fig", name end
+    if name == self:ItemName() or name:lower():find("cat figurine", 1, true) then return "fig", name end
     if name == self.LANTERN_NAME and self:HasFigurine() then return "lantern", PSS:L("tashkalLantern") end
   end
   if self:AllOn() then return "any", name end
@@ -328,6 +328,24 @@ if CreateFrame and PSS.Map and PSS.OnlyWithWorldMap then
   driver.pssKey = "TashkalMap"
   PSS:Every(driver, 0.5)
   T._driver = driver
+end
+
+-- /pss tashkal: what the game gives us right now.
+function T:Debug()
+  local goal, lantern = self:Goal()
+  local yards = PSS.Nav and PSS.Nav:DistanceTo(goal.mapID, goal.x, goal.y)
+  local pm, px, py = PSS.Nav and PSS.Nav:PlayerPos()
+  local okN, soft = pcall(UnitName, "softinteract")
+  local plate = self:SoftPlate()
+  local cv = {}
+  for k in pairs(self.CVARS) do cv[#cv + 1] = k:gsub("SoftTarget", "") .. "=" .. tostring(GetCVar and GetCVar(k)) end
+  table.sort(cv)
+  PSS:Print(string.format("Ta'shkal: on=%s all=%s map=%s %.1f %.1f goal=%s yd=%s near=%s",
+    tostring(self:Enabled()), tostring(self:AllOn()), tostring(pm), px or 0, py or 0,
+    lantern and "lantern" or "figurine", yards and string.format("%.0f", yards) or "nil", tostring(self.near)))
+  PSS:Print("soft object: " .. tostring(okN and Plain(soft)) .. ", plate: " .. tostring(plate and (plate.GetName and plate:GetName() or "yes"))
+    .. ", aura: " .. tostring(self.aura and self.aura:IsShown() and self.aura.kind))
+  PSS:Print("game settings: " .. table.concat(cv, " "))
 end
 
 -- Golden line in the figurine's tooltip.

@@ -360,6 +360,10 @@ function PSS.PlateMap()
 end
 SlashCmdList.PETSKILLSCOUT = function(msg)
     msg = (msg or ""):lower()
+    if msg == "tashkal" then
+        if PSS.Tashkal then PSS.Tashkal:Debug() else PSS:Print("Tashkal.lua is not loaded: restart the game (a /reload does not load new files).") end
+        return
+    end
     if msg == "gamepad" then
         if PSS.Gamepad then PSS.Gamepad:Print() end
         return
