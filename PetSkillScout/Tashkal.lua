@@ -273,9 +273,10 @@ function T:MapPoints(mapID)
   local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(self.ITEM))
     or (GetItemIcon and GetItemIcon(self.ITEM)) or "Interface\Icons\Ability_Druid_CatForm"
   for _, p in ipairs(self.SPOTS) do
-    out[#out + 1] = {p[1], p[2], icon, self:ItemName(), PSS:L("tashkalSpot")}
+    out[#out + 1] = {p[1], p[2], icon, "1. " .. self:ItemName(), PSS:L("tashkalSpot")}
   end
-  out[#out + 1] = {self.LANTERN.x, self.LANTERN.y, "Interface\Icons\Spell_Fire_Fire", self.LANTERN_NAME, PSS:L("tashkalLantern")}
+  -- Step 2, like a quest turn-in: the "?" where the figurine is used.
+  out[#out + 1] = {self.LANTERN.x, self.LANTERN.y, "Interface\Icons\Spell_Fire_Fire", "2. " .. self.LANTERN_NAME, PSS:L("tashkalUseHere"), "QuestTurnin"}
   return out
 end
 
@@ -285,8 +286,18 @@ function T:UpdateMap()
   local pts = self:MapPoints(mapID)
   for i, p in ipairs(pts) do
     local pin = self:MapPin(i, canvas)
-    pin:SetSize(14, 14)
-    pin.icon:SetTexture(p[3])
+    local atlas = p[6] and pin.icon.SetAtlas and pcall(pin.icon.SetAtlas, pin.icon, p[6])
+    if atlas then
+      pin.icon:SetTexCoord(0, 1, 0, 1)
+      pin.ring:Hide()
+      pin:SetSize(24, 24)
+    else
+      pin.icon:SetTexture(p[3])
+      pin.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+      pin.ring:Show()
+      pin:SetSize(14, 14)
+    end
+    pin.step2 = p[6] ~= nil
     pin.title, pin.sub = p[4], p[5]
     PSS.Map:Place(pin, canvas, p[1], p[2], width, height, scale)
     pin:Show()
