@@ -447,6 +447,15 @@ try("feed button", function()
   MOCK.Fire("BAG_UPDATE_DELAYED")
   PC:UpdateButton()
   ok(b.food and b.food.id == 287973, "Forever item Tender Wolf Steak (287973) is meat for the pet")
+  -- Raw meat in the reagent bag (bag 5), nothing in the normal bags.
+  bags[2] = nil
+  C_Container.GetContainerNumSlots = function(b) return (b == 0 or b == 5) and 4 or 0 end
+  C_Container.GetContainerItemInfo = function(b, s)
+    if b == 5 and s == 3 then return {itemID = 12208, stackCount = 3, iconFileID = 1} end
+  end
+  MOCK.Fire("BAG_UPDATE_DELAYED")
+  PC:UpdateButton()
+  ok(b.food and b.food.id == 12208 and b.attr["target-bag"] == 5 and b.attr["target-slot"] == 3, "Tender Wolf Meat in the reagent bag: feeds from bag 5")
   -- Happy: hidden.
   C_PetInfo.GetPetHappiness = function() return 3 end
   PC:UpdateButton()

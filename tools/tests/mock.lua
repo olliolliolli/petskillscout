@@ -132,6 +132,8 @@ function GetItemInfo(id)
 end
 function GetItemCount(id) return MOCK.owned[id] or 0 end
 C_Item = {}
+-- Forever has one reagent bag (bag 5).
+Constants = {InventoryConstants = {NumReagentBagSlots = 1}}
 C_Map = {
   GetBestMapForUnit = function() return 1429 end,
   GetPlayerMapPosition = function() return nil end,

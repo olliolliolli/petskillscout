@@ -67,6 +67,14 @@ function PC:DietText()
   return table.concat(names, ", ")
 end
 
+-- Carried bags: backpack, the four bag slots and, on clients that have it,
+-- the reagent bag (raw meat is a crafting reagent and often sits there).
+local BAGS = {0, 1, 2, 3, 4}
+if Constants and Constants.InventoryConstants and (Constants.InventoryConstants.NumReagentBagSlots or 0) > 0 then
+  BAGS[#BAGS + 1] = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
+end
+PC.BAGS = BAGS
+
 local function NumSlots(bag)
   if C_Container and C_Container.GetContainerNumSlots then return C_Container.GetContainerNumSlots(bag) or 0 end
   return safe(GetContainerNumSlots, bag) or 0
@@ -116,7 +124,7 @@ function PC:ScanFood(diet)
   if not (diet and PSS.Foods) then return nil end
   local petLevel = (UnitLevel and PSS.Plain(UnitLevel("pet"))) or 1
   local full, partial, total = nil, nil, {}
-  for bag = 0, 4 do
+  for _, bag in ipairs(BAGS) do
     for slot = 1, NumSlots(bag) do
       local id, count, icon, link = ItemAt(bag, slot)
       local food = id and PSS.Foods[id]
@@ -236,7 +244,7 @@ function PC:FeedCheck()
     tostring(HasPet()), tostring(UnitLevel and PSS.Plain(UnitLevel("pet"))),
     tostring(PSS.MyPet and PSS.MyPet.family), tostring(h), tostring(ButtonWanted(h)),
     table.concat(parts, ","), tostring(PetSkillScoutDB and PetSkillScoutDB.feedButton)))
-  for bag = 0, 4 do
+  for _, bag in ipairs(BAGS) do
     for slot = 1, NumSlots(bag) do
       local id, count = ItemAt(bag, slot)
       local food = id and PSS.Foods and PSS.Foods[id]
@@ -247,7 +255,7 @@ function PC:FeedCheck()
   end
   -- Every food, drink or meat in the bags that our list does not know.
   local slots, items = 0, 0
-  for bag = 0, 4 do
+  for _, bag in ipairs(BAGS) do
     for slot = 1, NumSlots(bag) do
       slots = slots + 1
       local id, count, _, link = ItemAt(bag, slot)
