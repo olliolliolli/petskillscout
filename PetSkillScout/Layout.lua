@@ -1917,6 +1917,10 @@ LY.barButtons = barButtons
 local function IsAddonButton(c, lib)
   if mmKeep[c] or c == mmHolder then return false end
   if c == G("PetSkillScoutMinimapButton") then return true end
+  -- The game's addon compartment (the "AddOns" button with the number of
+  -- addons in it, Blizzard_Minimap/Camelot/AddonCompartment.xml): parented to
+  -- MinimapCluster, it stayed over our minimap half faded. A bar button too.
+  if c == G("AddonCompartmentFrame") then return true end
   if lib and lib.objects then
     for _, b in pairs(lib.objects) do if b == c then return true end end
   end
