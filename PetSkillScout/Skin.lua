@@ -1012,7 +1012,63 @@ local function SkinMeter()
   end
 end
 
+-- The game's swing timers (Blizzard_SwingTimer, Forever only): bar art
+-- (ui-swingtimerbar-background / -frame), the pip and the shadow under the
+-- label faded; a flat bar on our dark slot with a thin edge, our font.
+-- Theme off: the game's look comes back (InitializeBarPresentation, anchors).
+local SWING = {{"SwingTimerMainHandFrame", "accent"}, {"SwingTimerOffHandFrame", "offhand"}, {"SwingTimerRangedFrame", "ranged"}}
+local SWING_COL = {offhand = {0.55, 0.70, 0.95}, ranged = {0.45, 0.85, 0.55}}
+local SWING_FONT = "Interface\\AddOns\\PetSkillScout\\Fonts\\NotoSans-Regular.ttf"
+S.swingSkinned = S.swingSkinned or {}
+local function SkinSwingTimers()
+  for _, def in ipairs(SWING) do
+    local f = G(def[1])
+    local bar = f and F(f, "StatusBar")
+    if bar then
+      for _, k in ipairs({"Background", "Border"}) do if F(f, k) then Fade(F(f, k)) end end
+      for _, k in ipairs({"Pip", "TypeLabelShadow"}) do if F(bar, k) then Fade(F(bar, k)) end end
+      pcall(bar.ClearAllPoints, bar)
+      pcall(bar.SetPoint, bar, "TOPLEFT", f, "TOPLEFT", 2, -2)
+      pcall(bar.SetPoint, bar, "BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+      pcall(bar.SetStatusBarTexture, bar, FLAT)
+      local c = SWING_COL[def[2]] or col.accent or {0.86, 0.7, 0.35}
+      pcall(bar.SetStatusBarColor, bar, c[1], c[2], c[3], 1)
+      S:Backdrop(f, "slot", {1, -1, -1, 1})
+      for _, k in ipairs({"TypeLabel", "TimeLabel"}) do
+        local t = F(bar, k)
+        if t and t.SetFont then pcall(t.SetFont, t, SWING_FONT, 11, "OUTLINE") end
+      end
+      S.swingSkinned[f] = true
+      -- The game sets its own bar art again on load / edit mode: ours after it.
+      if not S.swingHooked and type(f.InitializeBarPresentation) == "function" then
+        PSS.HookSecure(f, "InitializeBarPresentation", function(fr)
+          if S.active then pcall(SkinSwingTimers) end
+        end)
+      end
+    end
+  end
+  S.swingHooked = true
+end
+local function UnskinSwingTimers()
+  for f in pairs(S.swingSkinned) do
+    local bar = F(f, "StatusBar")
+    if bar then
+      pcall(bar.ClearAllPoints, bar)
+      pcall(bar.SetPoint, bar, "TOPLEFT", f, "TOPLEFT", 5, -4)
+      pcall(bar.SetPoint, bar, "BOTTOMRIGHT", f, "BOTTOMRIGHT", -5, 4)
+      pcall(bar.SetStatusBarColor, bar, 1, 1, 1, 1)
+      for _, k in ipairs({"TypeLabel", "TimeLabel"}) do
+        local t = F(bar, k)
+        if t and t.SetFontObject and GameFontHighlightSmall then pcall(t.SetFontObject, t, GameFontHighlightSmall) end
+      end
+    end
+    if type(f.InitializeBarPresentation) == "function" then pcall(f.InitializeBarPresentation, f) end
+    S.swingSkinned[f] = nil
+  end
+end
+
 local function SkinWindows()
+  pcall(SkinSwingTimers)
   pcall(SkinLoot)
   pcall(SkinMeter)
   local list = {}
@@ -1724,6 +1780,7 @@ local function Clear()
   Uncrop()
   UnflatBars()
   UnskinMinimap()
+  pcall(UnskinSwingTimers)
 end
 
 function S:Refresh()

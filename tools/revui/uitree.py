@@ -18,7 +18,8 @@ FRAME_TAGS = {"Frame", "Button", "CheckButton", "EditBox", "ScrollFrame", "Slide
               "Browser", "MovieFrame", "ColorSelect", "TabardModel", "CinematicModel", "UnitPositionFrame"}
 EXTRA = ["StaticPopup1", "StackSplitFrame", "ColorPickerFrame", "BankFrame", "PetStableFrame", "TradeSkillFrame",
          "CraftFrame", "OpenMailFrame", "TimeManagerFrame", "SettingsPanel", "ReadyCheckFrame", "BattlefieldFrame",
-         "WorldMapFrame", "QuestLogDetailFrame", "ProfessionsFrame", "PlayerSpellsFrame"]
+         "WorldMapFrame", "QuestLogDetailFrame", "ProfessionsFrame", "PlayerSpellsFrame",
+         "SwingTimerMainHandFrame", "SwingTimerOffHandFrame", "SwingTimerRangedFrame"]
 
 def strip(tag): return tag.replace(NS, "")
 # Any frame-like tag (UIThemeContainerFrame, ...), not only the listed ones.
