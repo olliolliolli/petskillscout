@@ -417,5 +417,37 @@ try("interact aura", function()
   PSS.Nav.DistanceTo, UnitName, C_NamePlate = oldDist, oldName, nil
 end)
 
+-- 15. Feed button: hungry pet, food in the bags or none ---------------------------
+try("feed button", function()
+  local PC = PSS.PetCare
+  local oldExists = UnitExists
+  local bags = {}
+  UnitExists = function(u) return u == "pet" end
+  C_PetInfo = {GetPetHappiness = function() return 1 end, GetPetFoodTypes = function() return {"Meat", "Fish"} end}
+  C_Container = {
+    GetContainerNumSlots = function(b) return b == 0 and 4 or 0 end,
+    GetContainerItemInfo = function(b, s) local id = bags[s]; if id then return {itemID = id, stackCount = 5, iconFileID = 1} end end,
+  }
+  local oldLevel = UnitLevel
+  UnitLevel = function() return 57 end
+  PetSkillScoutDB.feedButton = nil
+  -- Hungry, nothing it eats: grey button with no action.
+  PC:UpdateButton()
+  local b = PetSkillScoutFeedButton
+  ok(b and b:IsShown(), "hungry, no food: the button is shown")
+  ok(b and b.food == nil and (b.attr or {}).type == nil, "hungry, no food: button does nothing")
+  -- Meat for level 55 in bag slot 2: a working button.
+  bags[2] = 8952
+  MOCK.Fire("BAG_UPDATE_DELAYED")
+  PC:UpdateButton()
+  ok(b:IsShown() and b.food and b.food.id == 8952, "hungry with meat: feeds that meat")
+  ok((b.attr or {}).type == "spell" and b.attr["target-bag"] == 0 and b.attr["target-slot"] == 2, "button casts Feed Pet on bag 0 slot 2")
+  -- Happy: hidden.
+  C_PetInfo.GetPetHappiness = function() return 3 end
+  PC:UpdateButton()
+  ok(not b:IsShown(), "happy pet: no button")
+  UnitExists, UnitLevel, C_PetInfo, C_Container = oldExists, oldLevel, nil, nil
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end

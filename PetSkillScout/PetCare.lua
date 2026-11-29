@@ -204,6 +204,11 @@ local function CreateButton()
     GameTooltip:AddLine(PSS:Safe("PetSkillScout"), 0.44, 0.84, 1)
     if self.food then
       GameTooltip:AddLine(PSS:Safe(string.format(PSS:L("feedButtonTip"), PSS.Plain(UnitName("pet")) or "?", self.food.name)), 1, 1, 1, true)
+    else
+      -- Hungry, but nothing in the bags this pet eats (or all of it too low).
+      GameTooltip:AddLine(PSS:Safe(PSS:L("petNoFood")), 1, 0.4, 0.4, true)
+      local diet = PC:DietText()
+      if diet then GameTooltip:AddLine(PSS:Safe(string.format(PSS:L("petDiet"), diet)), 0.8, 0.8, 0.8, true) end
     end
     GameTooltip:AddLine(PSS:Safe(PSS:L("feedButtonDrag")), 0.6, 0.6, 0.6)
     GameTooltip:Show()
@@ -240,6 +245,20 @@ function PC:FeedCheck()
       end
     end
   end
+  -- Every food or drink in the bags that our list does not know.
+  for bag = 0, 4 do
+    for slot = 1, NumSlots(bag) do
+      local id, count, _, link = ItemAt(bag, slot)
+      local classID, subID
+      if id and C_Item and C_Item.GetItemInfoInstant then
+        local r = {pcall(C_Item.GetItemInfoInstant, id)}
+        if r[1] then classID, subID = r[6], r[7] end
+      end
+      if id and classID == 0 and subID == 5 and not (PSS.Foods and PSS.Foods[id]) then
+        PSS:Print(string.format("feed: food not in list %d x%s %s", id, tostring(count), tostring(ItemName(id, link))))
+      end
+    end
+  end
   local best = self:BestFood()
   PSS:Print("feed: best " .. tostring(best and best.id))
 end
@@ -249,15 +268,27 @@ function PC:UpdateButton()
   self.pending = false
   local h = self:Happiness()
   local food = HasPet() and self:BestFood() or nil
-  if not (ButtonWanted(h) and food) then
+  if not ButtonWanted(h) then
     if button then button:Hide() end
     return
   end
   CreateButton()
   button.food = food
-  PSS.SetFeedAttributes(button, food)
-  button.icon:SetTexture(food.icon or "Interface\\Icons\\INV_Misc_Food_14")
-  button.count:SetText(food.count and food.count > 1 and food.count or "")
+  if food then
+    PSS.SetFeedAttributes(button, food)
+    button.icon:SetTexture(food.icon or "Interface\\Icons\\INV_Misc_Food_14")
+    button.icon:SetDesaturated(false)
+    button.count:SetText(food.count and food.count > 1 and food.count or "")
+  else
+    -- No food it eats: a grey button that only explains why (no action).
+    button:SetAttribute("type", nil)
+    button:SetAttribute("spell", nil)
+    button:SetAttribute("target-bag", nil)
+    button:SetAttribute("target-slot", nil)
+    button.icon:SetTexture("Interface\\Icons\\INV_Misc_Food_14")
+    button.icon:SetDesaturated(true)
+    button.count:SetText("")
+  end
   button.mood:SetText(h and PSS:L("happy" .. h) or "")
   local color = h == 1 and {1, 0.3, 0.3} or h == 2 and {1, 0.82, 0.2} or {0.4, 1, 0.4}
   button.mood:SetTextColor(color[1], color[2], color[3])
