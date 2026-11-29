@@ -277,5 +277,43 @@ try("upgraded quest rewards", function()
   ok(h and h.n == "Corruption of Earth and Seed", "no (H) in the quest name")
 end)
 
+-- 13. Newer version notice (same scheme as OneButtonRotation) --------------------
+try("version notice", function()
+  local U = PSS.Update
+  local oldVer, sent = PSS.version, {}
+  PSS.version = "3.7.214"
+  C_ChatInfo = C_ChatInfo or {}
+  C_ChatInfo.SendAddonMessage = function(prefix, msg, dist) sent[#sent + 1] = prefix .. " " .. msg .. " " .. dist end
+  C_ChatInfo.RegisterAddonMessagePrefix = function() end
+  local inInst = false
+  IsInInstance = function() return inInst end
+  local function prints() return #MOCK.prints end
+  MOCK.prints = {}
+  -- An older player in the guild: we answer with ours, nothing in our chat.
+  MOCK.Fire("CHAT_MSG_ADDON", "PSSver1", "V~3.7.100", "GUILD", "Old-Realm")
+  ok(sent[#sent] == "PSSver1 V~3.7.214 GUILD", "older sender gets our version back (got " .. tostring(sent[#sent]) .. ")")
+  ok(prints() == 0, "nothing printed for an older version")
+  -- A made-up far version: ignored.
+  MOCK.Fire("CHAT_MSG_ADDON", "PSSver1", "V~9.0.0", "GUILD", "Liar-Realm")
+  ok(prints() == 0 and PetSkillScoutDB.newerVersion == nil, "a version two majors ahead is ignored")
+  -- A newer one: one line, remembered.
+  MOCK.Fire("CHAT_MSG_ADDON", "PSSver1", "V~3.7.220", "PARTY", "New-Realm")
+  MOCK.Fire("CHAT_MSG_ADDON", "PSSver1", "V~3.7.221", "PARTY", "New2-Realm")
+  ok(prints() == 1 and MOCK.prints[1]:find("3.7.220", 1, true), "one chat line for a newer version")
+  ok(PetSkillScoutDB.newerVersion == "3.7.221", "newest seen is remembered")
+  -- Inside an instance: nothing is sent.
+  inInst = true
+  local n = #sent
+  U.Send("RAID")
+  ok(#sent == n, "nothing sent inside an instance")
+  inInst = false
+  -- Updated since: the reminder clears itself; still older: it reminds.
+  PSS.version = "3.7.222"; U.Remind()
+  ok(PetSkillScoutDB.newerVersion == nil, "reminder cleared after updating")
+  PSS.version = oldVer
+  local en = PSS.Locale.en.newVersion
+  ok(en and select(2, en:gsub("%%s", "")) == 2 and (PSS.Locale.ru or {}).newVersion, "newVersion text in every language")
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end

@@ -221,7 +221,9 @@ local function CheckVersion(who, ver)
   -- Two different players, so one odd client cannot trigger it.
   if n >= 2 then
     warned = true
-    PSS:Print(string.format(PSS:L("netNewVersion"), ver))
+    -- One shared notice (also remembered for the next login): Update.lua.
+    if PSS.Update and PSS.Update.Notify then PSS.Update.Notify(ver)
+    else PSS:Print(string.format(PSS:L("netNewVersion"), ver)) end
   end
 end
 

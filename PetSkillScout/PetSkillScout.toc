@@ -39,6 +39,7 @@ MyPet.lua
 Stable.lua
 RarePets.lua
 Sync.lua
+Update.lua
 Net.lua
 RareTimer.lua
 Route.lua
