@@ -7,7 +7,8 @@
 -- settings, old values saved and put back) and hang our aura on that plate:
 --  * "Aura on usable objects" (off by default): always, every such object;
 --  * Ta'shkal (on by default): only near the figurine, a big golden aura with
---    its name, a golden screen flash and a sound once; with the figurine in the
+--    its name, and a golden screen flash + sound once, only when the game has
+--    really picked the figurine next to you; with the figurine in the
 --    bags the same aura shows on the Lonely Lantern.
 local PSS = PetSkillScout
 local T = {}
@@ -17,7 +18,6 @@ T.ITEM = 276909
 T.FIGURINE = {mapID = 2482, x = 47.0, y = 75.0}
 T.LANTERN = {mapID = 2482, x = 26.5, y = 65.2}
 T.RANGE = 350   -- yards from the spot: game's object picking on
-T.NEAR = 45     -- yards: warning if the plate did not show it first
 T.LANTERN_NAME = "Lonely Lantern"
 local GOLD = {1, 0.82, 0.1}
 local BRIGHT = {1, 0.95, 0.55}
@@ -223,7 +223,6 @@ function T:Tick()
   local want = self.near or self:AllOn() or false
   if self.cvarsOn == nil then self.cvarsOn = PetSkillScoutDB and PetSkillScoutDB.interactSaved ~= nil or false end
   if want ~= self.cvarsOn or (want and not (PetSkillScoutDB and PetSkillScoutDB.interactSaved)) then self:ApplyCVars(want) end
-  if self.near and yards <= self.NEAR and not self:HasFigurine() then self:Warn(self:ItemName()) end
   self:Update()
 end
 

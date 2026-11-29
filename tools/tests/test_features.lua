@@ -342,6 +342,9 @@ try("interact aura", function()
   yards[fk] = 200; soft = nil; T:Tick()
   ok(MOCK.cvars.SoftTargetInteract == "3" and MOCK.cvars.SoftTargetNameplateInteract == "1" and MOCK.cvars.SoftTargetIconGameObject == "1", "near: object picking + plates on")
   ok(not shown() and #MOCK.warnings == 0, "nothing picked yet: no aura, no warning")
+  -- Right on the spot but the figurine is not there (not picked): still silent.
+  yards[fk] = 10; T:Tick(); soft = "Copper Vein"; T:Update()
+  ok(#MOCK.warnings == 0, "on the spot without the figurine: no warning, no sound")
   -- Another object picked: no aura (all-objects option off).
   soft = "Copper Vein"; T:Update()
   ok(not shown(), "other object: no aura while the option is off")
