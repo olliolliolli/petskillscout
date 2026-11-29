@@ -206,6 +206,12 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.215
+- Newer version notice: players with the addon tell each other their version (guild, group); one
+  chat line when a newer one is out, reminded at the next login.
+- Bosses: trash mobs no longer counted as bosses; a rare elite can be the encounter boss.
+- Data update 2026-11-29: AllTheThings commit 83a6cc9; learned data from the game.
+
 3.7.214
 - Quests: quests written for both factions in AllTheThings are imported (+242 entries, e.g.
   Corruption of Earth and Seed in Maraudon); items made from a quest reward count as rewards
