@@ -390,6 +390,27 @@ try("interact aura", function()
   ok(#placed == 0, "map: option off, no pins")
   PetSkillScoutDB.tashkalBeacon = nil
   PSS.Map.GetCanvasInfo, PSS.Map.Place = oldInfo, oldPlace
+  -- Minimap: the same 9, even with the other minimap pins off.
+  local oldPos = PSS.Nav.PlayerPos
+  PSS.Nav.PlayerPos = function() return 2482, 46, 76 end
+  Minimap.GetZoom = function() return 0 end
+  Minimap.GetWidth = function() return 140 end
+  Minimap.GetViewRadius = function() return 100000 end
+  local function mmShown()
+    local n, lantern = 0, false
+    for _, p in ipairs(PSS.Minimap._pins) do
+      if p:IsShown() then n = n + 1; if p.sub == PSS:L("tashkalUseHere") then lantern = true end end
+    end
+    return n, lantern
+  end
+  PetSkillScoutDB.minimapPins = false
+  PSS.Minimap._update()
+  local n, lantern = mmShown()
+  ok(n == 9 and lantern, "minimap: 8 spots + lantern with other pins off (got " .. n .. ")")
+  PetSkillScoutDB.tashkalBeacon = false; PSS.Minimap._update()
+  ok(mmShown() == 0, "minimap: Ta'shkal off and pins off, nothing")
+  PetSkillScoutDB.tashkalBeacon = nil; PetSkillScoutDB.minimapPins = nil
+  PSS.Nav.PlayerPos = oldPos
   PSS.Nav.DistanceTo, UnitName, C_NamePlate = oldDist, oldName, nil
 end)
 

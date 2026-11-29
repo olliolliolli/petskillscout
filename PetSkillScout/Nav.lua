@@ -342,8 +342,18 @@ local function Pin(i)
 end
 
 -- Collects { target, icon, ring color, label, sub } for the player's zone.
+-- Ta'shkal figurine spots and the lantern: their own option (on by default),
+-- shown even when the other minimap pins are off.
+local function TashkalOn() return PSS.Tashkal and PSS.Tashkal:Enabled() end
+local function AddTashkal(list, mapID)
+  if not TashkalOn() then return end
+  local ok, pts = pcall(PSS.Tashkal.MinimapCandidates, PSS.Tashkal, mapID)
+  for _, c in ipairs(ok and pts or {}) do table.insert(list, c) end
+end
+
 local function Candidates(mapID)
   local list = {}
+  if not Enabled() then AddTashkal(list, mapID); return list end
   local R = PSS.RarePets
   if R then
     if not R.entries or #R.entries == 0 then R:Build() end
@@ -425,6 +435,7 @@ local function Candidates(mapID)
         target = {name = q.title, mapID = mapID, points = {{q.x, q.y}}}})
     end
   end
+  AddTashkal(list, mapID)
   if Nav.target and Nav.target.mapID == mapID then
     table.insert(list, {target = Nav.target, icon = "Interface\\Icons\\Ability_Hunter_Pathfinding",
       color = {0.95, 0.77, 0.30}, label = Nav.target.name, sub = PSS:L("arrowTarget"), edge = true})
@@ -542,7 +553,7 @@ end
 
 local cached = {mapID = nil, list = {}}
 local function UpdateMinimap()
-  if not Minimap or not Enabled() then
+  if not Minimap or not (Enabled() or TashkalOn()) then
     for _, p in ipairs(pins) do p:Hide() end
     HideArea()
     return
@@ -665,6 +676,7 @@ end
 
 local driver = CreateFrame("Frame")
 MM._driver = driver
+MM._update = function() cached.mapID = nil; return UpdateMinimap() end
 driver:RegisterEvent("PLAYER_ENTERING_WORLD")
 driver:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 driver:RegisterEvent("ZONE_CHANGED_INDOORS")

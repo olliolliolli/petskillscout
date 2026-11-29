@@ -305,6 +305,22 @@ function T:UpdateMap()
   for i = #pts + 1, #mapPins do mapPins[i]:Hide() end
 end
 
+-- Minimap: the same spots (gold ring) and the lantern as a turn-in "?".
+function T:MinimapCandidates(mapID)
+  local out = {}
+  for _, p in ipairs(self:MapPoints(mapID)) do
+    local c = {label = p[4], sub = p[5], target = {name = p[4], mapID = mapID, points = {{p[1], p[2]}}}}
+    if p[6] then
+      c.obj, c.turnin = true, true
+      c.icon = PSS.QuestPins and PSS.QuestPins.TURNIN_ICON or p[3]
+    else
+      c.icon, c.color = p[3], GOLD
+    end
+    out[#out + 1] = c
+  end
+  return out
+end
+
 if CreateFrame and PSS.Map and PSS.OnlyWithWorldMap then
   local driver = CreateFrame("Frame")
   PSS:OnlyWithWorldMap(driver)
