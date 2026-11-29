@@ -91,6 +91,7 @@ PlatesBar.lua
 RareMap.lua
 RareAlert.lua
 Nav.lua
+Tashkal.lua
 Tooltip.lua
 PetCare.lua
 PetGuard.lua

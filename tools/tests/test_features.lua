@@ -321,5 +321,53 @@ try("version notice", function()
   ok(en and select(2, en:gsub("%%s", "")) == 2 and (PSS.Locale.ru or {}).newVersion, "newVersion text in every language")
 end)
 
+-- 14. Ta'shkal figurine: golden world beacon over it, then over the lantern ------
+try("tashkal beacon", function()
+  local T = PSS.Tashkal
+  local wp, cleared, tracked = nil, 0, nil
+  C_Map.HasUserWaypoint = function() return wp ~= nil end
+  C_Map.GetUserWaypoint = function() return wp end
+  C_Map.SetUserWaypoint = function(p) wp = {uiMapID = p.m, position = {x = p.x, y = p.y}} end
+  C_Map.ClearUserWaypoint = function() wp = nil; cleared = cleared + 1 end
+  UiMapPoint = {CreateFromCoordinates = function(m, x, y) return {m = m, x = x, y = y} end}
+  C_SuperTrack = {SetSuperTrackedUserWaypoint = function(v) tracked = v end}
+  SuperTrackedFrame = CreateFrame("Frame", "SuperTrackedFrame", UIParent)
+  local yards = {}
+  local oldDist = PSS.Nav.DistanceTo
+  PSS.Nav.DistanceTo = function(_, m, x, y) return yards[x .. "," .. y] end
+  local F, L = T.FIGURINE, T.LANTERN
+  local fk, lk = F.x .. "," .. F.y, L.x .. "," .. L.y
+  MOCK.warnings = {}
+  -- Far away: nothing.
+  yards[fk] = 2000; T:Tick()
+  ok(wp == nil and not (T.glow and T.glow:IsShown()), "far: no beacon")
+  -- In range: beacon exactly on the figurine, tracked, golden glow with its name.
+  yards[fk] = 200; T:Tick()
+  ok(wp and wp.uiMapID == 2482 and math.abs(wp.position.x - 0.47) < 1e-6 and math.abs(wp.position.y - 0.75) < 1e-6, "beacon on the figurine (2482 47.0 75.0)")
+  ok(tracked == true, "beacon super-tracked (drawn in the world)")
+  ok(T.glow and T.glow:IsShown(), "golden glow shown over the beacon")
+  ok(#MOCK.warnings == 0, "no warning at 200 yd")
+  -- Close: one warning, not repeated.
+  yards[fk] = 20; T:Tick(); T:Tick()
+  ok(#MOCK.warnings == 1 and MOCK.warnings[1]:find("Corrupted Cat Figurine", 1, true), "one golden warning when close")
+  -- Picked up: beacon moves to the lantern.
+  MOCK.owned[T.ITEM] = 1; yards[lk] = 300; T:Tick()
+  ok(wp and math.abs(wp.position.x - 0.265) < 1e-6 and math.abs(wp.position.y - 0.652) < 1e-6, "with the figurine: beacon on the Lonely Lantern")
+  -- Walk away: our beacon is removed.
+  yards[lk] = 5000; T:Tick()
+  ok(wp == nil and not T.glow:IsShown(), "away: our beacon cleared")
+  -- A waypoint of the player's own is never replaced or cleared.
+  MOCK.owned[T.ITEM] = nil
+  wp = {uiMapID = 1429, position = {x = 0.1, y = 0.1}}
+  yards[fk] = 100; T:Tick(); yards[fk] = 5000; T:Tick()
+  ok(wp and wp.uiMapID == 1429, "player's own waypoint kept")
+  -- Option off: nothing.
+  wp = nil; PetSkillScoutDB.tashkalBeacon = false; yards[fk] = 100; T:Tick()
+  ok(wp == nil, "option off: no beacon")
+  PetSkillScoutDB.tashkalBeacon = nil
+  ok(PSS.Locale.uk.tashkalNear and PSS.Locale.ru.tashkalLantern and PSS.Locale.en.optTashkalHint, "Ta'shkal texts present")
+  PSS.Nav.DistanceTo = oldDist
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
