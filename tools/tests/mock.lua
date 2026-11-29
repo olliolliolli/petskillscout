@@ -50,6 +50,7 @@ local function newObj(kind)
   mt.m_SetPoint = function(self, ...) self.points[#self.points + 1] = {...} end
   mt.m_ClearAllPoints = function(self) self.points = {} end
   mt.m_GetParent = function(self) return self.parent end
+  mt.m_SetParent = function(self, p) self.parent = p end
   mt.m_GetName = function(self) return self.name end
   mt.m_GetFrameLevel = function() return 1 end
   mt.m_GetCenter = function() return 100, 100 end

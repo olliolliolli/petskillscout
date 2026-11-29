@@ -321,52 +321,53 @@ try("version notice", function()
   ok(en and select(2, en:gsub("%%s", "")) == 2 and (PSS.Locale.ru or {}).newVersion, "newVersion text in every language")
 end)
 
--- 14. Ta'shkal figurine: golden world beacon over it, then over the lantern ------
-try("tashkal beacon", function()
+-- 14. Ta'shkal figurine / usable objects: aura on the object's own plate ------
+try("interact aura", function()
   local T = PSS.Tashkal
-  local wp, cleared, tracked = nil, 0, nil
-  C_Map.HasUserWaypoint = function() return wp ~= nil end
-  C_Map.GetUserWaypoint = function() return wp end
-  C_Map.SetUserWaypoint = function(p) wp = {uiMapID = p.m, position = {x = p.x, y = p.y}} end
-  C_Map.ClearUserWaypoint = function() wp = nil; cleared = cleared + 1 end
-  UiMapPoint = {CreateFromCoordinates = function(m, x, y) return {m = m, x = x, y = y} end}
-  C_SuperTrack = {SetSuperTrackedUserWaypoint = function(v) tracked = v end}
-  SuperTrackedFrame = CreateFrame("Frame", "SuperTrackedFrame", UIParent)
   local yards = {}
-  local oldDist = PSS.Nav.DistanceTo
+  local oldDist, oldName = PSS.Nav.DistanceTo, UnitName
   PSS.Nav.DistanceTo = function(_, m, x, y) return yards[x .. "," .. y] end
-  local F, L = T.FIGURINE, T.LANTERN
-  local fk, lk = F.x .. "," .. F.y, L.x .. "," .. L.y
-  MOCK.warnings = {}
-  -- Far away: nothing.
-  yards[fk] = 2000; T:Tick()
-  ok(wp == nil and not (T.glow and T.glow:IsShown()), "far: no beacon")
-  -- In range: beacon exactly on the figurine, tracked, golden glow with its name.
-  yards[fk] = 200; T:Tick()
-  ok(wp and wp.uiMapID == 2482 and math.abs(wp.position.x - 0.47) < 1e-6 and math.abs(wp.position.y - 0.75) < 1e-6, "beacon on the figurine (2482 47.0 75.0)")
-  ok(tracked == true, "beacon super-tracked (drawn in the world)")
-  ok(T.glow and T.glow:IsShown(), "golden glow shown over the beacon")
-  ok(#MOCK.warnings == 0, "no warning at 200 yd")
-  -- Close: one warning, not repeated.
-  yards[fk] = 20; T:Tick(); T:Tick()
-  ok(#MOCK.warnings == 1 and MOCK.warnings[1]:find("Corrupted Cat Figurine", 1, true), "one golden warning when close")
-  -- Picked up: beacon moves to the lantern.
-  MOCK.owned[T.ITEM] = 1; yards[lk] = 300; T:Tick()
-  ok(wp and math.abs(wp.position.x - 0.265) < 1e-6 and math.abs(wp.position.y - 0.652) < 1e-6, "with the figurine: beacon on the Lonely Lantern")
-  -- Walk away: our beacon is removed.
+  local soft, plate = nil, CreateFrame("Frame", "NamePlate9", UIParent)
+  UnitName = function(u) if u == "softinteract" then return soft end return "Tester" end
+  C_NamePlate = {GetNamePlateForUnit = function(u) if u == "softinteract" and soft then return plate end end}
+  local fk, lk = T.FIGURINE.x .. "," .. T.FIGURINE.y, T.LANTERN.x .. "," .. T.LANTERN.y
+  MOCK.cvars.SoftTargetInteract = "1"; MOCK.cvars.SoftTargetNameplateInteract = "0"
+  MOCK.warnings = {}; MOCK.cvarWrites = {}
+  local function shown() return T.aura and T.aura:IsShown() and T.aura.kind end
+  -- Far, option for all objects off: the game's settings are not touched.
+  yards[fk] = 2000; soft = "Copper Vein"; T:Tick()
+  ok(#MOCK.cvarWrites == 0, "far: game settings untouched")
+  ok(not shown(), "far: no aura")
+  -- Near the figurine: object picking with plates on.
+  yards[fk] = 200; soft = nil; T:Tick()
+  ok(MOCK.cvars.SoftTargetInteract == "3" and MOCK.cvars.SoftTargetNameplateInteract == "1" and MOCK.cvars.SoftTargetIconGameObject == "1", "near: object picking + plates on")
+  ok(not shown() and #MOCK.warnings == 0, "nothing picked yet: no aura, no warning")
+  -- Another object picked: no aura (all-objects option off).
+  soft = "Copper Vein"; T:Update()
+  ok(not shown(), "other object: no aura while the option is off")
+  -- The figurine picked: big golden aura on its plate, its name, one warning.
+  soft = "Corrupted Cat Figurine"; T:Update(); T:Update()
+  ok(shown() == "fig" and T.aura:GetParent() == plate, "figurine: aura on the figurine's plate")
+  ok(T.aura.label:GetText() == "Corrupted Cat Figurine", "figurine: name above the aura")
+  ok(#MOCK.warnings == 1, "figurine: one golden warning")
+  -- In the bags: the lantern gets it.
+  MOCK.owned[T.ITEM] = 1; yards[lk] = 100; soft = "Lonely Lantern"; T:Tick()
+  ok(shown() == "lantern", "with the figurine: aura on the Lonely Lantern")
+  -- Away: aura off, the player's settings back.
   yards[lk] = 5000; T:Tick()
-  ok(wp == nil and not T.glow:IsShown(), "away: our beacon cleared")
-  -- A waypoint of the player's own is never replaced or cleared.
-  MOCK.owned[T.ITEM] = nil
-  wp = {uiMapID = 1429, position = {x = 0.1, y = 0.1}}
-  yards[fk] = 100; T:Tick(); yards[fk] = 5000; T:Tick()
-  ok(wp and wp.uiMapID == 1429, "player's own waypoint kept")
-  -- Option off: nothing.
-  wp = nil; PetSkillScoutDB.tashkalBeacon = false; yards[fk] = 100; T:Tick()
-  ok(wp == nil, "option off: no beacon")
+  ok(not shown(), "away: aura off")
+  ok(MOCK.cvars.SoftTargetInteract == "1" and MOCK.cvars.SoftTargetNameplateInteract == "0" and PetSkillScoutDB.interactSaved == nil, "away: the player's game settings put back")
+  -- All usable objects on: any picked object gets the bright aura, anywhere.
+  PetSkillScoutDB.interactAura = true; soft = "Copper Vein"; T:Tick()
+  ok(shown() == "any" and MOCK.cvars.SoftTargetInteract == "3", "all objects: bright aura on any usable object")
+  PetSkillScoutDB.interactAura = nil; T:Tick()
+  ok(not shown() and MOCK.cvars.SoftTargetInteract == "1", "all objects off again: aura off, settings back")
+  -- Ta'shkal option off: nothing near the figurine.
+  MOCK.owned[T.ITEM] = nil; PetSkillScoutDB.tashkalBeacon = false; yards[fk] = 100; soft = "Corrupted Cat Figurine"; T:Tick()
+  ok(not shown() and MOCK.cvars.SoftTargetInteract == "1", "option off: no aura, settings untouched")
   PetSkillScoutDB.tashkalBeacon = nil
-  ok(PSS.Locale.uk.tashkalNear and PSS.Locale.ru.tashkalLantern and PSS.Locale.en.optTashkalHint, "Ta'shkal texts present")
-  PSS.Nav.DistanceTo = oldDist
+  ok(PSS.Locale.uk.tashkalNear and PSS.Locale.ru.optInteractAuraHint and PSS.Locale.en.optTashkalHint, "texts present")
+  PSS.Nav.DistanceTo, UnitName, C_NamePlate = oldDist, oldName, nil
 end)
 
 print(string.format("passed %d, failed %d", pass, fail))
