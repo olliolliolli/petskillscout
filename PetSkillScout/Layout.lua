@@ -2111,6 +2111,39 @@ function LY:MinimapSize()
   return 176
 end
 
+-- The game's own coordinates (MinimapCluster.MinimapContainer.PlayerCoords,
+-- Blizzard_Minimap/Mainline/Minimap.xml: under the round map, y -18) and the
+-- day / night badge (MinimapCluster.DielFrame, Camelot/Diel.lua: centre +55,
+-- +86 of the round map, re-placed by the game on every scale change): on our
+-- square map they sit inside it, bottom left and bottom right, and follow its
+-- size. Put back after the game moves them.
+function LY:PlaceMinimapExtras()
+  local mm, mc = G("Minimap"), G("MinimapCluster")
+  if not (mm and mc) or InCombat() then return end
+  local box = mc.MinimapContainer
+  local pc = box and rawget(box, "PlayerCoords")
+  if type(pc) == "table" then
+    if pc:GetParent() ~= mm then pcall(pc.SetParent, pc, mm) end
+    pcall(pc.ClearAllPoints, pc)
+    pcall(pc.SetPoint, pc, "BOTTOMLEFT", mm, "BOTTOMLEFT", 4, 3)
+    pcall(pc.SetFrameLevel, pc, (mm:GetFrameLevel() or 1) + 6)
+    local t = rawget(pc, "CoordText")
+    if t then pcall(t.SetJustifyH, t, "LEFT") end
+  end
+  local df = rawget(mc, "DielFrame")
+  if type(df) == "table" then
+    if df:GetParent() ~= mm then pcall(df.SetParent, df, mm) end
+    pcall(df.SetScale, df, 0.45)
+    pcall(df.ClearAllPoints, df)
+    pcall(df.SetPoint, df, "BOTTOMRIGHT", mm, "BOTTOMRIGHT", -3 / 0.45, 3 / 0.45)
+    pcall(df.SetFrameLevel, df, (mm:GetFrameLevel() or 1) + 6)
+  end
+  if not self.extrasHooked and type(mc.SetEditModeScale) == "function" then
+    self.extrasHooked = true
+    PSS.HookSecure(mc, "SetEditModeScale", function() PSS:Soon("minimapExtras", function() pcall(LY.PlaceMinimapExtras, LY) end) end)
+  end
+end
+
 function LY:PlaceMinimap()
   local mm = G("Minimap")
   if not (mm and mmHolder) or InCombat() then return end
@@ -2122,6 +2155,7 @@ function LY:PlaceMinimap()
   if self.movables and self.movables.minimap and self:Saved("minimap") then self:ApplyPosition("minimap") end
   pcall(mm.SetSize, mm, size, size)
   if zoneText then pcall(zoneText.SetWidth, zoneText, size - 10) end
+  pcall(self.PlaceMinimapExtras, self)
   if mm.SetMaskTexture then pcall(mm.SetMaskTexture, mm, FLAT) end
   -- The rings around quest / archaeology / task areas are drawn for a round
   -- minimap; with the square mask they show as a stray oval. Hide only the
@@ -2208,7 +2242,7 @@ local function BuildMinimap()
         local p, rel = eye:GetPoint(1)
         if p ~= "BOTTOMLEFT" or rel ~= mm then
           pcall(eye.ClearAllPoints, eye)
-          pcall(eye.SetPoint, eye, "BOTTOMLEFT", mm, "BOTTOMLEFT", 2 / LY.EYE_SCALE, 2 / LY.EYE_SCALE)
+          pcall(eye.SetPoint, eye, "BOTTOMLEFT", mm, "BOTTOMLEFT", 2 / LY.EYE_SCALE, 16 / LY.EYE_SCALE)
         end
         if eye.SetFrameLevel and mm.GetFrameLevel then pcall(eye.SetFrameLevel, eye, mm:GetFrameLevel() + 20) end
       end
