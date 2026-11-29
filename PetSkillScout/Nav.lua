@@ -344,7 +344,7 @@ end
 -- Collects { target, icon, ring color, label, sub } for the player's zone.
 -- Ta'shkal figurine spots and the lantern: their own option (on by default),
 -- shown even when the other minimap pins are off.
-local function TashkalOn() return PSS.Tashkal and PSS.Tashkal:Enabled() end
+local function TashkalOn() return PSS.Tashkal and PSS.Tashkal:PinsOn() end
 local function AddTashkal(list, mapID)
   if not TashkalOn() then return end
   local ok, pts = pcall(PSS.Tashkal.MinimapCandidates, PSS.Tashkal, mapID)

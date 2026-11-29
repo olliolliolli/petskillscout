@@ -330,6 +330,9 @@ try("interact aura", function()
   local soft, plate = nil, CreateFrame("Frame", "NamePlate9", UIParent)
   UnitName = function(u) if u == "softinteract" then return soft end return "Tester" end
   C_NamePlate = {GetNamePlateForUnit = function(u) if u == "softinteract" and soft then return plate end end}
+  -- Defaults: aura off, pins on.
+  ok(not T:Enabled() and T:PinsOn(), "defaults: golden aura off, map pins on")
+  PetSkillScoutDB.tashkalBeacon = true
   local fk, lk = T.FIGURINE.x .. "," .. T.FIGURINE.y, T.LANTERN.x .. "," .. T.LANTERN.y
   MOCK.cvars.SoftTargetInteract = "1"; MOCK.cvars.SoftTargetNameplateInteract = "0"
   MOCK.warnings = {}; MOCK.cvarWrites = {}
@@ -368,7 +371,7 @@ try("interact aura", function()
   -- Ta'shkal option off: nothing near the figurine.
   MOCK.owned[T.ITEM] = nil; PetSkillScoutDB.tashkalBeacon = false; yards[fk] = 100; soft = "Corrupted Cat Figurine"; T:Tick()
   ok(not shown() and MOCK.cvars.SoftTargetInteract == "1", "option off: no aura, settings untouched")
-  PetSkillScoutDB.tashkalBeacon = nil
+  PetSkillScoutDB.tashkalBeacon = true
   ok(PSS.Locale.uk.tashkalNear and PSS.Locale.ru.optInteractAuraHint and PSS.Locale.en.optTashkalHint, "texts present")
   -- World map: 8 figurine spots + the lantern on Mount Hyjal, nothing elsewhere.
   local canvas = CreateFrame("Frame", "MapCanvas", UIParent)
@@ -387,9 +390,9 @@ try("interact aura", function()
   ok(placed[9].pin.icon:GetTexture() == "Interface\\Icons\\INV_Misc_Lantern_01", "map: lantern icon on the lantern")
   mapNow = 1429; T:UpdateMap()
   ok(not placed[1].pin:IsShown(), "map: no pins on another map")
-  PetSkillScoutDB.tashkalBeacon = false; mapNow = 2482; placed = {}; T:UpdateMap()
-  ok(#placed == 0, "map: option off, no pins")
-  PetSkillScoutDB.tashkalBeacon = nil
+  PetSkillScoutDB.tashkalPins = false; mapNow = 2482; placed = {}; T:UpdateMap()
+  ok(#placed == 0, "map: pins option off, no pins")
+  PetSkillScoutDB.tashkalPins = nil
   PSS.Map.GetCanvasInfo, PSS.Map.Place = oldInfo, oldPlace
   -- Minimap: the same 9, even with the other minimap pins off.
   local oldPos = PSS.Nav.PlayerPos
@@ -408,9 +411,9 @@ try("interact aura", function()
   PSS.Minimap._update()
   local n, lantern = mmShown()
   ok(n == 9 and lantern, "minimap: 8 spots + lantern with other pins off (got " .. n .. ")")
-  PetSkillScoutDB.tashkalBeacon = false; PSS.Minimap._update()
+  PetSkillScoutDB.tashkalPins = false; PSS.Minimap._update()
   ok(mmShown() == 0, "minimap: Ta'shkal off and pins off, nothing")
-  PetSkillScoutDB.tashkalBeacon = nil; PetSkillScoutDB.minimapPins = nil
+  PetSkillScoutDB.tashkalPins = nil; PetSkillScoutDB.minimapPins = nil; PetSkillScoutDB.tashkalBeacon = nil
   local np = #MOCK.prints; T:Debug()
   ok(#MOCK.prints == np + 3, "/pss tashkal prints 3 lines")
   PSS.Nav.PlayerPos = oldPos

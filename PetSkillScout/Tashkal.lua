@@ -44,7 +44,10 @@ local function Plain(v)
   return v
 end
 
-function T:Enabled() return not (PetSkillScoutDB and PetSkillScoutDB.tashkalBeacon == false) end
+-- Golden aura (switches the game's object picking on near the figurine): off
+-- unless the player turns it on. Map and minimap pins: their own option, on.
+function T:Enabled() return PetSkillScoutDB and PetSkillScoutDB.tashkalBeacon == true end
+function T:PinsOn() return not (PetSkillScoutDB and PetSkillScoutDB.tashkalPins == false) end
 function T:AllOn() return PetSkillScoutDB and PetSkillScoutDB.interactAura == true end
 
 function T:HasFigurine()
@@ -269,7 +272,7 @@ function T:HideMapPins() for _, p in ipairs(mapPins) do p:Hide() end end
 -- The pins for this map: {x, y, icon, title, sub} (nothing off Mount Hyjal).
 function T:MapPoints(mapID)
   local out = {}
-  if not self:Enabled() or mapID ~= self.FIGURINE.mapID then return out end
+  if not self:PinsOn() or mapID ~= self.FIGURINE.mapID then return out end
   local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(self.ITEM))
     or (GetItemIcon and GetItemIcon(self.ITEM)) or "Interface\\Icons\\Ability_Druid_CatForm"
   for _, p in ipairs(self.SPOTS) do
@@ -327,7 +330,7 @@ function T:Debug()
   for k in pairs(self.CVARS) do cv[#cv + 1] = k:gsub("SoftTarget", "") .. "=" .. tostring(GetCVar and GetCVar(k)) end
   table.sort(cv)
   PSS:Print(string.format("Ta'shkal: on=%s all=%s map=%s %.1f %.1f goal=%s yd=%s near=%s",
-    tostring(self:Enabled()), tostring(self:AllOn()), tostring(pm), (px or 0) * 100, (py or 0) * 100,
+    tostring(self:Enabled()) .. " pins=" .. tostring(self:PinsOn()), tostring(self:AllOn()), tostring(pm), (px or 0) * 100, (py or 0) * 100,
     lantern and "lantern" or "figurine", yards and string.format("%.0f", yards) or "nil", tostring(self.near)))
   PSS:Print("soft object: " .. tostring(okN and Plain(soft)) .. ", plate: " .. tostring(plate and (plate.GetName and plate:GetName() or "yes"))
     .. ", aura: " .. tostring(self.aura and self.aura:IsShown() and self.aura.kind))

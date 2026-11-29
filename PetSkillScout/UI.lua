@@ -4412,7 +4412,8 @@ local SETTINGS = {
     {key="syncNotify", label="optSyncNotify", hint="optSyncNotifyHint", kind="choice", default="off",
       options={{"wanted","syncWanted"},{"all","syncAll"},{"off","syncOff"}}},
     {key="rareTimerAlert", label="optTimerAlert", hint="optTimerAlertHint", kind="toggle", default=false},
-    {key="tashkalBeacon", label="optTashkal", hint="optTashkalHint", kind="toggle", default=true},
+    {key="tashkalBeacon", label="optTashkal", hint="optTashkalHint", kind="toggle", default=false},
+    {key="tashkalPins", label="optTashkalPins", hint="optTashkalPinsHint", kind="toggle", default=true},
     {key="interactAura", label="optInteractAura", hint="optInteractAuraHint", kind="toggle", default=false},
   }},
   {id="network", title="setNet", sub="setNetSub", rows={
