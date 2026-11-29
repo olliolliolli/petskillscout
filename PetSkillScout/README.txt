@@ -206,6 +206,12 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.216
+- Theme minimap: the game's addon menu button joins the addon button bar; coordinates inside the map
+  bottom left and a small day/night badge bottom right, both following the map size.
+- Quests: Rhok'delar and other items made from quest rewards; quests for both factions imported;
+  raid quest rewards follow the Raids switch. Bosses: trash mobs no longer counted.
+
 3.7.215
 - Newer version notice: players with the addon tell each other their version (guild, group); one
   chat line when a newer one is out, reminded at the next login.
