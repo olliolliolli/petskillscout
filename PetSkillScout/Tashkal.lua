@@ -17,7 +17,13 @@ PSS.Tashkal = T
 T.ITEM = 276909
 T.FIGURINE = {mapID = 2482, x = 47.0, y = 75.0}
 T.LANTERN = {mapID = 2482, x = 26.5, y = 65.2}
-T.RANGE = 500   -- yards from 47,75: covers all the Felblood Scar pools
+-- Every known spot of the figurine (three pools of Felblood Scar).
+T.SPOTS = {
+  {43.2, 75.2}, {43.5, 75.0}, {44.5, 75.4},   -- west pool
+  {47.6, 74.2}, {47.6, 77.1}, {48.2, 78.1},   -- east pool
+  {44.0, 82.0}, {43.8, 83.3},                 -- south pool
+}
+T.RANGE = 500   -- yards from 47,75: covers every spot below
 T.LANTERN_NAME = "Lonely Lantern"
 local GOLD = {1, 0.82, 0.1}
 local BRIGHT = {1, 0.95, 0.55}
@@ -224,6 +230,77 @@ function T:Tick()
   if self.cvarsOn == nil then self.cvarsOn = PetSkillScoutDB and PetSkillScoutDB.interactSaved ~= nil or false end
   if want ~= self.cvarsOn or (want and not (PetSkillScoutDB and PetSkillScoutDB.interactSaved)) then self:ApplyCVars(want) end
   self:Update()
+end
+
+-- World map: a golden pin on every figurine spot and one on the lantern.
+local mapPins = {}
+local function PinTooltip(pin)
+  if not GameTooltip then return end
+  GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
+  GameTooltip:AddLine(pin.title, GOLD[1], GOLD[2], GOLD[3])
+  GameTooltip:AddLine(pin.sub, 1, 1, 1, true)
+  GameTooltip:Show()
+end
+
+function T:MapPin(i, canvas)
+  local pin = mapPins[i]
+  if not pin then
+    pin = CreateFrame("Frame", nil, canvas)
+    pin.ring = pin:CreateTexture(nil, "BACKGROUND")
+    pin.ring:SetPoint("TOPLEFT", -2, 2)
+    pin.ring:SetPoint("BOTTOMRIGHT", 2, -2)
+    pin.ring:SetTexture("Interface\Buttons\WHITE8X8")
+    pin.ring:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+    pin.icon = pin:CreateTexture(nil, "ARTWORK")
+    pin.icon:SetAllPoints(pin)
+    pin.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    pin:EnableMouse(true)
+    pin:SetScript("OnEnter", PinTooltip)
+    pin:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    mapPins[i] = pin
+  end
+  if pin:GetParent() ~= canvas then pin:SetParent(canvas) end
+  if PSS.Map.RaisePin then PSS.Map:RaisePin(pin, 9400) end
+  return pin
+end
+
+function T:HideMapPins() for _, p in ipairs(mapPins) do p:Hide() end end
+
+-- The pins for this map: {x, y, icon, title, sub} (nothing off Mount Hyjal).
+function T:MapPoints(mapID)
+  local out = {}
+  if not self:Enabled() or mapID ~= self.FIGURINE.mapID then return out end
+  local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(self.ITEM))
+    or (GetItemIcon and GetItemIcon(self.ITEM)) or "Interface\Icons\Ability_Druid_CatForm"
+  for _, p in ipairs(self.SPOTS) do
+    out[#out + 1] = {p[1], p[2], icon, self:ItemName(), PSS:L("tashkalSpot")}
+  end
+  out[#out + 1] = {self.LANTERN.x, self.LANTERN.y, "Interface\Icons\Spell_Fire_Fire", self.LANTERN_NAME, PSS:L("tashkalLantern")}
+  return out
+end
+
+function T:UpdateMap()
+  local canvas, mapID, width, height, scale = PSS.Map:GetCanvasInfo()
+  if not canvas then self:HideMapPins(); return end
+  local pts = self:MapPoints(mapID)
+  for i, p in ipairs(pts) do
+    local pin = self:MapPin(i, canvas)
+    pin:SetSize(14, 14)
+    pin.icon:SetTexture(p[3])
+    pin.title, pin.sub = p[4], p[5]
+    PSS.Map:Place(pin, canvas, p[1], p[2], width, height, scale)
+    pin:Show()
+  end
+  for i = #pts + 1, #mapPins do mapPins[i]:Hide() end
+end
+
+if CreateFrame and PSS.Map and PSS.OnlyWithWorldMap then
+  local driver = CreateFrame("Frame")
+  PSS:OnlyWithWorldMap(driver)
+  driver:SetScript("OnUpdate", function() pcall(T.UpdateMap, T) end)
+  driver.pssKey = "TashkalMap"
+  PSS:Every(driver, 0.5)
+  T._driver = driver
 end
 
 -- Golden line in the figurine's tooltip.

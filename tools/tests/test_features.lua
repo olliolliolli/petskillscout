@@ -370,6 +370,25 @@ try("interact aura", function()
   ok(not shown() and MOCK.cvars.SoftTargetInteract == "1", "option off: no aura, settings untouched")
   PetSkillScoutDB.tashkalBeacon = nil
   ok(PSS.Locale.uk.tashkalNear and PSS.Locale.ru.optInteractAuraHint and PSS.Locale.en.optTashkalHint, "texts present")
+  -- World map: 8 figurine spots + the lantern on Mount Hyjal, nothing elsewhere.
+  local canvas = CreateFrame("Frame", "MapCanvas", UIParent)
+  local placed = {}
+  local oldInfo, oldPlace = PSS.Map.GetCanvasInfo, PSS.Map.Place
+  local mapNow = 2482
+  PSS.Map.GetCanvasInfo = function() return canvas, mapNow, 1000, 700, 1 end
+  PSS.Map.Place = function(_, pin, c, x, y) placed[#placed + 1] = {pin = pin, x = x, y = y} end
+  T:UpdateMap()
+  local function has(x, y) for _, p in ipairs(placed) do if p.x == x and p.y == y and p.pin:IsShown() then return true end end end
+  ok(#placed == 9, "map: 9 pins on Mount Hyjal (got " .. #placed .. ")")
+  ok(has(43.2, 75.2) and has(48.2, 78.1) and has(43.8, 83.3), "map: pins on the figurine spots")
+  ok(has(26.5, 65.2), "map: pin on the Lonely Lantern")
+  ok(placed[1].pin.title == "Corrupted Cat Figurine" and placed[9].pin.title == "Lonely Lantern", "map: pin names")
+  mapNow = 1429; T:UpdateMap()
+  ok(not placed[1].pin:IsShown(), "map: no pins on another map")
+  PetSkillScoutDB.tashkalBeacon = false; mapNow = 2482; placed = {}; T:UpdateMap()
+  ok(#placed == 0, "map: option off, no pins")
+  PetSkillScoutDB.tashkalBeacon = nil
+  PSS.Map.GetCanvasInfo, PSS.Map.Place = oldInfo, oldPlace
   PSS.Nav.DistanceTo, UnitName, C_NamePlate = oldDist, oldName, nil
 end)
 
