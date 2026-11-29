@@ -341,7 +341,7 @@ function T:Debug()
   for k in pairs(self.CVARS) do cv[#cv + 1] = k:gsub("SoftTarget", "") .. "=" .. tostring(GetCVar and GetCVar(k)) end
   table.sort(cv)
   PSS:Print(string.format("Ta'shkal: on=%s all=%s map=%s %.1f %.1f goal=%s yd=%s near=%s",
-    tostring(self:Enabled()), tostring(self:AllOn()), tostring(pm), px or 0, py or 0,
+    tostring(self:Enabled()), tostring(self:AllOn()), tostring(pm), (px or 0) * 100, (py or 0) * 100,
     lantern and "lantern" or "figurine", yards and string.format("%.0f", yards) or "nil", tostring(self.near)))
   PSS:Print("soft object: " .. tostring(okN and Plain(soft)) .. ", plate: " .. tostring(plate and (plate.GetName and plate:GetName() or "yes"))
     .. ", aura: " .. tostring(self.aura and self.aura:IsShown() and self.aura.kind))
