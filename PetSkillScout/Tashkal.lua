@@ -17,7 +17,7 @@ PSS.Tashkal = T
 T.ITEM = 276909
 T.FIGURINE = {mapID = 2482, x = 47.0, y = 75.0}
 T.LANTERN = {mapID = 2482, x = 26.5, y = 65.2}
-T.RANGE = 350   -- yards from the spot: game's object picking on
+T.RANGE = 500   -- yards from 47,75: covers all the Felblood Scar pools
 T.LANTERN_NAME = "Lonely Lantern"
 local GOLD = {1, 0.82, 0.1}
 local BRIGHT = {1, 0.95, 0.55}
