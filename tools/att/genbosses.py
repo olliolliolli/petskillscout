@@ -29,6 +29,11 @@ for fn in sorted(os.listdir(d)):
                 stack.pop()
             enc = (depth, re.sub(r"\s*<.*?>", "", (em.group(3) or "").strip()), any(k in SKIP for _, k in stack))
             continue
+        # A node at the encounter's depth or above ends the encounter (the
+        # crs lists of ZONE_DROPS after it were taken as the boss's adds).
+        nm = NODE.match(line)
+        if enc and nm and len(nm.group(1)) <= enc[0]:
+            enc, in_crs = None, False
         if enc and not enc[2]:
             cm = CID.match(line)
             if cm:
