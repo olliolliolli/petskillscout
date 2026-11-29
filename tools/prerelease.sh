@@ -13,6 +13,7 @@ run() { # name, command...
   printf '%-22s %s\n' "$name" "$last"
   if [ -n "$bad" ]; then printf '%s\n' "$bad" | sed 's/^/    /'; fails=$((fails + 1)); fi
 }
+run "escapes" python tools/tests/escapes.py PetSkillScout
 run "sim (whole addon)" $LUA tools/tests/sim.lua PetSkillScout
 run "features" $LUA tools/tests/test_features.lua "$ADDON"
 for t in tools/tests/test_*.lua; do

@@ -16,7 +16,7 @@ local PSS = PetSkillScout
 PSS.ClassPower = {}
 local CP = PSS.ClassPower
 
-local FLAT = "Interface\Buttons\WHITE8X8"
+local FLAT = "Interface\\Buttons\\WHITE8X8"
 local MAX = 5
 local function DB() return PetSkillScoutDB or {} end
 local function Plain(v) if PSS.IsSecret and PSS.IsSecret(v) then return nil end return v end

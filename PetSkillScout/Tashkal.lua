@@ -249,7 +249,7 @@ function T:MapPin(i, canvas)
     pin.ring = pin:CreateTexture(nil, "BACKGROUND")
     pin.ring:SetPoint("TOPLEFT", -2, 2)
     pin.ring:SetPoint("BOTTOMRIGHT", 2, -2)
-    pin.ring:SetTexture("Interface\Buttons\WHITE8X8")
+    pin.ring:SetTexture("Interface\\Buttons\\WHITE8X8")
     pin.ring:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
     pin.icon = pin:CreateTexture(nil, "ARTWORK")
     pin.icon:SetAllPoints(pin)
@@ -271,12 +271,12 @@ function T:MapPoints(mapID)
   local out = {}
   if not self:Enabled() or mapID ~= self.FIGURINE.mapID then return out end
   local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(self.ITEM))
-    or (GetItemIcon and GetItemIcon(self.ITEM)) or "Interface\Icons\Ability_Druid_CatForm"
+    or (GetItemIcon and GetItemIcon(self.ITEM)) or "Interface\\Icons\\Ability_Druid_CatForm"
   for _, p in ipairs(self.SPOTS) do
     out[#out + 1] = {p[1], p[2], icon, "1. " .. self:ItemName(), PSS:L("tashkalSpot")}
   end
   -- Step 2: a lantern icon (bigger) where the figurine is used.
-  out[#out + 1] = {self.LANTERN.x, self.LANTERN.y, "Interface\Icons\INV_Misc_Lantern_01", "2. " .. self.LANTERN_NAME, PSS:L("tashkalUseHere"), true}
+  out[#out + 1] = {self.LANTERN.x, self.LANTERN.y, "Interface\\Icons\\INV_Misc_Lantern_01", "2. " .. self.LANTERN_NAME, PSS:L("tashkalUseHere"), true}
   return out
 end
 
