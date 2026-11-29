@@ -245,20 +245,26 @@ function PC:FeedCheck()
       end
     end
   end
-  -- Every food or drink in the bags that our list does not know.
+  -- Every food, drink or meat in the bags that our list does not know.
+  local slots, items = 0, 0
   for bag = 0, 4 do
     for slot = 1, NumSlots(bag) do
+      slots = slots + 1
       local id, count, _, link = ItemAt(bag, slot)
+      if id then items = items + 1 end
       local classID, subID
       if id and C_Item and C_Item.GetItemInfoInstant then
         local r = {pcall(C_Item.GetItemInfoInstant, id)}
         if r[1] then classID, subID = r[6], r[7] end
       end
-      if id and classID == 0 and subID == 5 and not (PSS.Foods and PSS.Foods[id]) then
-        PSS:Print(string.format("feed: food not in list %d x%s %s", id, tostring(count), tostring(ItemName(id, link))))
+      local edible = (classID == 0 and subID == 5) or (classID == 7 and subID == 8)
+      if id and edible and not (PSS.Foods and PSS.Foods[id]) then
+        PSS:Print(string.format("feed: not in list %d x%s %s (class %s.%s)", id, tostring(count),
+          tostring(ItemName(id, link)), tostring(classID), tostring(subID)))
       end
     end
   end
+  PSS:Print(string.format("feed: bags %d slots, %d items", slots, items))
   local best = self:BestFood()
   PSS:Print("feed: best " .. tostring(best and best.id))
 end
