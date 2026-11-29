@@ -135,7 +135,17 @@ local function walk(node, ctx, depth)
       if type(q) == "table" then
         local m = {}
         for k, v in pairs(node) do if k ~= "allianceQuestData" and k ~= "hordeQuestData" then m[k] = v end end
-        for k, v in pairs(q) do m[k] = v end
+        for k, v in pairs(q) do
+          -- Both have groups (shared: rewards; own: objectives): keep both.
+          if k == "groups" and type(m.groups) == "table" and type(v) == "table" then
+            local g = {}
+            for _, x in ipairs(m.groups) do g[#g + 1] = x end
+            for _, x in ipairs(v) do g[#g + 1] = x end
+            m.groups = g
+          else
+            m[k] = v
+          end
+        end
         if m.races == nil then m.races = races end
         walk(m, c, depth + 1)
       end

@@ -463,5 +463,15 @@ try("feed button", function()
   UnitExists, UnitLevel, C_PetInfo, C_Container = oldExists, oldLevel, nil, nil
 end)
 
+-- 16. Quests written for both factions keep the shared rewards (ATT pairs) ----
+try("paired quest rewards", function()
+  local q = PSS.QuestDB and PSS.QuestDB[84148]
+  local has = false
+  for _, id in ipairs(q and q.i or {}) do if id == 226885 then has = true end end
+  ok(has, "An Earnest Proposition (hunter, 84148) rewards Beastmaster's Bindings")
+  q = PSS.QuestDB and PSS.QuestDB[84156]
+  ok(q and q.i and q.i[1] == 226885, "Horde copy (84156) has the same reward")
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
