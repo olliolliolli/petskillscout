@@ -206,6 +206,10 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.221
+- Data update 2026-11-30: AllTheThings commit 0575bb7 (quest givers and positions, prerequisites,
+  objectives); learned data from the game (new quests and rare beast spots).
+
 3.7.220
 - Action bar helper: picks spells by their ID and checks what it holds (no more another spell in place
   of yours), leaves buttons alone right after a spec switch, sees Forever's bars 5-7, and takes off
