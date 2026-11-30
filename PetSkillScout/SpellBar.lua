@@ -125,12 +125,16 @@ end
 -- older rank of the same spell is always placed: two buttons of one spell
 -- are your choice.)
 -- What the helper and the game did lately, for /pss spellbar.
+-- Kept in the saved variables too (read after a /reload when a button
+-- changes by itself: who put what where).
 SB.log = {}
 local function Log(fmt, ...)
   local ok, line = pcall(string.format, fmt, ...)
-  table.insert(SB.log, string.format("%.0f %s", GetTime and GetTime() or 0, ok and line or fmt))
-  if #SB.log > 40 then table.remove(SB.log, 1) end
+  table.insert(SB.log, string.format("%.1f %s", GetTime and GetTime() or 0, ok and line or fmt))
+  if #SB.log > 120 then table.remove(SB.log, 1) end
+  if PetSkillScoutDB then PetSkillScoutDB.spellBarLog = SB.log end
 end
+SB.Log = Log
 function SB:Print()
   PSS:Print("spell bar helper: on=" .. tostring(self:Enabled()))
   for _, l in ipairs(self.log) do PSS:Print("  " .. l) end
@@ -229,7 +233,7 @@ end
 
 SB.frame = CreateFrame("Frame")
 for _, e in ipairs({"LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ACTIVE_TALENT_GROUP_CHANGED",
-                    "SPELL_PUSHED_TO_ACTIONBAR"}) do
+                    "SPELL_PUSHED_TO_ACTIONBAR", "ACTIONBAR_SLOT_CHANGED"}) do
   pcall(SB.frame.RegisterEvent, SB.frame, e)
 end
 SB.frame:SetScript("OnEvent", function(_, event, a, b)
@@ -239,7 +243,18 @@ SB.frame:SetScript("OnEvent", function(_, event, a, b)
     else pcall(SB.Pushed, SB, a, b) end
     return
   end
-  if event == "ACTIVE_TALENT_GROUP_CHANGED" then lastSpecSwitch = GetTime and GetTime() or 0; Log("spec switch") end
+  if event == "ACTIVE_TALENT_GROUP_CHANGED" then lastSpecSwitch = GetTime and GetTime() or 0; Log("spec switch %s -> %s", tostring(b), tostring(a)) end
+  if event == "ACTIONBAR_SLOT_CHANGED" then
+    local slot = tonumber(a)
+    if slot and slot >= 1 and slot <= ACTION_SLOTS and not SB.placing then
+      local kind, id = Call(GetActionInfo, slot)
+      kind, id = Plain(kind), Plain(id)
+      local name = kind == "spell" and id and SpellNameRank(id) or nil
+      Log("slot %d now %s %s %s", slot, tostring(kind), tostring(id), tostring(name))
+    end
+    return
+  end
+  if event == "LEARNED_SPELL_IN_TAB" then Log("learned spell %s", tostring(a)) end
   if event == "PLAYER_REGEN_ENABLED" then
     local off = SB.pushedOff
     SB.pushedOff = nil

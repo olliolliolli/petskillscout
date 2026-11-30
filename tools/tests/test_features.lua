@@ -627,6 +627,11 @@ try("spell bar helper", function()
   ok(bars[20] == nil and bars[150] == 19574, "a copy the game pushes is taken off (Bestial Wrath stays on bar 5)")
   bars[21] = 19577; MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19577, 21, 1); MOCK.RunTimers()
   ok(bars[21] == 19577, "a new spell the game pushes stays")
+  bars[22] = 19574; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 22)
+  local logged = false
+  for _, l in ipairs(PetSkillScoutDB.spellBarLog or {}) do if l:find("slot 22 now spell 19574", 1, true) then logged = true end end
+  ok(logged, "a button change is written to the saved log")
+  bars[22] = nil
   local np = #MOCK.prints; H:Print()
   ok(#MOCK.prints > np + 1, "/pss spellbar prints the log")
   PickupAction = nil
