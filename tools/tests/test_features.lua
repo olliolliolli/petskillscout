@@ -556,5 +556,51 @@ try("spec bars", function()
   GetActionInfo, PickupAction, PlaceAction, ClearCursor, GetCursorInfo = nil, nil, nil, nil, nil
 end)
 
+-- 18. Spell bar helper: never puts another spell in place of yours ---------------
+try("spell bar helper", function()
+  local H = PSS.SpellBar
+  local bars, cursor, sub = {}, nil, {}
+  HasAction = function(s) return bars[s] ~= nil end
+  GetActionInfo = function(s) local a = bars[s]; if a then return "spell", a end end
+  ClearCursor = function() cursor = nil end
+  GetCursorInfo = function() if cursor then return "spell", 1, "spell", cursor end end
+  PlaceAction = function(s) bars[s] = cursor; cursor = nil end
+  local pickAs -- what the game puts on the cursor for a pickup (nil = the asked spell)
+  C_Spell = C_Spell or {}
+  local saved = {C_Spell.PickupSpell, C_Spell.GetSpellName, C_Spell.GetSpellSubtext, H.Book}
+  C_Spell.PickupSpell = function(id) cursor = pickAs or id end
+  C_Spell.GetSpellName = function(id) return ({[25294] = "Multi-Shot", [14290] = "Multi-Shot", [19574] = "Bestial Wrath"})[id] end
+  C_Spell.GetSpellSubtext = function(id) return sub[id] end
+  H.Book = function() return {["Multi-Shot"] = {index = 7, name = "Multi-Shot", rank = 5, id = 25294}} end
+  local realGetTime, clock = GetTime, 5000
+  GetTime = function() return clock end
+  PetSkillScoutDB.spellBarAuto = true
+  PetSkillScoutDB.spellBarKnown = nil
+  bars[3] = 14290 -- Multi-Shot rank 4
+  -- Rank text not read yet (right after a spec switch): left alone.
+  sub[14290] = nil
+  H:Update()
+  ok(bars[3] == 14290, "rank not known yet: Multi-Shot left as it is")
+  -- The cursor gets another spell (stale spellbook position): nothing placed.
+  sub[14290] = "Rank 4"; pickAs = 19574
+  H:Update()
+  ok(bars[3] == 14290, "the cursor holds Bestial Wrath: Multi-Shot is not replaced")
+  ok(cursor == nil, "nothing left on the cursor")
+  -- Right after a spec switch: waits.
+  pickAs = nil
+  MOCK.Fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+  clock = clock + 2
+  H:Update()
+  ok(bars[3] == 14290, "right after a spec switch: no change")
+  -- A real new rank, later: placed.
+  clock = clock + 60
+  H:Update()
+  ok(bars[3] == 25294, "a new rank of Multi-Shot replaces rank 4")
+  GetTime = realGetTime
+  C_Spell.PickupSpell, C_Spell.GetSpellName, C_Spell.GetSpellSubtext, H.Book = saved[1], saved[2], saved[3], saved[4]
+  HasAction, GetActionInfo, ClearCursor, GetCursorInfo, PlaceAction = nil, nil, nil, nil, nil
+  PetSkillScoutDB.spellBarAuto = nil
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end

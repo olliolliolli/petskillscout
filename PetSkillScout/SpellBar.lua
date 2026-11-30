@@ -95,16 +95,38 @@ function SB:Bars()
   return bars
 end
 
+-- The spell is picked up by its ID (spellbook positions move while the book
+-- is rebuilt, e.g. on a spec switch: a stale position gave another spell) and
+-- placed only when the cursor really holds that spell.
 local function Place(item, slot)
   ClearCursor()
-  if C_SpellBook and C_SpellBook.PickupSpellBookItem then Call(C_SpellBook.PickupSpellBookItem, item.index, BANK)
-  else Call(PickupSpellBookItem, item.index, "spell") end
+  if item.id then
+    if C_Spell and C_Spell.PickupSpell then Call(C_Spell.PickupSpell, item.id) else Call(PickupSpell, item.id) end
+  end
+  local kind, _, _, cursorID = Call(GetCursorInfo)
+  if not (kind == "spell" and item.id and Plain(cursorID) == item.id) then
+    ClearCursor()
+    return false
+  end
   Call(PlaceAction, slot)
   ClearCursor()
+  return true
+end
+
+-- A spec switch rebuilds the spellbook and talent spells come and go: the
+-- helper waits until it has settled.
+local lastSpecSwitch = -1e9
+local function SpecSwitchRecent()
+  local now = GetTime and GetTime() or 0
+  return now - lastSpecSwitch < 10
 end
 
 function SB:Update()
   if not self:Enabled() or InCombat() then self.pending = self:Enabled(); return 0 end
+  if SpecSwitchRecent() then
+    PSS:Soon("spellbar", function() SB:Update() end, 11)
+    return 0
+  end
   self.pending = false
   if not (PlaceAction and GetActionInfo) then return 0 end
   if GetCursorInfo and GetCursorInfo() then return 0 end -- you are dragging something
@@ -115,7 +137,8 @@ function SB:Update()
     if b then
       onBar[b.name] = true
       local top = book[b.name]
-      if top and top.rank > b.rank then Place(top, s); changed = changed + 1 end
+      -- Rank 0 on the button = its rank text not read yet: leave it.
+      if top and b.rank > 0 and top.rank > b.rank and Place(top, s) then changed = changed + 1 end
     end
   end
   -- New spells: only ones learned since the addon last looked (a spell you
@@ -138,7 +161,7 @@ function SB:Update()
   for _, name in ipairs(names) do
     for _, s in ipairs(FREE_ORDER) do
       if bars[s] == false then
-        Place(book[name], s); bars[s] = {name = name, rank = book[name].rank}; changed = changed + 1
+        if Place(book[name], s) then bars[s] = {name = name, rank = book[name].rank}; changed = changed + 1 end
         break
       end
     end
@@ -147,10 +170,11 @@ function SB:Update()
 end
 
 SB.frame = CreateFrame("Frame")
-for _, e in ipairs({"LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED"}) do
+for _, e in ipairs({"LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ACTIVE_TALENT_GROUP_CHANGED"}) do
   pcall(SB.frame.RegisterEvent, SB.frame, e)
 end
 SB.frame:SetScript("OnEvent", function(_, event)
+  if event == "ACTIVE_TALENT_GROUP_CHANGED" then lastSpecSwitch = GetTime and GetTime() or 0 end
   if event == "PLAYER_REGEN_ENABLED" and not SB.pending then return end
   PSS:Soon("spellbar", function() SB:Update() end, 1)
 end)
