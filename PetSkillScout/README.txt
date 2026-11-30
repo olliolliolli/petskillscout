@@ -206,6 +206,11 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.218
+- Own action bars for each spec (Settings > Interface, off by default): after a spec switch the bars
+  you set up for that spec come back; the first switch copies your current bars. Never in combat.
+- Data update 2026-11-30: AllTheThings commit 1beb0b9; learned data from the game.
+
 3.7.217
 - Ta'shkal: every known Corrupted Cat Figurine spot and the Lonely Lantern on the Mount Hyjal map
   and minimap (step 1 / step 2 with tips); optional golden aura on the figurine (off by default).
