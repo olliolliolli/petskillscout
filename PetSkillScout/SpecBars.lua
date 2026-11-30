@@ -133,6 +133,7 @@ function SB:Switched()
   -- change is taken into the copy, and the copy is put back again.
   self.settling = true
   local function again(last)
+    if not self:Enabled() then self.settling = nil; return end -- turned off meanwhile
     if not last and not self.settling then return end
     local st = self:Store()
     if st and st[g] and self:Group() == g and not InCombat() then self:Apply(st[g]) end

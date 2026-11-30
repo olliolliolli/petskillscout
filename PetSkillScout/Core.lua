@@ -360,6 +360,10 @@ function PSS.PlateMap()
 end
 SlashCmdList.PETSKILLSCOUT = function(msg)
     msg = (msg or ""):lower()
+    if msg == "spellbar" then
+        if PSS.SpellBar then PSS.SpellBar:Print() end
+        return
+    end
     if msg == "specbars" then
         if PSS.SpecBars then PSS.SpecBars:Print() end
         return

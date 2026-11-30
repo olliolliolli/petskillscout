@@ -620,6 +620,16 @@ try("spell bar helper", function()
   n = 0
   for _, v in pairs(bars) do if v == 19574 then n = n + 1 end end
   ok(n == 1 and bars[150] == 19574, "Bestial Wrath on bar 5 (slot 150): not added again")
+  -- The game itself pushes Bestial Wrath onto slot 20 (spec switch): the extra
+  -- copy is taken off; a spell that is nowhere else stays.
+  PickupAction = function(s2) cursor = bars[s2]; bars[s2] = nil end
+  bars[20] = 19574; MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19574, 20, 1); MOCK.RunTimers()
+  ok(bars[20] == nil and bars[150] == 19574, "a copy the game pushes is taken off (Bestial Wrath stays on bar 5)")
+  bars[21] = 19577; MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19577, 21, 1); MOCK.RunTimers()
+  ok(bars[21] == 19577, "a new spell the game pushes stays")
+  local np = #MOCK.prints; H:Print()
+  ok(#MOCK.prints > np + 1, "/pss spellbar prints the log")
+  PickupAction = nil
   GetMacroSpell = nil
   GetTime = realGetTime
   C_Spell.PickupSpell, C_Spell.GetSpellName, C_Spell.GetSpellSubtext, H.Book = saved[1], saved[2], saved[3], saved[4]

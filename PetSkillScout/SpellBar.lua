@@ -124,8 +124,20 @@ end
 -- the spell is on the bars already. (A new rank on a button that holds an
 -- older rank of the same spell is always placed: two buttons of one spell
 -- are your choice.)
+-- What the helper and the game did lately, for /pss spellbar.
+SB.log = {}
+local function Log(fmt, ...)
+  local ok, line = pcall(string.format, fmt, ...)
+  table.insert(SB.log, string.format("%.0f %s", GetTime and GetTime() or 0, ok and line or fmt))
+  if #SB.log > 40 then table.remove(SB.log, 1) end
+end
+function SB:Print()
+  PSS:Print("spell bar helper: on=" .. tostring(self:Enabled()))
+  for _, l in ipairs(self.log) do PSS:Print("  " .. l) end
+end
+
 local function Place(item, slot, isNew)
-  if isNew and AlreadyOn(item, slot) then return false end
+  if isNew and AlreadyOn(item, slot) then Log("skip %s: on the bars already", tostring(item.name)); return false end
   ClearCursor()
   if item.id then
     if C_Spell and C_Spell.PickupSpell then Call(C_Spell.PickupSpell, item.id) else Call(PickupSpell, item.id) end
@@ -137,7 +149,26 @@ local function Place(item, slot, isNew)
   end
   Call(PlaceAction, slot)
   ClearCursor()
+  Log("placed %s (rank %s) on slot %d", tostring(item.name), tostring(item.rank), slot)
   return true
+end
+
+-- The game put a spell on a free button by itself (it does so for spells it
+-- counts as newly learned, e.g. talent spells on a spec switch). When that
+-- spell is on the bars already, the extra copy is taken off again.
+function SB:Pushed(spellID, slot)
+  spellID, slot = tonumber(spellID), tonumber(slot)
+  if not (self:Enabled() and spellID and slot and slot >= 1 and slot <= ACTION_SLOTS) then return end
+  local name, rank = SpellNameRank(spellID)
+  local other = AlreadyOn({id = spellID, name = name, rank = rank}, slot)
+  Log("game pushed %s (%d) to slot %d, also on %s", tostring(name), spellID, slot, tostring(other))
+  if not other then return end
+  if InCombat() then self.pushedOff = self.pushedOff or {}; self.pushedOff[slot] = spellID; return end
+  local kind, id = Call(GetActionInfo, slot)
+  if Plain(kind) == "spell" and Plain(id) == spellID then
+    ClearCursor(); Call(PickupAction, slot); ClearCursor()
+    Log("took the extra %s off slot %d", tostring(name), slot)
+  end
 end
 
 -- A spec switch rebuilds the spellbook and talent spells come and go: the
@@ -197,11 +228,23 @@ function SB:Update()
 end
 
 SB.frame = CreateFrame("Frame")
-for _, e in ipairs({"LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ACTIVE_TALENT_GROUP_CHANGED"}) do
+for _, e in ipairs({"LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ACTIVE_TALENT_GROUP_CHANGED",
+                    "SPELL_PUSHED_TO_ACTIONBAR"}) do
   pcall(SB.frame.RegisterEvent, SB.frame, e)
 end
-SB.frame:SetScript("OnEvent", function(_, event)
-  if event == "ACTIVE_TALENT_GROUP_CHANGED" then lastSpecSwitch = GetTime and GetTime() or 0 end
+SB.frame:SetScript("OnEvent", function(_, event, a, b)
+  if event == "SPELL_PUSHED_TO_ACTIONBAR" then
+    -- The button is filled right after the event: look a moment later.
+    if C_Timer and C_Timer.After then C_Timer.After(0.1, function() pcall(SB.Pushed, SB, a, b) end)
+    else pcall(SB.Pushed, SB, a, b) end
+    return
+  end
+  if event == "ACTIVE_TALENT_GROUP_CHANGED" then lastSpecSwitch = GetTime and GetTime() or 0; Log("spec switch") end
+  if event == "PLAYER_REGEN_ENABLED" then
+    local off = SB.pushedOff
+    SB.pushedOff = nil
+    for slot, id in pairs(off or {}) do pcall(SB.Pushed, SB, id, slot) end
+  end
   if event == "PLAYER_REGEN_ENABLED" and not SB.pending then return end
   PSS:Soon("spellbar", function() SB:Update() end, 1)
 end)
