@@ -129,6 +129,11 @@ end
 -- changes by itself: who put what where).
 SB.log = {}
 local function Log(fmt, ...)
+  -- Go on with the saved log of the last session instead of starting over.
+  if #SB.log == 0 and PetSkillScoutDB and type(PetSkillScoutDB.spellBarLog) == "table" then
+    SB.log = PetSkillScoutDB.spellBarLog
+    table.insert(SB.log, "-- new session")
+  end
   local ok, line = pcall(string.format, fmt, ...)
   table.insert(SB.log, string.format("%.1f %s", GetTime and GetTime() or 0, ok and line or fmt))
   if #SB.log > 400 then table.remove(SB.log, 1) end

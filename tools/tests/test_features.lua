@@ -636,6 +636,9 @@ try("spell bar helper", function()
   local logged = false
   for _, l in ipairs(PetSkillScoutDB.spellBarLog or {}) do if l:find("slot 22 now spell 19574", 1, true) then logged = true end end
   ok(logged, "a button change is written to the saved log")
+  H.log = {}; PetSkillScoutDB.spellBarLog = {"old line"}
+  MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 22)
+  ok(PetSkillScoutDB.spellBarLog[1] == "old line" and #PetSkillScoutDB.spellBarLog >= 3, "the saved log goes on after a reload")
   bars[22] = nil
   local np = #MOCK.prints; H:Print()
   ok(#MOCK.prints > np + 1, "/pss spellbar prints the log")
