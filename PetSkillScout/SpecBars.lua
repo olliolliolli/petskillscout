@@ -9,7 +9,7 @@ local PSS = PetSkillScout
 local SB = {}
 PSS.SpecBars = SB
 
-SB.SLOTS = 120
+SB.SLOTS = 180 -- incl. Forever's bars 5-7 (slots 145-180)
 local function DB() return PetSkillScoutDB end
 local function Call(fn, ...)
   if type(fn) ~= "function" then return nil end

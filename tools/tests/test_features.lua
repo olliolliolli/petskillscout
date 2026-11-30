@@ -498,6 +498,7 @@ try("spec bars", function()
   ok(bars[1][2] == 75 and bars[2][2] == 1978, "off: bars untouched on a switch")
   -- On, in spec 1: bars as they are.
   MOCK.specGroup = 1; SB.group = 1
+  bars[150] = {"spell", 5384} -- Feign Death on bar 5 (Forever's slots 145-180)
   PetSkillScoutDB.specBars = true; PetSkillScoutDB.specBarSets = nil
   SB:Snapshot(1)
   -- Switch to spec 2 (talent frame button, then the game's event): a copy.
@@ -512,16 +513,17 @@ try("spec bars", function()
   ok(bars[7] == nil, "a spell the game pushed after the switch is removed again")
   -- Set up spec 2 differently: Arcane Shot off slot 2, Aimed Shot on slot 3.
   PickupAction(2); ClearCursor(); fire("ACTIONBAR_SLOT_CHANGED", 2)
+  PickupAction(150); ClearCursor(); fire("ACTIONBAR_SLOT_CHANGED", 150)
   bars[3] = {"spell", 19434}; fire("ACTIONBAR_SLOT_CHANGED", 3)
   -- Back to spec 1: its bars come back.
   C_SpecializationInfo.SetActiveSpecGroup(1)
   MOCK.specGroup = 1; fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2); MOCK.RunTimers()
-  ok(bars[1][2] == 75 and bars[2] and bars[2][2] == 1978 and bars[3] == nil and bars[7] == nil, "spec 1 bars back (slot 2 filled, slot 3 empty, no pushed spell)")
+  ok(bars[1][2] == 75 and bars[2] and bars[2][2] == 1978 and bars[3] == nil and bars[7] == nil and bars[150], "spec 1 bars back (slot 2 filled, slot 3 empty, no pushed spell, bar 5 too)")
   ok(cursor == nil, "nothing left on the cursor")
   -- And spec 2 again: its own layout.
   C_SpecializationInfo.SetActiveSpecGroup(2)
   MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1); MOCK.RunTimers()
-  ok(bars[2] == nil and bars[3] and bars[3][2] == 19434 and bars[7] == nil, "spec 2 bars back (slot 2 empty, Aimed Shot on 3, no pushed spell)")
+  ok(bars[2] == nil and bars[3] and bars[3][2] == 19434 and bars[7] == nil and bars[150] == nil, "spec 2 bars back (slot 2 empty, Aimed Shot on 3, no pushed spell, bar 5 empty)")
   -- During a switch the game takes a spell off (talent gone): spec 2's copy keeps it.
   C_SpecializationInfo.SetActiveSpecGroup(1)
   bars[3] = nil; fire("ACTIONBAR_SLOT_CHANGED", 3)
@@ -610,6 +612,14 @@ try("spell bar helper", function()
   local n = 0
   for _, v in pairs(bars) do if v == 19574 then n = n + 1 end end
   ok(n == 0 and bars[5] == "m1", "Bestial Wrath already cast by a macro: not added again")
+  -- ... or as a spell on bar 5 (slot 150, Forever's extra bars 145-180).
+  bars[5] = nil; bars[150] = 19574
+  for _, known in pairs(PetSkillScoutDB.spellBarKnown or {}) do known["Bestial Wrath"] = nil end -- new again
+  clock = clock + 60
+  H:Update()
+  n = 0
+  for _, v in pairs(bars) do if v == 19574 then n = n + 1 end end
+  ok(n == 1 and bars[150] == 19574, "Bestial Wrath on bar 5 (slot 150): not added again")
   GetMacroSpell = nil
   GetTime = realGetTime
   C_Spell.PickupSpell, C_Spell.GetSpellName, C_Spell.GetSpellSubtext, H.Book = saved[1], saved[2], saved[3], saved[4]

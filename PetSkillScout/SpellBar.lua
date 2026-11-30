@@ -8,7 +8,9 @@ local PSS = PetSkillScout
 PSS.SpellBar = {}
 local SB = PSS.SpellBar
 
-local ACTION_SLOTS = 120
+-- 1-120: the classic bars and pages; 145-180: Forever's bars 5-7 (MultiBar5-7,
+-- pages 13-15 in Blizzard_ActionBar/Shared/MultiActionBars.lua).
+local ACTION_SLOTS = 180
 local FREE_ORDER = {}
 for s = 1, 12 do FREE_ORDER[#FREE_ORDER + 1] = s end   -- main bar
 for s = 61, 72 do FREE_ORDER[#FREE_ORDER + 1] = s end  -- bottom left
