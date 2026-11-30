@@ -206,6 +206,12 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.220
+- Action bar helper: picks spells by their ID and checks what it holds (no more another spell in place
+  of yours), leaves buttons alone right after a spec switch, sees Forever's bars 5-7, and takes off
+  the extra copy of a talent spell the game puts on a free button on a spec switch.
+- Own bars for each spec: also bars 5-7; spells the game puts on the bars a moment later are handled.
+
 3.7.219
 - Own bars for each spec: spells the game puts on free buttons right after a spec switch no longer
   end up on the spec's bars (no more duplicates growing with every switch).
