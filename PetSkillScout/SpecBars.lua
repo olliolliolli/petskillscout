@@ -1,0 +1,186 @@
+-- Copyright (c) 2025-2026 DarthRev1. All rights reserved. See LICENSE.txt.
+-- Own action bars for each spec (dual spec). WoW: Forever keeps one set of
+-- bars for both specs, so we keep a copy of every action slot per spec and,
+-- after a spec switch, put the new spec's copy back on the bars (spells,
+-- items, macros, equipment sets) the same way as dragging them there by hand.
+-- The first time a spec is used it starts with a copy of the bars you had.
+-- Off by default (it changes your action bars); never in combat.
+local PSS = PetSkillScout
+local SB = {}
+PSS.SpecBars = SB
+
+SB.SLOTS = 120
+local function DB() return PetSkillScoutDB end
+local function Call(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local r = {pcall(fn, ...)}
+  if r[1] then return unpack(r, 2, 6) end
+end
+local function Plain(v)
+  if PSS.IsSecret and PSS.IsSecret(v) then return nil end
+  return v
+end
+local function InCombat() return InCombatLockdown and InCombatLockdown() end
+
+function SB:Enabled() local d = DB(); return d and d.specBars == true end
+
+function SB:Group()
+  local g = C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup
+    and Plain(Call(C_SpecializationInfo.GetActiveSpecGroup))
+  if not g then g = Plain(Call(GetActiveTalentGroup)) end
+  return tonumber(g) or 1
+end
+
+local function CharKey()
+  return (Plain(Call(UnitName, "player")) or "?") .. "-" .. (Plain(Call(GetRealmName)) or "")
+end
+
+-- What is on a slot, in a form that can be put back: false = empty.
+function SB:Read(slot)
+  local t, id, sub = Call(GetActionInfo, slot)
+  t, id, sub = Plain(t), Plain(id), Plain(sub)
+  if not t then return false end
+  if t == "macro" then
+    local name, _, body = Call(GetMacroInfo, id)
+    return {"macro", name, body}
+  end
+  return {t, id, sub}
+end
+
+local function Same(a, b)
+  if a == false or b == false then return a == b end
+  return a[1] == b[1] and a[2] == b[2]
+end
+
+-- Put one saved thing on the cursor. True when it is there.
+local function Pickup(e)
+  local t, id = e[1], e[2]
+  if t == "spell" then
+    if C_Spell and C_Spell.PickupSpell then Call(C_Spell.PickupSpell, id) else Call(PickupSpell, id) end
+  elseif t == "item" then
+    if C_Item and C_Item.PickupItem then Call(C_Item.PickupItem, id) else Call(PickupItem, id) end
+  elseif t == "macro" then
+    local idx = id and Call(GetMacroIndexByName, id)
+    if idx and idx > 0 then Call(PickupMacro, idx) end
+  elseif t == "equipmentset" then
+    local setID = C_EquipmentSet and Call(C_EquipmentSet.GetEquipmentSetID, id)
+    if setID then Call(C_EquipmentSet.PickupEquipmentSet, setID) end
+  end
+  return GetCursorInfo and Call(GetCursorInfo) ~= nil
+end
+
+function SB:Store()
+  local d = DB()
+  if not d then return nil end
+  d.specBarSets = d.specBarSets or {}
+  local k = CharKey()
+  d.specBarSets[k] = d.specBarSets[k] or {}
+  return d.specBarSets[k]
+end
+
+-- Copy of every slot for a spec.
+function SB:Snapshot(group)
+  local store = self:Store()
+  if not store then return end
+  local snap = {}
+  for s = 1, self.SLOTS do snap[s] = self:Read(s) end
+  store[group] = snap
+  return snap
+end
+
+-- Put a spec's copy on the bars; slots that already match are left alone.
+-- Returns how many slots changed.
+function SB:Apply(snap)
+  if not (snap and PlaceAction and PickupAction and ClearCursor) then return 0 end
+  self.restoring = true
+  local n = 0
+  for s = 1, self.SLOTS do
+    local want, cur = snap[s], self:Read(s)
+    if want ~= nil and not Same(want, cur) then
+      Call(ClearCursor)
+      if want == false then
+        Call(PickupAction, s)
+        n = n + 1
+      elseif Pickup(want) then
+        Call(PlaceAction, s) -- a button that was taken goes onto the cursor ...
+        n = n + 1
+      end
+      Call(ClearCursor)      -- ... and is dropped here
+    end
+  end
+  self.restoring = false
+  return n
+end
+
+-- After a switch: the new spec's own bars, or a copy of the bars you had.
+function SB:Switched()
+  if not self:Enabled() then self.switching = nil; return end
+  if InCombat() then self.pending = true; return end
+  self.pending = false
+  local store = self:Store()
+  local g = self:Group()
+  if store and store[g] then
+    self.last = self:Apply(store[g])
+  else
+    self:Snapshot(g)
+    self.last = 0
+  end
+  self.group = g
+  self.switching = nil
+  self.doneAt = GetTime and GetTime() or 0
+end
+
+-- While a switch is under way (and a moment after) other modules leave the
+-- bars alone (the spell bar helper does not place "new" spells then).
+function SB:Busy()
+  if self.switching or self.restoring then return true end
+  local now = GetTime and GetTime() or 0
+  return self.doneAt ~= nil and now - self.doneAt < 3
+end
+
+-- One slot changed by you (or the game): the current spec's copy follows.
+function SB:SlotChanged(slot)
+  if not self:Enabled() or self.restoring or self.switching then return end
+  local store = self:Store()
+  local g = self.group or self:Group()
+  if not (store and store[g]) then self:Snapshot(g); return end
+  slot = tonumber(slot)
+  if slot and slot >= 1 and slot <= self.SLOTS then
+    store[g][slot] = self:Read(slot)
+  elseif slot == 0 or slot == nil then
+    self:Snapshot(g)
+  end
+end
+
+-- The talent frame's button: the bars as they are now belong to the old spec.
+if hooksecurefunc and C_SpecializationInfo and C_SpecializationInfo.SetActiveSpecGroup then
+  hooksecurefunc(C_SpecializationInfo, "SetActiveSpecGroup", function()
+    if not SB:Enabled() then return end
+    SB:Snapshot(SB.group or SB:Group())
+    SB.switching = true
+    -- A cancelled switch never sends the event: stop waiting after a while.
+    if C_Timer and C_Timer.After then C_Timer.After(20, function() if SB.switching then SB.switching = nil end end) end
+  end)
+end
+
+if CreateFrame then
+  local f = CreateFrame("Frame")
+  for _, e in ipairs({"PLAYER_LOGIN", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIONBAR_SLOT_CHANGED", "PLAYER_REGEN_ENABLED"}) do
+    pcall(f.RegisterEvent, f, e)
+  end
+  f:SetScript("OnEvent", function(_, event, a)
+    if event == "PLAYER_LOGIN" then
+      SB.group = SB:Group()
+      if SB:Enabled() then
+        local store = SB:Store()
+        if store and not store[SB.group] then pcall(SB.Snapshot, SB, SB.group) end
+      end
+    elseif event == "ACTIVE_TALENT_GROUP_CHANGED" then
+      pcall(SB.Switched, SB)
+    elseif event == "ACTIONBAR_SLOT_CHANGED" then
+      pcall(SB.SlotChanged, SB, a)
+    elseif event == "PLAYER_REGEN_ENABLED" and SB.pending then
+      pcall(SB.Switched, SB)
+    end
+  end)
+end

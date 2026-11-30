@@ -134,6 +134,8 @@ function GetItemCount(id) return MOCK.owned[id] or 0 end
 C_Item = {}
 -- Forever has one reagent bag (bag 5).
 Constants = {InventoryConstants = {NumReagentBagSlots = 1}}
+-- Dual spec: group 1 or 2; switching is done by the test (the game would cast).
+C_SpecializationInfo = {GetActiveSpecGroup = function() return MOCK.specGroup or 1 end, SetActiveSpecGroup = function() end}
 C_Map = {
   GetBestMapForUnit = function() return 1429 end,
   GetPlayerMapPosition = function() return nil end,

@@ -133,6 +133,8 @@ function SB:Update()
     known[name] = true
   end
   table.sort(names)
+  -- A spec switch brings "new" talent spells: the spec's own bars decide then.
+  if PSS.SpecBars and PSS.SpecBars:Enabled() and PSS.SpecBars:Busy() then names = {} end
   for _, name in ipairs(names) do
     for _, s in ipairs(FREE_ORDER) do
       if bars[s] == false then

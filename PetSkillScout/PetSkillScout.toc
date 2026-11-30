@@ -85,6 +85,7 @@ Bags.lua
 Inventory.lua
 SkinText.lua
 Layout.lua
+SpecBars.lua
 Auras.lua
 Plates.lua
 PlatesBar.lua

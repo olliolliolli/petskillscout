@@ -11,7 +11,7 @@ OUT = os.path.join(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, ".."
 VERSION = open(os.path.join(HERE, "VERSION")).read().strip()
 
 # Load order matters: Skin before Bags/Inventory/Layout, Layout before the rest.
-FILES = ["Profiler.lua", "BossDB.lua", "Gamepad.lua", "Skin.lua", "Bags.lua", "Inventory.lua", "SkinText.lua", "Layout.lua", "ClassPower.lua",
+FILES = ["Profiler.lua", "BossDB.lua", "Gamepad.lua", "Skin.lua", "Bags.lua", "Inventory.lua", "SkinText.lua", "Layout.lua", "SpecBars.lua", "ClassPower.lua",
          "Auras.lua", "Plates.lua", "PlatesBar.lua", "GamepadTheme.lua"]
 # Frame names of PetSkillScout itself that the shared code looks for: kept.
 KEEP = ["PetSkillScoutMinimapButton", "PetSkillScoutGameMenuButton", "PetSkillScoutFrame"]
@@ -64,7 +64,8 @@ KEYS = ["ttTameable", "rareCreature", "plateKick", "skinConflict", "skinReload",
         "optSkinParty", "optSkinPartyHint", "optSkinBags", "optSkinBagsHint", "optSkinFonts", "optSkinFontsHint",
         "optMove", "optMoveHint", "moveBtn", "optSkinReload", "optSkinReloadHint", "optTheme", "optThemeHint",
         "themeJournal", "themeWoW", "themeMoon", "sizeS", "sizeM", "sizeL", "sizeXL", "setInterface",
-        "optOwnBags", "optOwnBagsHint", "optBagsUI", "optBagsUIHint", "optClassPower", "optClassPowerHint"]
+        "optOwnBags", "optOwnBagsHint", "optBagsUI", "optBagsUIHint", "optClassPower", "optClassPowerHint",
+        "optSpecBars", "optSpecBarsHint"]
 
 def lua_str(v):
     return '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\n") + '"'

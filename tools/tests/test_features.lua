@@ -476,5 +476,65 @@ try("paired quest rewards", function()
   ok(q and q.i and q.i[1] == 226885, "Horde copy (84156) has the same reward")
 end)
 
+-- 17. Own action bars for each spec (Forever keeps one set for both) ------------
+try("spec bars", function()
+  local SB = PSS.SpecBars
+  -- A small model of the game's action bars and cursor.
+  local bars, cursor = {}, nil
+  GetActionInfo = function(s) local a = bars[s]; if a then return a[1], a[2] end end
+  ClearCursor = function() cursor = nil end
+  GetCursorInfo = function() return cursor and cursor[1] end
+  PickupAction = function(s) cursor = bars[s]; bars[s] = nil end
+  PlaceAction = function(s) local old = bars[s]; bars[s] = cursor; cursor = old end
+  C_Spell = C_Spell or {}
+  local oldPick = C_Spell.PickupSpell
+  C_Spell.PickupSpell = function(id) cursor = {"spell", id} end
+  local function fire(e, ...) MOCK.Fire(e, ...) end
+  MOCK.specGroup = 1
+  -- Off by default: a switch changes nothing.
+  ok(not SB:Enabled(), "spec bars: off by default")
+  bars[1] = {"spell", 75}; bars[2] = {"spell", 1978}
+  MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+  ok(bars[1][2] == 75 and bars[2][2] == 1978, "off: bars untouched on a switch")
+  -- On, in spec 1: bars as they are.
+  MOCK.specGroup = 1; SB.group = 1
+  PetSkillScoutDB.specBars = true; PetSkillScoutDB.specBarSets = nil
+  SB:Snapshot(1)
+  -- Switch to spec 2 (talent frame button, then the game's event): a copy.
+  C_SpecializationInfo.SetActiveSpecGroup(2)
+  ok(SB.switching, "switch started: other changes wait")
+  MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+  ok(bars[1][2] == 75 and bars[2][2] == 1978, "first time in spec 2: a copy of the bars")
+  -- Set up spec 2 differently: Arcane Shot off slot 2, Aimed Shot on slot 3.
+  PickupAction(2); ClearCursor(); fire("ACTIONBAR_SLOT_CHANGED", 2)
+  bars[3] = {"spell", 19434}; fire("ACTIONBAR_SLOT_CHANGED", 3)
+  -- Back to spec 1: its bars come back.
+  C_SpecializationInfo.SetActiveSpecGroup(1)
+  MOCK.specGroup = 1; fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+  ok(bars[1][2] == 75 and bars[2] and bars[2][2] == 1978 and bars[3] == nil, "spec 1 bars back (slot 2 filled, slot 3 empty)")
+  ok(cursor == nil, "nothing left on the cursor")
+  -- And spec 2 again: its own layout.
+  C_SpecializationInfo.SetActiveSpecGroup(2)
+  MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+  ok(bars[2] == nil and bars[3] and bars[3][2] == 19434, "spec 2 bars back (slot 2 empty, Aimed Shot on 3)")
+  -- During a switch the game takes a spell off (talent gone): spec 2's copy keeps it.
+  C_SpecializationInfo.SetActiveSpecGroup(1)
+  bars[3] = nil; fire("ACTIONBAR_SLOT_CHANGED", 3)
+  MOCK.specGroup = 1; fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+  C_SpecializationInfo.SetActiveSpecGroup(2)
+  MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+  ok(bars[3] and bars[3][2] == 19434, "a change made by the game mid-switch does not spoil the copy")
+  -- In combat: waits for the end of combat.
+  C_SpecializationInfo.SetActiveSpecGroup(1)
+  MOCK.combat = true; MOCK.specGroup = 1; fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+  ok(bars[3] and bars[3][2] == 19434, "in combat: bars not touched")
+  MOCK.combat = false; fire("PLAYER_REGEN_ENABLED")
+  ok(bars[3] == nil and bars[2] and bars[2][2] == 1978, "after combat: spec 1 bars")
+  ok(PSS.Locale.uk.optSpecBars and PSS.Locale.ru.optSpecBarsHint, "spec bars texts present")
+  PetSkillScoutDB.specBars = nil; MOCK.specGroup = nil
+  C_Spell.PickupSpell = oldPick
+  GetActionInfo, PickupAction, PlaceAction, ClearCursor, GetCursorInfo = nil, nil, nil, nil, nil
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
