@@ -534,7 +534,10 @@ try("spec bars", function()
   -- The game pushes Bestial Wrath (19574) onto slot 9 right after a switch: off again.
   MOCK.RunTimers() -- the switch's own re-checks are done; only the push is left
   SB.doneAt = GetTime()
-  bars[9] = {"spell", 19574}; fire("SPELL_PUSHED_TO_ACTIONBAR", 19574, 9, 1); MOCK.RunTimers()
+  -- As in game: the event first, the button filled a moment later.
+  fire("SPELL_PUSHED_TO_ACTIONBAR", 19574, 9, 1)
+  C_Timer.After(0, function() bars[9] = {"spell", 19574} end)
+  MOCK.RunTimers()
   ok(bars[9] == nil, "a spell the game pushes after a switch is taken off")
   -- Long after a switch: a new spell (new level) stays ...
   SB.doneAt = -1000; SB.settling = nil; SB.switching = nil
@@ -623,8 +626,10 @@ try("spell bar helper", function()
   -- The game itself pushes Bestial Wrath onto slot 20 (spec switch): the extra
   -- copy is taken off; a spell that is nowhere else stays.
   PickupAction = function(s2) cursor = bars[s2]; bars[s2] = nil end
-  bars[20] = 19574; MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19574, 20, 1); MOCK.RunTimers()
-  ok(bars[20] == nil and bars[150] == 19574, "a copy the game pushes is taken off (Bestial Wrath stays on bar 5)")
+  -- As in game: the event first, the button filled 1.3 s later.
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19574, 20, 1); MOCK.RunTimers()
+  bars[20] = 19574; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 20)
+  ok(bars[20] == nil and bars[150] == 19574, "a copy the game pushes (filled later) is taken off (Bestial Wrath stays on bar 5)")
   bars[21] = 19577; MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19577, 21, 1); MOCK.RunTimers()
   ok(bars[21] == 19577, "a new spell the game pushes stays")
   bars[22] = 19574; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 22)

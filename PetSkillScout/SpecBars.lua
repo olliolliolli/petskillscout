@@ -194,13 +194,21 @@ function SB:Pushed(spellID, slot)
   self:Log("game pushed spell %d to slot %d (recent %s, also on %s)", spellID, slot, tostring(recent), tostring(twice))
   if not (recent or twice) then return end
   if InCombat() then self.pendingOff = self.pendingOff or {}; self.pendingOff[slot] = spellID; return end
-  local t, sid = Call(GetActionInfo, slot)
-  if Plain(t) == "spell" and Plain(sid) == spellID then
-    self.restoring = true
-    Call(ClearCursor); Call(PickupAction, slot); Call(ClearCursor)
-    self.restoring = false
-    self:Log("took spell %d off slot %d", spellID, slot)
+  -- The button is filled up to a few seconds after the event: try until then.
+  local tries = 0
+  local function try()
+    tries = tries + 1
+    local t, sid = Call(GetActionInfo, slot)
+    if Plain(t) == "spell" and Plain(sid) == spellID then
+      self.restoring = true
+      Call(ClearCursor); Call(PickupAction, slot); Call(ClearCursor)
+      self.restoring = false
+      self:Log("took spell %d off slot %d", spellID, slot)
+    elseif tries < 20 and C_Timer and C_Timer.After then
+      C_Timer.After(0.5, function() pcall(try) end)
+    end
   end
+  try()
 end
 
 -- One slot changed by you (or the game): the current spec's copy follows.

@@ -131,7 +131,7 @@ SB.log = {}
 local function Log(fmt, ...)
   local ok, line = pcall(string.format, fmt, ...)
   table.insert(SB.log, string.format("%.1f %s", GetTime and GetTime() or 0, ok and line or fmt))
-  if #SB.log > 120 then table.remove(SB.log, 1) end
+  if #SB.log > 400 then table.remove(SB.log, 1) end
   if PetSkillScoutDB then PetSkillScoutDB.spellBarLog = SB.log end
 end
 SB.Log = Log
@@ -167,12 +167,24 @@ function SB:Pushed(spellID, slot)
   local other = AlreadyOn({id = spellID, name = name, rank = rank}, slot)
   Log("game pushed %s (%d) to slot %d, also on %s", tostring(name), spellID, slot, tostring(other))
   if not other then return end
-  if InCombat() then self.pushedOff = self.pushedOff or {}; self.pushedOff[slot] = spellID; return end
+  -- The game sends the event first and fills the button up to a few seconds
+  -- later (seen: 1.3 s): watch that button until the spell is there.
+  self.watch = self.watch or {}
+  self.watch[slot] = {id = spellID, name = name, untilT = (GetTime and GetTime() or 0) + 10}
+  self:TakeOff(slot)
+end
+
+-- Take a watched extra copy off once it is really on the button.
+function SB:TakeOff(slot)
+  local w = self.watch and self.watch[slot]
+  if not w then return end
+  if (GetTime and GetTime() or 0) > w.untilT then self.watch[slot] = nil; return end
   local kind, id = Call(GetActionInfo, slot)
-  if Plain(kind) == "spell" and Plain(id) == spellID then
-    ClearCursor(); Call(PickupAction, slot); ClearCursor()
-    Log("took the extra %s off slot %d", tostring(name), slot)
-  end
+  if not (Plain(kind) == "spell" and Plain(id) == w.id) then return end -- not there yet
+  if InCombat() then self.pushedOff = self.pushedOff or {}; self.pushedOff[slot] = w.id; return end
+  self.watch[slot] = nil
+  ClearCursor(); Call(PickupAction, slot); ClearCursor()
+  Log("took the extra %s off slot %d", tostring(w.name), slot)
 end
 
 -- A spec switch rebuilds the spellbook and talent spells come and go: the
@@ -250,7 +262,11 @@ SB.frame:SetScript("OnEvent", function(_, event, a, b)
       local kind, id = Call(GetActionInfo, slot)
       kind, id = Plain(kind), Plain(id)
       local name = kind == "spell" and id and SpellNameRank(id) or nil
-      Log("slot %d now %s %s %s", slot, tostring(kind), tostring(id), tostring(name))
+      if kind or not (SB.lastNil and SB.lastNil == (GetTime and GetTime() or 0)) then
+        Log("slot %d now %s %s %s", slot, tostring(kind), tostring(id), tostring(name))
+      end
+      if not kind then SB.lastNil = GetTime and GetTime() or 0 end
+      if SB.watch and SB.watch[slot] then pcall(SB.TakeOff, SB, slot) end
     end
     return
   end
