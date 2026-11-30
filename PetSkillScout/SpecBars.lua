@@ -127,20 +127,37 @@ function SB:Switched()
   end
   self.group = g
   self.switching = nil
+  -- The game (and the spell bar helper) then learns the new spec's spells and
+  -- may push them onto free buttons a moment later: for a few seconds no
+  -- change is taken into the copy, and the copy is put back again.
+  self.settling = true
+  local function again(last)
+    if not last and not self.settling then return end
+    local st = self:Store()
+    if st and st[g] and self:Group() == g and not InCombat() then self:Apply(st[g]) end
+    if last then self.settling = nil; self.doneAt = GetTime and GetTime() or 0 end
+  end
+  if C_Timer and C_Timer.After then
+    C_Timer.After(1, function() pcall(again, false) end)
+    C_Timer.After(3, function() pcall(again, false) end)
+    C_Timer.After(6, function() pcall(again, true) end)
+  else
+    self.settling = nil
+  end
   self.doneAt = GetTime and GetTime() or 0
 end
 
 -- While a switch is under way (and a moment after) other modules leave the
 -- bars alone (the spell bar helper does not place "new" spells then).
 function SB:Busy()
-  if self.switching or self.restoring then return true end
+  if self.switching or self.restoring or self.settling then return true end
   local now = GetTime and GetTime() or 0
   return self.doneAt ~= nil and now - self.doneAt < 3
 end
 
 -- One slot changed by you (or the game): the current spec's copy follows.
 function SB:SlotChanged(slot)
-  if not self:Enabled() or self.restoring or self.switching then return end
+  if not self:Enabled() or self.restoring or self.switching or self.settling then return end
   local store = self:Store()
   local g = self.group or self:Group()
   if not (store and store[g]) then self:Snapshot(g); return end

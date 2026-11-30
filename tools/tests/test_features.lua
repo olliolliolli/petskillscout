@@ -505,18 +505,23 @@ try("spec bars", function()
   ok(SB.switching, "switch started: other changes wait")
   MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
   ok(bars[1][2] == 75 and bars[2][2] == 1978, "first time in spec 2: a copy of the bars")
+  -- The game pushes a "newly learned" spell onto a free button right after the
+  -- switch: it is taken off again and not kept in the copy.
+  bars[7] = {"spell", 75}; fire("ACTIONBAR_SLOT_CHANGED", 7)
+  MOCK.RunTimers()
+  ok(bars[7] == nil, "a spell the game pushed after the switch is removed again")
   -- Set up spec 2 differently: Arcane Shot off slot 2, Aimed Shot on slot 3.
   PickupAction(2); ClearCursor(); fire("ACTIONBAR_SLOT_CHANGED", 2)
   bars[3] = {"spell", 19434}; fire("ACTIONBAR_SLOT_CHANGED", 3)
   -- Back to spec 1: its bars come back.
   C_SpecializationInfo.SetActiveSpecGroup(1)
-  MOCK.specGroup = 1; fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
-  ok(bars[1][2] == 75 and bars[2] and bars[2][2] == 1978 and bars[3] == nil, "spec 1 bars back (slot 2 filled, slot 3 empty)")
+  MOCK.specGroup = 1; fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2); MOCK.RunTimers()
+  ok(bars[1][2] == 75 and bars[2] and bars[2][2] == 1978 and bars[3] == nil and bars[7] == nil, "spec 1 bars back (slot 2 filled, slot 3 empty, no pushed spell)")
   ok(cursor == nil, "nothing left on the cursor")
   -- And spec 2 again: its own layout.
   C_SpecializationInfo.SetActiveSpecGroup(2)
-  MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
-  ok(bars[2] == nil and bars[3] and bars[3][2] == 19434, "spec 2 bars back (slot 2 empty, Aimed Shot on 3)")
+  MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1); MOCK.RunTimers()
+  ok(bars[2] == nil and bars[3] and bars[3][2] == 19434 and bars[7] == nil, "spec 2 bars back (slot 2 empty, Aimed Shot on 3, no pushed spell)")
   -- During a switch the game takes a spell off (talent gone): spec 2's copy keeps it.
   C_SpecializationInfo.SetActiveSpecGroup(1)
   bars[3] = nil; fire("ACTIONBAR_SLOT_CHANGED", 3)
