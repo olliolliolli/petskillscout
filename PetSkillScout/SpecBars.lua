@@ -125,6 +125,7 @@ function SB:Switched()
     self:Snapshot(g)
     self.last = 0
   end
+  self:Log("switched to spec %d", g)
   self.group = g
   self.switching = nil
   -- The game (and the spell bar helper) then learns the new spec's spells and
@@ -155,6 +156,52 @@ function SB:Busy()
   return self.doneAt ~= nil and now - self.doneAt < 3
 end
 
+-- Last things that happened, for /pss specbars.
+SB.log = {}
+function SB:Log(fmt, ...)
+  local ok, line = pcall(string.format, fmt, ...)
+  local t = GetTime and GetTime() or 0
+  table.insert(self.log, string.format("%.1f %s", t - (self.doneAt or t), ok and line or fmt))
+  if #self.log > 40 then table.remove(self.log, 1) end
+end
+function SB:Print()
+  PSS:Print(string.format("spec bars: on=%s group=%s switching=%s settling=%s",
+    tostring(self:Enabled()), tostring(self:Group()), tostring(self.switching), tostring(self.settling)))
+  for _, l in ipairs(self.log) do PSS:Print("  " .. l) end
+end
+
+local function SpellOn(id, except)
+  for s = 1, SB.SLOTS do
+    if s ~= except then
+      local t, sid = Call(GetActionInfo, s)
+      if Plain(t) == "spell" and Plain(sid) == id then return s end
+    end
+  end
+end
+
+-- The game put a spell on a button by itself (a spell it counts as newly
+-- learned). Right after a spec switch, or when that spell is on the bars
+-- already, it is taken off again: the spec's own bars decide. A really new
+-- spell (a new level) stays.
+function SB:Pushed(spellID, slot)
+  if not self:Enabled() then return end
+  spellID, slot = tonumber(spellID), tonumber(slot)
+  if not (spellID and slot and slot >= 1 and slot <= self.SLOTS) then return end
+  local now = GetTime and GetTime() or 0
+  local recent = self.switching or self.settling or (self.doneAt and now - self.doneAt < 30)
+  local twice = SpellOn(spellID, slot)
+  self:Log("game pushed spell %d to slot %d (recent %s, also on %s)", spellID, slot, tostring(recent), tostring(twice))
+  if not (recent or twice) then return end
+  if InCombat() then self.pendingOff = self.pendingOff or {}; self.pendingOff[slot] = spellID; return end
+  local t, sid = Call(GetActionInfo, slot)
+  if Plain(t) == "spell" and Plain(sid) == spellID then
+    self.restoring = true
+    Call(ClearCursor); Call(PickupAction, slot); Call(ClearCursor)
+    self.restoring = false
+    self:Log("took spell %d off slot %d", spellID, slot)
+  end
+end
+
 -- One slot changed by you (or the game): the current spec's copy follows.
 function SB:SlotChanged(slot)
   if not self:Enabled() or self.restoring or self.switching or self.settling then return end
@@ -182,10 +229,11 @@ end
 
 if CreateFrame then
   local f = CreateFrame("Frame")
-  for _, e in ipairs({"PLAYER_LOGIN", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIONBAR_SLOT_CHANGED", "PLAYER_REGEN_ENABLED"}) do
+  for _, e in ipairs({"PLAYER_LOGIN", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIONBAR_SLOT_CHANGED", "PLAYER_REGEN_ENABLED",
+                      "SPELL_PUSHED_TO_ACTIONBAR"}) do
     pcall(f.RegisterEvent, f, e)
   end
-  f:SetScript("OnEvent", function(_, event, a)
+  f:SetScript("OnEvent", function(_, event, a, b)
     if event == "PLAYER_LOGIN" then
       SB.group = SB:Group()
       if SB:Enabled() then
@@ -196,8 +244,15 @@ if CreateFrame then
       pcall(SB.Switched, SB)
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
       pcall(SB.SlotChanged, SB, a)
-    elseif event == "PLAYER_REGEN_ENABLED" and SB.pending then
-      pcall(SB.Switched, SB)
+    elseif event == "SPELL_PUSHED_TO_ACTIONBAR" then
+      -- The button is filled right after the event: look a moment later.
+      if C_Timer and C_Timer.After then C_Timer.After(0.1, function() pcall(SB.Pushed, SB, a, b) end)
+      else pcall(SB.Pushed, SB, a, b) end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+      if SB.pending then pcall(SB.Switched, SB) end
+      local off = SB.pendingOff
+      SB.pendingOff = nil
+      for slot, id in pairs(off or {}) do pcall(SB.Pushed, SB, id, slot) end
     end
   end)
 end

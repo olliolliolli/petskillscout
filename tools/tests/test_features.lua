@@ -529,6 +529,21 @@ try("spec bars", function()
   C_SpecializationInfo.SetActiveSpecGroup(2)
   MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
   ok(bars[3] and bars[3][2] == 19434, "a change made by the game mid-switch does not spoil the copy")
+  -- The game pushes Bestial Wrath (19574) onto slot 9 right after a switch: off again.
+  MOCK.RunTimers() -- the switch's own re-checks are done; only the push is left
+  SB.doneAt = GetTime()
+  bars[9] = {"spell", 19574}; fire("SPELL_PUSHED_TO_ACTIONBAR", 19574, 9, 1); MOCK.RunTimers()
+  ok(bars[9] == nil, "a spell the game pushes after a switch is taken off")
+  -- Long after a switch: a new spell (new level) stays ...
+  SB.doneAt = -1000; SB.settling = nil; SB.switching = nil
+  bars[10] = {"spell", 3044}; fire("SPELL_PUSHED_TO_ACTIONBAR", 3044, 10, 1); MOCK.RunTimers()
+  ok(bars[10] and bars[10][2] == 3044, "a really new spell pushed by the game stays")
+  -- ... but one already on the bars (a second copy) is taken off.
+  bars[11] = {"spell", 3044}; fire("SPELL_PUSHED_TO_ACTIONBAR", 3044, 11, 1); MOCK.RunTimers()
+  ok(bars[11] == nil and bars[10], "a second copy pushed by the game is taken off")
+  bars[10] = nil; fire("ACTIONBAR_SLOT_CHANGED", 10)
+  local np = #MOCK.prints; SB:Print()
+  ok(#MOCK.prints > np + 1, "/pss specbars prints the log")
   -- In combat: waits for the end of combat.
   C_SpecializationInfo.SetActiveSpecGroup(1)
   MOCK.combat = true; MOCK.specGroup = 1; fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
