@@ -206,6 +206,10 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.219
+- Own bars for each spec: spells the game puts on free buttons right after a spec switch no longer
+  end up on the spec's bars (no more duplicates growing with every switch).
+
 3.7.218
 - Own action bars for each spec (Settings > Interface, off by default): after a spec switch the bars
   you set up for that spec come back; the first switch copies your current bars. Never in combat.
