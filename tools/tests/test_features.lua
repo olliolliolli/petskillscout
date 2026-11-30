@@ -596,6 +596,21 @@ try("spell bar helper", function()
   clock = clock + 60
   H:Update()
   ok(bars[3] == 25294, "a new rank of Multi-Shot replaces rank 4")
+  -- Bestial Wrath is learned (new to the helper) but a macro on slot 5 casts
+  -- it already: not put on the bars a second time.
+  local macros = {[1] = 19574}
+  GetActionInfo = function(s) local a = bars[s]; if a == "m1" then return "macro", 1 elseif a then return "spell", a end end
+  HasAction = function(s) return bars[s] ~= nil end
+  GetMacroSpell = function(i) return macros[i] end
+  bars[5] = "m1"
+  H.Book = function() return {["Multi-Shot"] = {index = 7, name = "Multi-Shot", rank = 5, id = 25294},
+    ["Bestial Wrath"] = {index = 9, name = "Bestial Wrath", rank = 0, id = 19574}} end
+  clock = clock + 60
+  H:Update()
+  local n = 0
+  for _, v in pairs(bars) do if v == 19574 then n = n + 1 end end
+  ok(n == 0 and bars[5] == "m1", "Bestial Wrath already cast by a macro: not added again")
+  GetMacroSpell = nil
   GetTime = realGetTime
   C_Spell.PickupSpell, C_Spell.GetSpellName, C_Spell.GetSpellSubtext, H.Book = saved[1], saved[2], saved[3], saved[4]
   HasAction, GetActionInfo, ClearCursor, GetCursorInfo, PlaceAction = nil, nil, nil, nil, nil

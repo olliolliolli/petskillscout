@@ -98,7 +98,32 @@ end
 -- The spell is picked up by its ID (spellbook positions move while the book
 -- is rebuilt, e.g. on a spec switch: a stale position gave another spell) and
 -- placed only when the cursor really holds that spell.
-local function Place(item, slot)
+-- Is this spell (same rank or higher) on another button already, as a spell
+-- or as the spell a macro casts? Looked up on the bars as they are now.
+local function AlreadyOn(item, except)
+  for s = 1, ACTION_SLOTS do
+    if s ~= except then
+      local kind, id = Call(GetActionInfo, s)
+      kind, id = Plain(kind), Plain(id)
+      if kind == "macro" and id then
+        id = GetMacroSpell and Plain(Call(GetMacroSpell, id)) or nil
+        kind = id and "spell" or nil
+      end
+      if kind == "spell" and id then
+        if id == item.id then return s end
+        local name, rank = SpellNameRank(id)
+        if name == item.name and rank >= (item.rank or 0) then return s end
+      end
+    end
+  end
+end
+
+-- isNew: a newly learned spell going to a free button; it is skipped when
+-- the spell is on the bars already. (A new rank on a button that holds an
+-- older rank of the same spell is always placed: two buttons of one spell
+-- are your choice.)
+local function Place(item, slot, isNew)
+  if isNew and AlreadyOn(item, slot) then return false end
   ClearCursor()
   if item.id then
     if C_Spell and C_Spell.PickupSpell then Call(C_Spell.PickupSpell, item.id) else Call(PickupSpell, item.id) end
@@ -161,7 +186,7 @@ function SB:Update()
   for _, name in ipairs(names) do
     for _, s in ipairs(FREE_ORDER) do
       if bars[s] == false then
-        if Place(book[name], s) then bars[s] = {name = name, rank = book[name].rank}; changed = changed + 1 end
+        if Place(book[name], s, true) then bars[s] = {name = name, rank = book[name].rank}; changed = changed + 1 end
         break
       end
     end
