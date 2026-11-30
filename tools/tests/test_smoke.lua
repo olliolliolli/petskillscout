@@ -224,7 +224,7 @@ do
   local book = {{"Arcane Shot", "Rank 1", 1}, {"Arcane Shot", "Rank 2", 2}, {"Serpent Sting", "Rank 1", 3}}
   local bars = {[1] = 1, [2] = 3, [3] = 1, [5] = 99}
   local cursor
-  local saved = {GetSpellBookItemName, GetSpellBookItemInfo, IsPassiveSpell, HasAction, GetActionInfo, GetSpellInfo, GetSpellSubtext, PickupSpellBookItem, PlaceAction, ClearCursor, GetCursorInfo, C_SpellBook, C_Spell}
+  local saved = {GetSpellBookItemName, GetSpellBookItemInfo, IsPassiveSpell, HasAction, GetActionInfo, GetSpellInfo, GetSpellSubtext, PickupSpellBookItem, PlaceAction, ClearCursor, GetCursorInfo, C_SpellBook, C_Spell, PickupSpell}
   C_SpellBook, C_Spell = nil, nil
   GetSpellBookItemName = function(i) local b = book[i]; if b then return b[1], b[2] end end
   GetSpellBookItemInfo = function(i) if book[i] then return "SPELL", book[i][3] end end
@@ -236,10 +236,12 @@ do
   GetActionInfo = function(s) if bars[s] then return "spell", bars[s] end end
   GetSpellInfo = function(id) return byId[id] and byId[id][1] end
   GetSpellSubtext = function(id) return byId[id] and byId[id][2] end
+  -- Spells are picked up by ID and the cursor is checked (3.7.220).
   PickupSpellBookItem = function(i) cursor = book[i][3] end
+  PickupSpell = function(id) cursor = id end
   PlaceAction = function(s) if cursor then bars[s] = cursor; cursor = nil end end
   ClearCursor = function() cursor = nil end
-  GetCursorInfo = function() return nil end
+  GetCursorInfo = function() if cursor then return "spell", 1, "spell", cursor end end
   PetSkillScoutDB.spellBarKnown = nil
   SB:Update()
   if bars[1] ~= 2 or bars[3] ~= 2 then fails = fails + 1; print("FAIL action bars: rank 2 replaces rank 1 everywhere") end
@@ -255,7 +257,7 @@ do
   InCombatLockdown = oldIC
   SB:Update()
   if bars[2] ~= 5 then fails = fails + 1; print("FAIL action bars after combat") end
-  GetSpellBookItemName, GetSpellBookItemInfo, IsPassiveSpell, HasAction, GetActionInfo, GetSpellInfo, GetSpellSubtext, PickupSpellBookItem, PlaceAction, ClearCursor, GetCursorInfo, C_SpellBook, C_Spell = unpack(saved)
+  GetSpellBookItemName, GetSpellBookItemInfo, IsPassiveSpell, HasAction, GetActionInfo, GetSpellInfo, GetSpellSubtext, PickupSpellBookItem, PlaceAction, ClearCursor, GetCursorInfo, C_SpellBook, C_Spell, PickupSpell = unpack(saved)
 end
 -- 2.9.3: map pin drivers sleep while the world map is closed.
 do
