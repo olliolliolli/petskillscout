@@ -848,7 +848,7 @@ try("theme details", function()
     if f then f:close() end
     return f ~= nil
   end
-  for _, theme in ipairs({"journal", "moonglade", "classic", "blizzard"}) do
+  for _, theme in ipairs({"journal", "moonglade", "classic", "blizzard", "campfire"}) do
     PetSkillScoutDB.theme = theme
     UI:ApplyTheme()
     local tr, tl, br = UI.corners.TOPRIGHT, UI.corners.TOPLEFT, UI.corners.BOTTOMRIGHT
@@ -868,6 +868,7 @@ try("theme details", function()
     ok(edge and tostring(edge.texture):find(key .. "EdgeT", 1, true) and exists(edge.texture), theme .. ": panel edges are the theme's")
     ok((UI.ribbon.shown and true or false) == (theme == "journal"), theme .. ": bookmark ribbon only in the journal")
     ok((UI.sky[1].shown and true or false) == (theme == "moonglade"), theme .. ": twinkling stars only over Moonglade")
+    ok((UI.embers[2].shown and true or false) == (theme == "campfire"), theme .. ": sparks of the fire only at the camp")
     local slot = UI.gearSlots.head
     ok((slot.nNormal.shown and true or false) == (theme == "blizzard") and (slot.bg.shown and true or false) == (theme ~= "blizzard"),
       theme .. ": the game's own slot frames only in the classic theme")

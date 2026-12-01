@@ -254,7 +254,7 @@ end
 function PSS:InitializeDB()
     if type(PetSkillScoutDB) ~= "table" then PetSkillScoutDB = {} end
     PetSkillScoutDB.language = PetSkillScoutDB.language or (({ukUA="uk",plPL="pl",deDE="de",frFR="fr",itIT="it",esES="es",esMX="es",ptBR="pt",ptPT="pt",ruRU="ru"})[GetLocale and GetLocale() or ""] or "en")
-    PetSkillScoutDB.theme = (PetSkillScoutDB.theme == "classic" or PetSkillScoutDB.theme == "blizzard" or PetSkillScoutDB.theme == "moonglade") and PetSkillScoutDB.theme or "journal"
+    PetSkillScoutDB.theme = (PetSkillScoutDB.theme == "classic" or PetSkillScoutDB.theme == "blizzard" or PetSkillScoutDB.theme == "moonglade" or PetSkillScoutDB.theme == "campfire") and PetSkillScoutDB.theme or "journal"
     PetSkillScoutDB.tracked = PetSkillScoutDB.tracked or {}
     -- 3.7.39: the network tab and network messages are opt-in now (once).
     if not PetSkillScoutDB.netOptIn then

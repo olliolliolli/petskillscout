@@ -43,6 +43,13 @@ local PALETTES = {
     cream={0.90,0.92,1.0}, muted={0.62,0.66,0.82}, green={0.56,0.90,0.78}, red={1.0,0.50,0.55},
     border={0.20,0.22,0.40}, dim={0.14,0.15,0.30}, ink={0.04,0.05,0.12},
   },
+  -- Hunter's Camp: a night in the woods, warm firelight on dark wood and iron.
+  campfire = {
+    background={0.045,0.050,0.070}, surface={0.075,0.070,0.068}, surfaceAlt={0.100,0.090,0.085},
+    selected={0.200,0.120,0.060}, deep={0.035,0.035,0.045}, gold={0.98,0.66,0.33},
+    cream={0.96,0.91,0.84}, muted={0.73,0.69,0.63}, green={0.62,0.88,0.52}, red={1.0,0.47,0.40},
+    border={0.30,0.20,0.13}, dim={0.18,0.13,0.09}, ink={0.16,0.07,0.02},
+  },
 }
 -- Live colour tables: widgets keep references, palettes are copied into them.
 local C = {}
@@ -58,7 +65,7 @@ local STATUS = {
 
 local function ThemeKey()
   local t = PetSkillScoutDB and PetSkillScoutDB.theme
-  if t == "classic" or t == "blizzard" or t == "moonglade" then return t end
+  if t == "classic" or t == "blizzard" or t == "moonglade" or t == "campfire" then return t end
   return "journal"
 end
 local function Textured() return ThemeKey() == "blizzard" end
@@ -81,6 +88,8 @@ local DECO = {
     glow = 0.75, sky = true, header = 0.62, glass = 0.88},
   classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8},
   blizzard = {key = "Blizzard", corner = 80, noTopLeft = true, sheen = 0, btn = 0, glow = 0.45, native = true},
+  campfire = {key = "Camp", art = "CampArt", corner = 84, sheen = 0.06, btn = 0.08, glow = 0.7, header = 0.72,
+    glass = 0.9, embers = true},
 }
 local function Deco() return DECO[ThemeKey()] or DECO.journal end
 UI.Deco = Deco
@@ -846,6 +855,58 @@ function UI:BuildSky()
   end
   self.sky[#self.sky + 1] = c
 end
+-- Hunter's Camp: sparks rising from the fire below the window and the
+-- firelight flickering (animations only, stopped in the other themes).
+function UI:BuildEmbers()
+  self.embers = {}
+  local rnd = 7
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  local glow = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  glow:SetTexture(THEME_TEX .. "FireGlow")
+  glow:SetBlendMode("ADD")
+  glow:SetSize(WIDTH * 0.75, 170)
+  glow:SetPoint("BOTTOM", frame, "BOTTOM", 0, 0)
+  local ok, g = pcall(glow.CreateAnimationGroup, glow)
+  if ok and g then
+    g:SetLooping("REPEAT")
+    Anim(g, "Alpha", 1, 0.9, 0.35, 0.6)
+    Anim(g, "Alpha", 2, 0.6, 0.6, 0.3)
+    Anim(g, "Alpha", 3, 1.1, 0.3, 0.5)
+    Anim(g, "Alpha", 4, 0.7, 0.5, 0.35)
+    glow.anim = g
+  end
+  self.embers[#self.embers + 1] = glow
+  for _ = 1, 18 do
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, 6)
+    t:SetTexture(THEME_TEX .. "Ember")
+    t:SetBlendMode("ADD")
+    local size = 5 + math.floor(nextRand() * 6)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "BOTTOM", (nextRand() - 0.5) * 520, 8)
+    local ok2, a = pcall(t.CreateAnimationGroup, t)
+    if ok2 and a then
+      a:SetLooping("REPEAT")
+      local dur = 3 + nextRand() * 4
+      local delay = nextRand() * 6
+      -- hidden pause, then up with a fade in and out
+      Anim(a, "Alpha", 1, 0.05 + delay, 0, 0)
+      local mv = a:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 120, 220 + nextRand() * 300) end
+      Anim(a, "Alpha", 2, dur * 0.2, 0, 1)
+      Anim(a, "Alpha", 2, dur * 0.6, 1, 0, dur * 0.4)
+      t.anim = a
+    end
+    self.embers[#self.embers + 1] = t
+  end
+end
+function UI:EmbersOn(on)
+  for _, t in ipairs(self.embers or {}) do
+    Show(t, on)
+    if t.anim then
+      if on and not t.anim:IsPlaying() then t.anim:Play() elseif not on then t.anim:Stop() end
+    end
+  end
+end
 function UI:SkyOn(on)
   for _, t in ipairs(self.sky or {}) do
     Show(t, on)
@@ -918,6 +979,7 @@ function UI:Create()
   self.decoVignette:SetTexture(THEME_TEX .. "Vignette")
   self.decoVignette:SetAllPoints(frame)
   self:BuildSky()
+  self:BuildEmbers()
   -- Textured theme: stone backdrop and a heavy rim.
   self.stone = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
   self.stone:SetTexture(TEX .. "ClassicStone")
@@ -1111,6 +1173,7 @@ function UI:ApplyTheme()
     if not tex then self.headerFill:SetAlpha(d.header or 1) end
     Show(self.ribbon, d.ribbon and true or false)
     self:SkyOn(d.sky and true or false)
+    self:EmbersOn(d.embers and true or false)
     self:GearNative()
     self.headerSheen:SetVertexColor(1, 1, 1, d.sheen)
     Show(self.headerSheen, d.sheen > 0)
@@ -4955,7 +5018,7 @@ local SETTINGS = {
   {id="general", title="setGeneral", sub="setGeneralSub", rows={
     {key="language", label="optLanguage", hint="optLanguageHint", kind="language"},
     {key="theme", label="optTheme", hint="optThemeHint", kind="choice", default="journal",
-      options={{"journal","themeJournal"},{"classic","themeWoW"},{"blizzard","themeClassic"},{"moonglade","themeMoon"}},
+      options={{"journal","themeJournal"},{"classic","themeWoW"},{"blizzard","themeClassic"},{"moonglade","themeMoon"},{"campfire","themeCamp"}},
       apply=function() UI:ApplyTheme(); UI:RefreshView() end},
     {key="uiScale", label="optScale", hint="optScaleHint", kind="choice", default=1,
       options={{0.85,"sizeS"},{1,"sizeM"},{1.15,"sizeL"}}, apply=function() UI:ApplyScale() end},
