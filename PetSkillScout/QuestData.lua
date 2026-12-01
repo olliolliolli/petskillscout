@@ -81,11 +81,11 @@ PSS.QuestData = {
     tag="raid", inst="Zul'Gurub, Ruins of Ahn'Qiraj", note="qNotePoison",
     name="The Perfect Poison", quests={9023}, items={22347}, inames={[22347]="Fahrad's Reloading Repeater"}},
   {key="lamina", kind="quiver", lvl=60, zone="Felwood",
-    tag="raid", inst="Molten Core", note="qNoteLeaf",
+    tag="raid", inst="Molten Core", note="qNoteLamina",
     name="Ancient Sinew Wrapped Lamina", quests={7634}, items={18714},
     inames={[18714]="Ancient Sinew Wrapped Lamina"}},
   {key="rhokdelar", kind="ranged", lvl=60, zone="Felwood",
-    tag="raid", inst="Molten Core", note="qNoteLeaf",
+    tag="raid", inst="Molten Core, Onyxia's Lair", note="qNoteRhok",
     name="Stave of the Ancients", quests={7635, 7636}, items={18713},
     inames={[18713]="Rhok'delar, Longbow of the Ancient Keepers"}},
 }

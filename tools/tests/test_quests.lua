@@ -35,6 +35,20 @@ for _, e in ipairs(PSS.QuestData) do
   ok(Q:ZoneMapID(e) ~= nil, "zone map known " .. e.key)
 end
 
+-- Rhok'delar / Lamina: the chain needs Onyxia (bow) and Winterspring sinew (quiver)
+do
+  local by = {}
+  for _, e in ipairs(PSS.QuestData) do by[e.key] = e end
+  ok(by.rhokdelar and by.rhokdelar.inst:find("Onyxia", 1, true), "rhokdelar inst names Onyxia")
+  ok(by.rhokdelar and by.rhokdelar.note == "qNoteRhok", "rhokdelar note")
+  ok(by.lamina and by.lamina.note == "qNoteLamina", "lamina note")
+  for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
+    local t = PSS.Locale[lang] or {}
+    ok(t.qNoteRhok and (t.qNoteRhok:find("Onyx", 1, true) or t.qNoteRhok:find("Оникс", 1, true)), "qNoteRhok " .. lang)
+    ok(t.qNoteLamina and t.qNoteLamina ~= t.qNoteRhok, "qNoteLamina " .. lang)
+  end
+end
+
 -- Faction filter --------------------------------------------------------------
 local ka = {}
 for _, e in ipairs(Q:List()) do ka[e.key] = true end
