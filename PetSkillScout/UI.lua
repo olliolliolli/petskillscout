@@ -87,7 +87,7 @@ local DECO = {
   moonglade = {key = "Moonglade", art = "MoongladeArt", corner = 96, top = "MoongladeCornerTop", sheen = 0.12, btn = 0.10,
     glow = 0.75, sky = true, header = 0.62, glass = 0.88, lake = true},
   classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8,
-    glass = 0.93, tavern = true},
+    glass = 0.84, tavern = true},
   blizzard = {key = "Blizzard", corner = 80, noTopLeft = true, sheen = 0, btn = 0, glow = 0.45, native = true},
   campfire = {key = "Camp", art = "CampArt", corner = 84, sheen = 0.06, btn = 0.08, glow = 0.7, header = 0.72,
     glass = 0.9, embers = true},
@@ -1109,6 +1109,165 @@ function UI:BuildTavern()
 end
 function UI:TavernOn(on) PlayAll(self.tavern, on) end
 
+-- The tavern's room and its patrons, behind the window content: a stone
+-- hearth with a live fire, Alliance and Horde banners, a bar counter across
+-- the bottom and seven patrons of both factions behind it (waist up). Their
+-- arms rest behind the counter and lift a mug now and then; the gnome laughs,
+-- the tall ones sway, the troll puffs his pipe.
+local PATRON_SCALE = 1.25
+local COUNTER_TOP = 130
+-- name, centre x, bottom y, canvas width, arm {x, y on the canvas, right side, degrees}, idle
+local PATRONS = {
+  {"Dwarf", 125, 100, 128, {24, 176, false, 135}},
+  {"Gnome", 215, 120, 128, nil, "laugh"},
+  {"Human", 305, 30, 128, {34, 132, false, -110}},
+  {"Troll", 400, 30, 128, nil, "pipe"},
+  {"NightElf", 700, 30, 128, nil, "sway"},
+  {"Orc", 820, 30, 128, {114, 124, true, -135}},
+  {"Tauren", 955, 30, 176, nil, "sway"},
+}
+UI.PATRONS = PATRONS
+local function Rise(t, rnd, dx, dy, dur, a0, delay)
+  local ok, g = pcall(t.CreateAnimationGroup, t)
+  if not (ok and g) then return end
+  g:SetLooping("REPEAT")
+  Anim(g, "Alpha", 1, delay, 0, 0)
+  local mv = g:CreateAnimation("Translation")
+  if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset(dx, dy) end
+  Anim(g, "Alpha", 2, dur * 0.25, 0, a0)
+  Anim(g, "Alpha", 2, dur * 0.75, a0, 0, dur * 0.25)
+  t.anim = g
+end
+function UI:BuildPatrons()
+  local list = self.tavern
+  self.patrons = {}
+  local rnd = 77
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  local function add(t) list[#list + 1] = t; return t end
+  local room = add(frame:CreateTexture(nil, "BACKGROUND", nil, 2))
+  room:SetTexture(THEME_TEX .. "TavernRoom")
+  room:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+  room:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+  -- the hearth fire: two flames out of step, its light on the room, sparks
+  local hx = WIDTH * 0.5
+  for i, f in ipairs({{110, 96, false}, {100, 106, true}}) do
+    local t = add(frame:CreateTexture(nil, "BACKGROUND", nil, 4))
+    t:SetTexture(THEME_TEX .. "HearthFire")
+    t:SetBlendMode("ADD")
+    t:SetSize(f[1], f[2])
+    if f[3] then t:SetTexCoord(1, 0, 0, 1) end
+    t:SetPoint("BOTTOM", frame, "BOTTOMLEFT", hx + (i - 1.5) * 6, COUNTER_TOP)
+    local ok, g = pcall(t.CreateAnimationGroup, t)
+    if ok and g then
+      g:SetLooping("REPEAT")
+      local a0 = 0.8
+      for k, step in ipairs({{0.18, 1}, {0.22, 0.7}, {0.15, 0.95}, {0.25, 0.75}, {0.2, 0.9}}) do
+        local to = step[2] - (i - 1) * 0.15
+        Anim(g, "Alpha", k, step[1] + nextRand() * 0.1, a0, to)
+        a0 = to
+      end
+      t.anim = g
+    end
+  end
+  local glow = add(frame:CreateTexture(nil, "BACKGROUND", nil, 5))
+  glow:SetTexture(THEME_TEX .. "LanternGlow")
+  glow:SetBlendMode("ADD")
+  glow:SetVertexColor(1, 0.62, 0.3)
+  glow:SetSize(420, 300)
+  glow:SetPoint("CENTER", frame, "BOTTOMLEFT", hx, COUNTER_TOP + 40)
+  local okg, gg = pcall(glow.CreateAnimationGroup, glow)
+  if okg and gg then
+    gg:SetLooping("REPEAT")
+    local a0 = 0.45
+    for k, step in ipairs({{0.3, 0.6}, {0.25, 0.4}, {0.4, 0.65}, {0.3, 0.45}}) do
+      Anim(gg, "Alpha", k, step[1] + nextRand() * 0.2, a0, step[2])
+      a0 = step[2]
+    end
+    glow.anim = gg
+  end
+  for _ = 1, 6 do
+    local t = add(frame:CreateTexture(nil, "BACKGROUND", nil, 5))
+    t:SetTexture(THEME_TEX .. "Mote")
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(1, 0.55, 0.2)
+    t:SetSize(5, 5)
+    t:SetPoint("CENTER", frame, "BOTTOMLEFT", hx + (nextRand() - 0.5) * 60, COUNTER_TOP + 20)
+    Rise(t, nextRand, (nextRand() - 0.5) * 40, 80 + nextRand() * 60, 1.6 + nextRand(), 1, nextRand() * 3)
+  end
+  -- the patrons
+  for _, p in ipairs(PATRONS) do
+    local w, h = p[4] * PATRON_SCALE, 256 * PATRON_SCALE
+    local body = add(frame:CreateTexture(nil, "BACKGROUND", nil, 3))
+    body:SetTexture(THEME_TEX .. "Patron" .. p[1])
+    body:SetSize(w, h)
+    body:SetPoint("BOTTOM", frame, "BOTTOMLEFT", p[2], p[3])
+    self.patrons[#self.patrons + 1] = body
+    local ok, g = pcall(body.CreateAnimationGroup, body)
+    if p[6] == "laugh" and ok and g then
+      g:SetLooping("REPEAT")
+      Anim(g, "Alpha", 1, 3 + nextRand() * 5, 1, 1)
+      for k = 1, 3 do
+        local up = g:CreateAnimation("Translation")
+        if up then up:SetOrder(1 + k * 2 - 1); up:SetDuration(0.16); up:SetOffset(0, 4) end
+        local down = g:CreateAnimation("Translation")
+        if down then down:SetOrder(2 + k * 2 - 1); down:SetDuration(0.18); down:SetOffset(0, -4) end
+      end
+      body.anim = g
+    elseif p[6] == "sway" and ok and g then
+      g:SetLooping("REPEAT")
+      for k, deg in ipairs({1.4, -2.8, 1.4}) do
+        local r = g:CreateAnimation("Rotation")
+        if r then
+          r:SetOrder(k); r:SetDuration(1.8 + nextRand() * 1.2); r:SetDegrees(deg)
+          if r.SetOrigin then r:SetOrigin("BOTTOM", 0, 0) end
+          if r.SetSmoothing then r:SetSmoothing("IN_OUT") end
+        end
+      end
+      body.anim = g
+    elseif p[6] == "pipe" then
+      for k = 1, 3 do
+        local smoke = add(frame:CreateTexture(nil, "BACKGROUND", nil, 5))
+        smoke:SetTexture(THEME_TEX .. "Mote")
+        smoke:SetVertexColor(0.62, 0.6, 0.56)
+        smoke:SetSize(12, 12)
+        smoke:SetPoint("CENTER", body, "TOPLEFT", 119, -95)
+        Rise(smoke, nextRand, 10 + nextRand() * 10, 46, 3, 0.5, k * 1.2 + nextRand())
+      end
+    end
+    local a = p[5]
+    if a then
+      local arm = add(frame:CreateTexture(nil, "BACKGROUND", nil, 4))
+      arm:SetTexture(THEME_TEX .. (a[3] and "PatronArmR" or "PatronArm"))
+      arm:SetSize(40 * PATRON_SCALE, 72 * PATRON_SCALE)
+      arm:SetPoint("TOP", body, "TOPLEFT", a[1] * PATRON_SCALE, -a[2] * PATRON_SCALE)
+      local oka, ag = pcall(arm.CreateAnimationGroup, arm)
+      if oka and ag then
+        ag:SetLooping("REPEAT")
+        Anim(ag, "Alpha", 1, 4 + nextRand() * 6, 1, 1) -- waits with the mug down
+        local lift = ag:CreateAnimation("Rotation")
+        if lift then
+          lift:SetOrder(2); lift:SetDuration(0.7); lift:SetDegrees(a[4])
+          if lift.SetOrigin then lift:SetOrigin("TOP", 0, 0) end
+          if lift.SetSmoothing then lift:SetSmoothing("IN_OUT") end
+        end
+        Anim(ag, "Alpha", 3, 1 + nextRand() * 0.6, 1, 1) -- a long sip
+        local down = ag:CreateAnimation("Rotation")
+        if down then
+          down:SetOrder(4); down:SetDuration(0.8); down:SetDegrees(-a[4])
+          if down.SetOrigin then down:SetOrigin("TOP", 0, 0) end
+          if down.SetSmoothing then down:SetSmoothing("IN_OUT") end
+        end
+        arm.anim = ag
+      end
+    end
+  end
+  local counter = add(frame:CreateTexture(nil, "BACKGROUND", nil, 6))
+  counter:SetTexture(THEME_TEX .. "TavernCounter")
+  counter:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
+  counter:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+  counter:SetHeight(COUNTER_TOP + 32)
+end
+
 -- Moonglade, night elf style: a pillar of moonlight over the moonwell (bottom
 -- middle of the picture), two elven lamps swinging on the window's top
 -- corners, violet petals drifting down across the window.
@@ -1344,6 +1503,7 @@ function UI:Create()
   self:BuildLake()
   self:BuildElves()
   self:BuildTavern()
+  self:BuildPatrons()
   self.title = Label(header, "PetSkillScout", 19, C.cream, 170, "LEFT", true)
   self.title:SetPoint("LEFT", header, "LEFT", 58, 1)
   if self.title.SetShadowOffset then self.title:SetShadowOffset(1, -1) end
