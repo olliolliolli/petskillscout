@@ -347,13 +347,12 @@ def edge_top(theme):
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
-    save(bg_journal(), out, "JournalArt")
+    # JournalArt / MoongladeArt and the journal edges: theme_fx.py (third generation)
     save(ribbon(), out, "Ribbon")
-    save(bg_moonglade(), out, "MoongladeArt")
     save(sparkle(), out, "Sparkle")
     save(comet(), out, "Comet")
     save(bg_classic(), out, "ClassicArt")
-    for t, n in (("journal", "Journal"), ("moonglade", "Moonglade"), ("classic", "Classic"), ("blizzard", "Blizzard")):
+    for t, n in (("moonglade", "Moonglade"), ("classic", "Classic"), ("blizzard", "Blizzard")):
         top = edge_top(t)
         save(top, out, n + "EdgeT")
         save(top.transpose(Image.FLIP_TOP_BOTTOM), out, n + "EdgeB")

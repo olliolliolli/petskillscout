@@ -866,7 +866,9 @@ try("theme details", function()
     ok(pc and tostring(pc.texture):find(UI.Deco().key .. "PanelCorner", 1, true), theme .. ": panel corners follow")
     local edge = row and row.pssPanel and row.pssPanel.edges.T
     ok(edge and tostring(edge.texture):find(key .. "EdgeT", 1, true) and exists(edge.texture), theme .. ": panel edges are the theme's")
-    ok((UI.ribbon.shown and true or false) == (theme == "journal"), theme .. ": bookmark ribbon only in the journal")
+    ok(not UI.ribbon.shown, theme .. ": no bookmark ribbon (the journal is a forest now)")
+    ok((UI.forest[2].shown and true or false) == (theme == "journal"), theme .. ": fireflies and leaves only in the journal forest")
+    ok((UI.lake[2].shown and true or false) == (theme == "moonglade"), theme .. ": wisps over the lake only in Moonglade")
     ok((UI.sky[1].shown and true or false) == (theme == "moonglade"), theme .. ": twinkling stars only over Moonglade")
     ok((UI.embers[2].shown and true or false) == (theme == "campfire"), theme .. ": sparks of the fire only at the camp")
     local slot = UI.gearSlots.head

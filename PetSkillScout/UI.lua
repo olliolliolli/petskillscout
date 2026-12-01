@@ -83,9 +83,9 @@ local THEME_TEX = TEX .. "Theme\\"
 -- the journal's silk bookmark; sky: twinkling stars and a shooting star.
 local DECO = {
   journal = {key = "Journal", art = "JournalArt", corner = 96, top = "JournalCornerTop", sheen = 0.08, btn = 0.07,
-    glow = 0.55, ribbon = true, header = 0.82},
+    glow = 0.6, header = 0.78, glass = 0.9, forest = true},
   moonglade = {key = "Moonglade", art = "MoongladeArt", corner = 96, top = "MoongladeCornerTop", sheen = 0.12, btn = 0.10,
-    glow = 0.75, sky = true, header = 0.62, glass = 0.88},
+    glow = 0.75, sky = true, header = 0.62, glass = 0.88, lake = true},
   classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8},
   blizzard = {key = "Blizzard", corner = 80, noTopLeft = true, sheen = 0, btn = 0, glow = 0.45, native = true},
   campfire = {key = "Camp", art = "CampArt", corner = 84, sheen = 0.06, btn = 0.08, glow = 0.7, header = 0.72,
@@ -907,6 +907,135 @@ function UI:EmbersOn(on)
     end
   end
 end
+-- Hunter's Journal, a forest at dusk: fireflies drifting in slow curves
+-- (some over the window, faint), leaves now and then falling across it,
+-- the light rays breathing. Moonglade, a night lake: wisps rising from the
+-- water and the moon path shimmering. Animations only.
+local function Drift(t, rnd, segs, dx, dy, pulse)
+  local ok, a = pcall(t.CreateAnimationGroup, t)
+  if not (ok and a) then return end
+  a:SetLooping("REPEAT")
+  -- a closed path: the offsets add up to zero
+  local sx, sy = 0, 0
+  for i = 1, segs do
+    local mv = a:CreateAnimation("Translation")
+    if mv then
+      local ox, oy = (rnd() - 0.5) * dx, (rnd() - 0.5) * dy
+      if i == segs then ox, oy = -sx, -sy end
+      sx, sy = sx + ox, sy + oy
+      mv:SetOrder(i); mv:SetDuration(2.5 + rnd() * 3); mv:SetOffset(ox, oy)
+      if mv.SetSmoothing then mv:SetSmoothing("IN_OUT") end
+    end
+    if pulse then Anim(a, "Alpha", i, 1.2 + rnd() * 1.6, i % 2 == 1 and 0.15 or 1, i % 2 == 1 and 1 or 0.15) end
+  end
+  t.anim = a
+end
+function UI:BuildForest()
+  self.forest = {}
+  local rnd = 11
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  local rays = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  rays:SetTexture(THEME_TEX .. "Rays")
+  rays:SetBlendMode("ADD")
+  rays:SetSize(WIDTH * 0.9, HEIGHT * 0.8)
+  rays:SetPoint("TOP", frame, "TOP", 0, 0)
+  local ok, g = pcall(rays.CreateAnimationGroup, rays)
+  if ok and g then
+    g:SetLooping("REPEAT")
+    Anim(g, "Alpha", 1, 4, 0.12, 0.38)
+    Anim(g, "Alpha", 2, 5, 0.38, 0.12)
+    rays.anim = g
+  end
+  self.forest[#self.forest + 1] = rays
+  -- fireflies: most behind the panels, a few faint ones over the window
+  for i = 1, 22 do
+    local over = i > 16
+    local t = (over and self.decoCorners or frame):CreateTexture(nil, over and "ARTWORK" or "BACKGROUND", nil, over and 0 or 6)
+    t:SetTexture(THEME_TEX .. "Firefly")
+    t:SetBlendMode("ADD")
+    local size = (over and 7 or 8) + math.floor(nextRand() * 6)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 30 + nextRand() * (WIDTH - 60), -(70 + nextRand() * (HEIGHT - 100)))
+    Drift(t, nextRand, 4, 90, 70, true)
+    if over then t:SetAlpha(0.55) end
+    self.forest[#self.forest + 1] = t
+  end
+  -- leaves falling across the window now and then, turning as they fall
+  for _ = 1, 5 do
+    local t = self.decoCorners:CreateTexture(nil, "ARTWORK", nil, 1)
+    t:SetTexture(THEME_TEX .. "Leaf")
+    local size = 14 + math.floor(nextRand() * 8)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 60 + nextRand() * (WIDTH - 120), 10)
+    local ok2, a = pcall(t.CreateAnimationGroup, t)
+    if ok2 and a then
+      a:SetLooping("REPEAT")
+      Anim(a, "Alpha", 1, 6 + nextRand() * 14, 0, 0)
+      local dur = 7 + nextRand() * 4
+      local mv = a:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.3) * 260, -(HEIGHT - 40)) end
+      local rot = a:CreateAnimation("Rotation")
+      if rot then rot:SetOrder(2); rot:SetDuration(dur); rot:SetDegrees((nextRand() > 0.5 and 1 or -1) * (360 + nextRand() * 360)) end
+      Anim(a, "Alpha", 2, 1, 0, 0.85)
+      Anim(a, "Alpha", 2, 1.5, 0.85, 0, dur - 1.5)
+      t.anim = a
+    end
+    self.forest[#self.forest + 1] = t
+  end
+end
+function UI:BuildLake()
+  self.lake = {}
+  local rnd = 23
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  -- the moon path on the water (picture: moon at 66 % of the width)
+  local sh = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  sh:SetTexture(THEME_TEX .. "Shimmer")
+  sh:SetBlendMode("ADD")
+  sh:SetSize(110, HEIGHT * 0.34)
+  sh:SetPoint("TOP", frame, "TOPLEFT", WIDTH * 0.66, -HEIGHT * 0.66)
+  local ok, g = pcall(sh.CreateAnimationGroup, sh)
+  if ok and g then
+    g:SetLooping("REPEAT")
+    Anim(g, "Alpha", 1, 1.4, 0.25, 0.7)
+    Anim(g, "Alpha", 2, 1.1, 0.7, 0.3)
+    Anim(g, "Alpha", 3, 1.6, 0.3, 0.55)
+    Anim(g, "Alpha", 4, 1.2, 0.55, 0.25)
+    sh.anim = g
+  end
+  self.lake[#self.lake + 1] = sh
+  -- wisps rising slowly from the lake
+  for i = 1, 12 do
+    local over = i > 9
+    local t = (over and self.decoCorners or frame):CreateTexture(nil, over and "ARTWORK" or "BACKGROUND", nil, over and 0 or 6)
+    t:SetTexture(THEME_TEX .. "Wisp")
+    t:SetBlendMode("ADD")
+    local size = 12 + math.floor(nextRand() * 12)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "BOTTOMLEFT", 40 + nextRand() * (WIDTH - 80), 30 + nextRand() * 60)
+    local ok2, a = pcall(t.CreateAnimationGroup, t)
+    if ok2 and a then
+      a:SetLooping("REPEAT")
+      Anim(a, "Alpha", 1, 0.05 + nextRand() * 8, 0, 0)
+      local dur = 9 + nextRand() * 7
+      local mv = a:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 140, 260 + nextRand() * 260) end
+      Anim(a, "Alpha", 2, dur * 0.3, 0, over and 0.5 or 0.9)
+      Anim(a, "Alpha", 2, dur * 0.5, over and 0.5 or 0.9, 0, dur * 0.5)
+      t.anim = a
+    end
+    self.lake[#self.lake + 1] = t
+  end
+end
+local function PlayAll(list, on)
+  for _, t in ipairs(list or {}) do
+    Show(t, on)
+    if t.anim then
+      if on and not t.anim:IsPlaying() then t.anim:Play() elseif not on then t.anim:Stop() end
+    end
+  end
+end
+function UI:ForestOn(on) PlayAll(self.forest, on) end
+function UI:LakeOn(on) PlayAll(self.lake, on) end
 function UI:SkyOn(on)
   for _, t in ipairs(self.sky or {}) do
     Show(t, on)
@@ -1050,6 +1179,8 @@ function UI:Create()
     t:SetPoint(pt, frame, pt, CORNER_OUT[pt][1] * 6, CORNER_OUT[pt][2] * 6)
     self.corners[pt] = t
   end
+  self:BuildForest()
+  self:BuildLake()
   self.title = Label(header, "PetSkillScout", 19, C.cream, 170, "LEFT", true)
   self.title:SetPoint("LEFT", header, "LEFT", 58, 1)
   if self.title.SetShadowOffset then self.title:SetShadowOffset(1, -1) end
@@ -1174,6 +1305,8 @@ function UI:ApplyTheme()
     Show(self.ribbon, d.ribbon and true or false)
     self:SkyOn(d.sky and true or false)
     self:EmbersOn(d.embers and true or false)
+    self:ForestOn(d.forest and true or false)
+    self:LakeOn(d.lake and true or false)
     self:GearNative()
     self.headerSheen:SetVertexColor(1, 1, 1, d.sheen)
     Show(self.headerSheen, d.sheen > 0)
