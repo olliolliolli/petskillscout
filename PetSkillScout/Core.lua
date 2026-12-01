@@ -359,7 +359,12 @@ function PSS.PlateMap()
     walk(pl.UnitFrame or pl, "UF", 0)
 end
 SlashCmdList.PETSKILLSCOUT = function(msg)
-    msg = (msg or ""):lower()
+    local rawMsg = msg or ""
+    msg = rawMsg:lower()
+    if msg:match("^gearwhy") then
+        if PSS.Gear and PSS.Gear.Why then PSS.Gear:Why(rawMsg:match("(|c.-|r)") or rawMsg:match("(|H.-|h)")) end
+        return
+    end
     if msg == "spellbar" then
         if PSS.SpellBar then PSS.SpellBar:Print() end
         return

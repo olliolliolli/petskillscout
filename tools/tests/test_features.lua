@@ -673,6 +673,12 @@ try("gear attack power", function()
   stats["item:15065:1"] = {ITEM_MOD_STRENGTH_SHORT = 28, ITEM_MOD_AGILITY_SHORT = 18, ITEM_MOD_STAMINA_SHORT = 12, ITEM_MOD_ATTACK_POWER_SHORT = 56}
   tips["item:15065:1"] = {"Warbear Woolies", "+28 Strength", "+18 Agility", "+12 Stamina", "Enchanted: +6 Attack Power and +24 Armor"}
   local w = G.RuntimeStats("item:15065:1")
+  -- Same item when the client gives the attack power without a Strength key.
+  stats["item:15065:2"] = {ITEM_MOD_AGILITY_SHORT = 18, ITEM_MOD_STAMINA_SHORT = 12, ITEM_MOD_ATTACK_POWER_SHORT = 56}
+  tips["item:15065:2"] = tips["item:15065:1"]
+  ok(G.RuntimeStats("item:15065:2").ap == nil, "attack power not printed on the item is dropped even without Strength")
+  local np = #MOCK.prints; G:Why("item:15065:2")
+  ok(#MOCK.prints == np + 3 and MOCK.prints[np + 1]:find("ATTACK_POWER=56", 1, true), "/pss gearwhy shows what the game gives")
   ok(w and w.str == 28 and w.agi == 18 and w.ap == nil, "Warbear Woolies: no attack power from Strength (ap " .. tostring(w and w.ap) .. ")")
   -- An item with real attack power keeps it; ranged attack power too.
   stats["item:1:1"] = {ITEM_MOD_ATTACK_POWER_SHORT = 24}

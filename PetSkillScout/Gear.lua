@@ -222,39 +222,35 @@ local function TooltipPercents(link)
   return out
 end
 
--- Attack power the item itself gives, as its tooltip prints it ("+24 Attack
--- Power", "Increases attack power by 24", "+18 ranged Attack Power").
--- WoW: Forever's GetItemStats also reports attack power derived from Strength
--- (2 per point, as for a warrior: Warbear Woolies, +28 Strength -> "56 AP"),
--- which a hunter's shots never get. Enchant lines do not count: an enchant
--- stays on the old item. Returns ap, rap (0 when the tooltip has none), or nil
--- when the tooltip cannot be read.
-local apCache = {}
-local function TooltipAP(link)
-  local c = apCache[link]
-  if c ~= nil then return c and c[1], c and c[2] end
-  if not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then apCache[link] = false; return nil end
+-- Attack power must be printed on the item itself. WoW: Forever's
+-- GetItemStats also reports attack power the game derives from Strength
+-- (Warbear Woolies, +28 Strength: "56 attack power"), which a hunter's shots
+-- never get and which no line of the item's tooltip shows. So attack power is
+-- kept only when its number is in the tooltip (any client language; the
+-- enchant line is left out: an enchant stays on the old item).
+-- Returns a set of the numbers in the tooltip, or nil when it cannot be read.
+local numCache = {}
+local function TooltipNumbers(link)
+  local c = numCache[link]
+  if c ~= nil then return c or nil end
+  if not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then numCache[link] = false; return nil end
   local ok, data = pcall(C_TooltipInfo.GetHyperlink, link)
-  if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
-  local ap, rap = 0, 0
+  if not ok or type(data) ~= "table" or type(data.lines) ~= "table" or #data.lines == 0 then return nil end
+  local nums = {}
   for _, line in ipairs(data.lines) do
-    local t = line.leftText
-    if type(t) == "string" and not (PSS.IsSecret and PSS.IsSecret(t)) then
-      local low = t:lower()
-      if not (low:find("^enchanted") or low:find("^зачаровано")) then
-        local n = tonumber(low:match("%+(%d+) ranged attack power") or low:match("ranged attack power by (%d+)"))
-        if n then rap = rap + n
-        else
-          n = tonumber(low:match("%+(%d+) attack power") or low:match("attack power by (%d+)"))
-          if n then ap = ap + n end
+    for _, t in ipairs({line.leftText, line.rightText}) do
+      if type(t) == "string" and not (PSS.IsSecret and PSS.IsSecret(t)) then
+        local low = t:lower()
+        if not (low:find("enchanted:", 1, true) or low:find("зачаровано", 1, true)) then
+          for n in low:gmatch("%d+") do nums[tonumber(n)] = true end
         end
       end
     end
   end
-  apCache[link] = {ap, rap}
-  return ap, rap
+  numCache[link] = nums
+  return nums
 end
-G.TooltipAP = TooltipAP
+G.TooltipNumbers = TooltipNumbers
 
 -- An item's stats do not change: read once per link (the Gear tab asked
 -- thousands of times per redraw, each with a tooltip scan).
@@ -289,16 +285,14 @@ function RuntimeStatsRaw(link)
       end
     end
   end
-  -- Attack power only as far as the item really has it (see TooltipAP).
+  -- Attack power only when the item prints it (see TooltipNumbers).
   if st.ap or st.rap then
-    local ap, rap = TooltipAP(link)
-    if ap and (ap > 0 or rap > 0) then
-      st.ap = ap > 0 and ap or nil
-      st.rap = rap > 0 and rap or nil
+    local nums = TooltipNumbers(link)
+    if nums then
+      if st.ap and not nums[math.floor(st.ap + 0.5)] then st.ap = nil end
+      if st.rap and not nums[math.floor(st.rap + 0.5)] then st.rap = nil end
     elseif st.ap and st.str and (st.ap == st.str * 2 or st.ap == st.str) then
-      -- No attack power line we can read (other languages too) and the
-      -- number is exactly what Strength gives a melee class: not the item's.
-      st.ap = nil
+      st.ap = nil -- tooltip not readable: drop at least what Strength gives a melee class
     end
   end
   if st.hit or st.crit or st.haste then
@@ -312,6 +306,27 @@ function RuntimeStatsRaw(link)
   return next(st) and st or nil
 end
 G.RuntimeStats = RuntimeStats
+
+-- /pss gearwhy [item link]: what the game gives for an item and what we make of it.
+function G:Why(link)
+  if type(link) ~= "string" and GameTooltip and GameTooltip.GetItem then
+    local _, l = GameTooltip:GetItem(); link = Plain(l)
+  end
+  if type(link) ~= "string" then PSS:Print("gearwhy: hover an item or add its link (shift-click)"); return end
+  local raw = Call((C_Item and C_Item.GetItemStats) or GetItemStats, link)
+  local parts = {}
+  for k, v in pairs(type(raw) == "table" and raw or {}) do parts[#parts + 1] = tostring(k):gsub("^ITEM_MOD_", ""):gsub("_SHORT$", "") .. "=" .. tostring(Plain(v)) end
+  table.sort(parts)
+  PSS:Print("gearwhy " .. link .. " raw: " .. table.concat(parts, " "))
+  local st = RuntimeStatsRaw(link) or {}
+  local mine = {}
+  for k, v in pairs(st) do mine[#mine + 1] = k .. "=" .. tostring(v) end
+  table.sort(mine)
+  PSS:Print("gearwhy counted: " .. table.concat(mine, " "))
+  local sc = {}
+  for _, spec in ipairs(self.SPECS) do sc[#sc + 1] = spec .. " " .. math.floor(self:Score(st, "other", spec) + 0.5) end
+  PSS:Print("gearwhy value: " .. table.concat(sc, ", "))
+end
 
 local function ItemLink(id)
   local name, link = Call(C_Item and C_Item.GetItemInfo or GetItemInfo, id)
