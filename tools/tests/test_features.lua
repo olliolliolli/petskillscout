@@ -1037,5 +1037,18 @@ try("button bar keeps its buttons", function()
   LY.applied.minimap, LY.bar, LibStub, PetSkillScoutDB.skinMinimapBar = oldApplied, oldBar, oldLib, oldBarOpt
 end)
 
+try("RevUI or WC3 Forever switch PSS's own theme off", function()
+  local old, oldSkin = C_AddOns.IsAddOnLoaded, PetSkillScoutDB.skinGame
+  PetSkillScoutDB.skinGame = true
+  for _, name in ipairs({"RevUI", "WC3Forever"}) do
+    C_AddOns.IsAddOnLoaded = function(n) return n == name end
+    ok(PSS:RevUILoaded() == true, name .. " loaded: RevUILoaded() is true")
+    ok(PSS.Skin:Wanted() == false, name .. " loaded: PSS's own game theme stays off")
+  end
+  C_AddOns.IsAddOnLoaded = function() return false end
+  ok(PSS:RevUILoaded() == false, "neither loaded: RevUILoaded() is false")
+  C_AddOns.IsAddOnLoaded, PetSkillScoutDB.skinGame = old, oldSkin
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
