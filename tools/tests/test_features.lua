@@ -870,6 +870,13 @@ try("theme details", function()
     ok((UI.forest[2].shown and true or false) == (theme == "journal"), theme .. ": fireflies and leaves only in the journal forest")
     ok((UI.lake[2].shown and true or false) == (theme == "moonglade"), theme .. ": wisps over the lake only in Moonglade")
     ok((UI.lake[#UI.lake].shown and true or false) == (theme == "moonglade"), theme .. ": petals only in Moonglade")
+    for _, side in ipairs({"T", "B", "L", "R"}) do
+      local b = UI.branches and UI.branches[side]
+      if not b or (b.shown and true or false) ~= (theme == "moonglade") then ok(false, theme .. ": branch " .. side .. " of the frame only in Moonglade") end
+      if b and theme == "moonglade" and not exists(b.texture) then ok(false, "branch texture of side " .. side .. " exists") end
+    end
+    ok((UI.logo.shown and true or false) == (theme ~= "moonglade" and theme ~= "blizzard"), theme .. ": the crescent replaces the logo only in Moonglade")
+    ok(tostring(tl.texture):find(theme == "moonglade" and "MoongladeMoon" or "Corner", 1, true) and exists(tl.texture), theme .. ": the top left corner")
     ok(UI.moonFalls ~= nil and UI.moonFalls.flipbook ~= nil and UI.moonFalls.anim ~= nil, theme .. ": the waterfalls of Moonglade flow")
     ok((UI.moonFalls and UI.moonFalls.shown and true or false) == (theme == "moonglade"), theme .. ": the waterfalls flow only in Moonglade")
     ok((UI.moonHalo and UI.moonHalo.anim and UI.moonHalo.shown and true or false) == (theme == "moonglade"), theme .. ": the moon glows only in Moonglade")

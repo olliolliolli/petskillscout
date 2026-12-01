@@ -79,13 +79,21 @@ UI.ThemeKey = ThemeKey
 --   classic   - dark wood, bronze brackets with rivets
 --   blizzard  - stone (its own art), gold corners with a ruby
 local THEME_TEX = TEX .. "Theme\\"
+-- the branches of the Moonglade frame: thickness on screen, tile is 512x64
+local BRANCH_W = 40
 -- art: one picture for the whole window (tools/art/theme_art2.py); ribbon:
 -- the journal's silk bookmark; sky: twinkling stars and a shooting star.
 local DECO = {
   journal = {key = "Journal", art = "JournalArt", corner = 96, top = "JournalCornerTop", sheen = 0.08, btn = 0.07,
     glow = 0.6, header = 0.78, glass = 0.9, forest = true},
   moonglade = {key = "Moonglade", art = "MoongladeArt", corner = 96, top = "MoongladeCornerTop", sheen = 0.12, btn = 0.10,
-    glow = 0.75, sky = true, header = 0.62, glass = 0.88, lake = true},
+    glow = 0.75, sky = true, header = 0.62, glass = 0.88, lake = true,
+    -- night elves of Warcraft III: a frame of twisted branches, an emblem in
+    -- every corner (texture, size, x, y of its corner), the crescent instead
+    -- of the logo
+    branch = "MoongladeBranch", branchW = BRANCH_W, titleX = 104, noLogo = true,
+    emblems = {TOPLEFT = {"MoongladeMoon", 120, -24, 22}, TOPRIGHT = {"MoongladeKnot", 60, 14, 14},
+      BOTTOMLEFT = {"MoongladeRune", 96, -26, -24}, BOTTOMRIGHT = {"MoongladeSkull", 130, 26, -24}}},
   classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8,
     glass = 0.84, tavern = true},
   blizzard = {key = "Blizzard", corner = 80, noTopLeft = true, sheen = 0, btn = 0, glow = 0.45, native = true},
@@ -1433,6 +1441,25 @@ function UI:Create()
   self.ribbon:SetTexture(THEME_TEX .. "Ribbon")
   self.ribbon:SetSize(24, 96)
   self.ribbon:SetPoint("TOP", frame, "BOTTOMLEFT", 132, 16)
+  -- Moonglade's frame of branches along the edges, under the corner emblems.
+  self.branches = {}
+  for side, def in pairs({T = {"TOPLEFT", "TOPRIGHT", 1}, B = {"BOTTOMLEFT", "BOTTOMRIGHT", -1},
+      L = {"TOPLEFT", "BOTTOMLEFT", -1}, R = {"TOPRIGHT", "BOTTOMRIGHT", 1}}) do
+    local t = self.decoCorners:CreateTexture(nil, "OVERLAY", nil, -1)
+    local horiz = side == "T" or side == "B"
+    local out = BRANCH_W / 2 - 3 -- the branch sits on the edge, a little outside
+    if horiz then
+      t:SetPoint(def[1], frame, def[1], -8, def[3] * out)
+      t:SetPoint(def[2], frame, def[2], 8, def[3] * out)
+      t:SetHeight(BRANCH_W)
+    else
+      t:SetPoint(def[1], frame, def[1], def[3] * out, 8)
+      t:SetPoint(def[2], frame, def[2], def[3] * out, -8)
+      t:SetWidth(BRANCH_W)
+    end
+    t.side = side
+    self.branches[side] = t
+  end
   self.corners = {}
   for pt, tc in pairs(CORNER_COORDS) do
     local t = self.decoCorners:CreateTexture(nil, "OVERLAY")
@@ -1554,7 +1581,26 @@ function UI:ApplyTheme()
     for _, t in ipairs(self.rim) do Show(t, tex) end
     Show(self.headerArt, tex)
     self.headerFill:SetAlpha(tex and 0 or 1)
-    Show(self.logo, not tex)
+    local d0 = Deco()
+    Show(self.logo, not tex and not d0.noLogo)
+    self.title:ClearAllPoints()
+    self.title:SetPoint("LEFT", self.header, "LEFT", d0.titleX or 58, 1)
+    for side, t in pairs(self.branches) do
+      local horiz = side == "T" or side == "B"
+      if d0.branch then
+        local tile = 512 * d0.branchW / 64 -- the tile's length on screen
+        if horiz then
+          t:SetTexture(THEME_TEX .. d0.branch .. "H", "REPEAT", "CLAMP")
+          local n = (WIDTH + 16) / tile
+          if side == "B" then t:SetTexCoord(0, n, 1, 0) else t:SetTexCoord(0, n, 0, 1) end
+        else
+          t:SetTexture(THEME_TEX .. d0.branch .. "V", "CLAMP", "REPEAT")
+          local n = (HEIGHT + 16) / tile
+          if side == "R" then t:SetTexCoord(1, 0, 0, n) else t:SetTexCoord(0, 1, 0, n) end
+        end
+      end
+      Show(t, d0.branch ~= nil)
+    end
     Show(self.crest, tex)
     SetEdgeColor(self.frameEdges, C.gold, tex and 0 or 0.8)
     local d = Deco()
@@ -1578,8 +1624,20 @@ function UI:ApplyTheme()
     Show(self.headerLine, false)
     for pt, t in pairs(self.corners) do
       local top = pt == "TOPLEFT" or pt == "TOPRIGHT"
-      t:SetTexture(THEME_TEX .. ((top and d.top) or (d.key .. "Corner")))
-      t:SetSize(d.corner, d.corner)
+      local e = d.emblems and d.emblems[pt]
+      t:ClearAllPoints()
+      if e then -- the theme's own emblem, not mirrored
+        t:SetTexture(THEME_TEX .. e[1])
+        t:SetTexCoord(0, 1, 0, 1)
+        t:SetSize(e[2], e[2])
+        t:SetPoint(pt, frame, pt, e[3], e[4])
+      else
+        local tc = CORNER_COORDS[pt]
+        t:SetTexture(THEME_TEX .. ((top and d.top) or (d.key .. "Corner")))
+        t:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+        t:SetSize(d.corner, d.corner)
+        t:SetPoint(pt, frame, pt, CORNER_OUT[pt][1] * 6, CORNER_OUT[pt][2] * 6)
+      end
       -- The classic theme's medallion sits in the top left corner.
       Show(t, not (pt == "TOPLEFT" and d.noTopLeft))
     end
