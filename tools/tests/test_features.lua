@@ -890,6 +890,8 @@ try("theme details", function()
       end
       ok(plates == (theme == "moonglade" and #UI.tabs or 0) and gold <= 1, theme .. ": plates on the tabs only in Moonglade (" .. plates .. ")")
       ok((UI.title.font == "Fonts\\FRIZQT__.TTF") == (theme == "moonglade"), theme .. ": the Warcraft III letters of the title only in Moonglade")
+      local tp = UI.titlePlate
+      ok((tp and tp.shown and true or false) == (theme == "moonglade") and (theme ~= "moonglade" or exists(tp.texture)), theme .. ": the title's plate only in Moonglade")
     end
     do -- texts over the bright painting get a dark shadow, only in Moonglade
       local sx = UI.title:GetShadowOffset()

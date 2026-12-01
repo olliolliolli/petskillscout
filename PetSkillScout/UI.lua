@@ -91,7 +91,7 @@ local DECO = {
     -- night elves of Warcraft III: a frame of twisted branches, an emblem in
     -- every corner (texture, size, x, y of its corner), the crescent instead
     -- of the logo
-    branch = "MoongladeBranch", branchW = BRANCH_W, titleX = 90, titleSize = 16, noLogo = true,
+    branch = "MoongladeBranch", branchW = BRANCH_W, titleX = 84, titleSize = 16, titlePlate = "MoongladeButton", noLogo = true,
     emblems = {TOPLEFT = {"MoongladeMoon", 100, -20, 30}, TOPRIGHT = {"MoongladeKnot", 60, 14, 14},
       BOTTOMLEFT = {"MoongladeRune", 88, -24, -22}, BOTTOMRIGHT = {"MoongladeRune", 88, 24, -22}}},
   classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8,
@@ -1624,21 +1624,27 @@ function UI:ApplyTheme()
     local d0 = Deco()
     Show(self.logo, not tex and not d0.noLogo)
     self.title:ClearAllPoints()
-    self.title:SetPoint("LEFT", self.header, "LEFT", d0.titleX or 58, 1)
-    -- a smaller title beside the crescent: it must end before the first tab.
-    -- Moonglade writes it in the Warcraft III letters, silver, on a violet glow.
     self.title:SetFont(d0.titleFont or FONT, d0.titleSize or 19, "")
-    self.title:SetWidth(d0.titleSize and 140 or 170)
-    if d0.titleFont then self.title:SetTextColor(0.84, 0.88, 1) end
-    if d0.titleFont and not self.titleGlow then
-      self.titleGlow = self.header:CreateTexture(nil, "ARTWORK")
-      self.titleGlow:SetTexture(THEME_TEX .. "SoftGlow")
-      self.titleGlow:SetBlendMode("ADD")
-      self.titleGlow:SetVertexColor(0.55, 0.35, 1, 0.5)
-      self.titleGlow:SetSize(190, 44)
-      self.titleGlow:SetPoint("LEFT", self.header, "LEFT", (d0.titleX or 58) - 25, 0)
+    if d0.titlePlate then
+      -- Moonglade: the title in the Warcraft III letters on a plate like the
+      -- tabs', in line with them, beside the crescent (it ends before the
+      -- first tab at 236)
+      if not self.titlePlate then self.titlePlate = self.header:CreateTexture(nil, "ARTWORK", nil, -1) end
+      self.titlePlate:SetTexture(THEME_TEX .. d0.titlePlate)
+      if self.titlePlate.SetTextureSliceMargins then self.titlePlate:SetTextureSliceMargins(12, 12, 12, 12) end
+      self.titlePlate:ClearAllPoints()
+      self.titlePlate:SetSize(144, 30)
+      self.titlePlate:SetPoint("LEFT", self.header, "LEFT", d0.titleX, -8)
+      self.title:SetWidth(134)
+      self.title:SetJustifyH("CENTER")
+      self.title:SetPoint("CENTER", self.titlePlate, "CENTER", 0, 0)
+      self.title:SetTextColor(0.84, 0.88, 1)
+    else
+      self.title:SetWidth(170)
+      self.title:SetJustifyH("LEFT")
+      self.title:SetPoint("LEFT", self.header, "LEFT", d0.titleX or 58, 1)
     end
-    if self.titleGlow then Show(self.titleGlow, d0.titleFont ~= nil) end
+    if self.titlePlate then Show(self.titlePlate, d0.titlePlate ~= nil) end
     for side, t in pairs(self.branches) do
       local horiz = side == "T" or side == "B"
       if d0.branch then
