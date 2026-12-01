@@ -2016,6 +2016,27 @@ function LY:ButtonBar()
   return self.bar
 end
 
+-- A bar button moved by its addon (LibDBIcon puts it back on the minimap ring
+-- after a refresh or a profile change): back into its bar place at once, in
+-- the same frame, so it never shows on the map.
+local arranging = false
+local function PlaceBarButton(b)
+  local at = b.pssBarAt
+  local bar = LY.bar
+  if not (at and bar) then return end
+  arranging = true
+  pcall(b.ClearAllPoints, b)
+  pcall(b.SetPoint, b, "TOPRIGHT", bar, "TOPRIGHT", -at[1] * (at[3] + BAR_GAP) / at[4], -at[2] * (at[3] + BAR_GAP) / at[4])
+  arranging = false
+end
+LY.PlaceBarButton = PlaceBarButton
+local function BarButtonMoved(b, _, rel)
+  if arranging or not barButtons[b] or rel == LY.bar or InCombat() then return end
+  if not (LY.applied.minimap and DB().skinMinimapBar ~= false) then return end
+  PlaceBarButton(b)
+end
+LY.BarButtonMoved = BarButtonMoved
+
 function LY:ArrangeButtonBar()
   local mm = G("Minimap")
   if not (mm and self.applied.minimap) or InCombat() then return end
@@ -2054,8 +2075,12 @@ function LY:ArrangeButtonBar()
     pcall(b.SetScale, b, sc)
     -- Offsets of a scaled frame are in its own scale: divide, so the buttons
     -- sit edge to edge with the bar and leave no empty space.
-    pcall(b.ClearAllPoints, b)
-    pcall(b.SetPoint, b, "TOPRIGHT", bar, "TOPRIGHT", -col * (size + BAR_GAP) / sc, -row * (size + BAR_GAP) / sc)
+    b.pssBarAt = {col, row, size, sc}
+    PlaceBarButton(b)
+    if not b.pssPointHooked then
+      b.pssPointHooked = true
+      pcall(PSS.HookSecure, b, "SetPoint", BarButtonMoved)
+    end
     if not b.pssBarHooked and b.HookScript then
       -- A button shown or hidden later (an addon added, an icon toggled): re-pack.
       b.pssBarHooked = true
@@ -2098,6 +2123,11 @@ end
 
 -- Square-minimap aware placement of LibDBIcon buttons and our own button.
 function LY:RefreshMinimapButtons()
+  -- With the button bar the bar places them: a LibDBIcon refresh would put
+  -- every button back on the minimap ring for a moment.
+  if self.applied.minimap and DB().skinMinimapBar ~= false then
+    return self:ArrangeButtonBar()
+  end
   local lib = LibStub and LibStub("LibDBIcon-1.0", true)
   if lib and lib.GetButtonList then
     for _, name in ipairs(lib:GetButtonList() or {}) do pcall(lib.Refresh, lib, name) end

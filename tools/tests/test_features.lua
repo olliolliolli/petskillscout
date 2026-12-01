@@ -805,5 +805,30 @@ try("gear armory", function()
   m.TryOn = nil
 end)
 
+-- 23. Addon button bar: buttons never jump back onto the minimap -------------------
+try("button bar keeps its buttons", function()
+  local LY = PSS.Layout
+  local oldApplied, oldBar, oldLib, oldBarOpt = LY.applied.minimap, LY.bar, LibStub, PetSkillScoutDB.skinMinimapBar
+  LY.applied.minimap = true
+  PetSkillScoutDB.skinMinimapBar = nil
+  LY.bar = CreateFrame("Frame", nil, UIParent)
+  -- LibDBIcon refresh after login would put every button on the ring: not called with the bar.
+  local refreshed = 0
+  LibStub = function() return {GetButtonList = function() return {"X"} end, Refresh = function() refreshed = refreshed + 1 end} end
+  LY:RefreshMinimapButtons()
+  ok(refreshed == 0, "no LibDBIcon refresh while the bar holds the buttons")
+  -- An addon moves its bar button onto the minimap: it goes straight back.
+  local b = CreateFrame("Button", "LibDBIcon10_Test", UIParent)
+  local rels = {}
+  b.SetPoint = function(_, _, rel) rels[#rels + 1] = rel end
+  LY.barButtons[b] = true
+  b.pssBarAt = {0, 2, 26, 1}
+  PSS.HookSecure(b, "SetPoint", LY.BarButtonMoved)
+  b:SetPoint("CENTER", Minimap, "CENTER", 50, 50)
+  ok(#rels == 2 and rels[2] == LY.bar, "button moved by its addon is put back into the bar at once")
+  LY.barButtons[b] = nil
+  LY.applied.minimap, LY.bar, LibStub, PetSkillScoutDB.skinMinimapBar = oldApplied, oldBar, oldLib, oldBarOpt
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
