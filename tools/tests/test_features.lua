@@ -870,8 +870,15 @@ try("theme details", function()
     ok((UI.forest[2].shown and true or false) == (theme == "journal"), theme .. ": fireflies and leaves only in the journal forest")
     ok((UI.lake[2].shown and true or false) == (theme == "moonglade"), theme .. ": wisps over the lake only in Moonglade")
     ok((UI.lake[#UI.lake].shown and true or false) == (theme == "moonglade"), theme .. ": elven lamps and petals only in Moonglade")
-    ok(#(UI.tavernLights or {}) == #UI.TAVERN_LIGHTS, theme .. ": a flicker for every light of the tavern painting")
-    ok((UI.tavernLights and UI.tavernLights[7] and UI.tavernLights[7].shown and true or false) == (theme == "classic"), theme .. ": hearth fire flickers only in the WoW theme")
+    ok(#(UI.tavernPatrons or {}) == #UI.TAVERN_PATRONS and #UI.TAVERN_PATRONS >= 8, theme .. ": a sprite for every tavern patron")
+    local moving = 0
+    for _, t in ipairs(UI.tavernPatrons or {}) do
+      if (t.shown and true or false) ~= (theme == "classic") then ok(false, theme .. ": patron " .. tostring(t.patron) .. " shown only in the WoW theme") end
+      if t.anim and UI.TAVERN_LOOPS[t.patron] and #UI.TAVERN_LOOPS[t.patron] > 0 then moving = moving + 1 end
+      local f = io.open(dir .. "Tavern" .. tostring(t.patron) .. ".tga", "rb")
+      ok(f ~= nil, "texture of patron " .. tostring(t.patron) .. " exists"); if f then f:close() end
+    end
+    ok(moving == #UI.TAVERN_PATRONS, theme .. ": every tavern patron has his own animation")
     ok((UI.tavern[#UI.tavern].shown and true or false) == (theme == "classic"), theme .. ": hearth sparks only in the WoW theme")
     ok((UI.tavern[3].shown and true or false) == (theme == "classic"), theme .. ": tavern lanterns only in the WoW theme")
     ok((UI.sky[1].shown and true or false) == (theme == "moonglade"), theme .. ": twinkling stars only over Moonglade")
