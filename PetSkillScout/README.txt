@@ -206,6 +206,10 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.222
+- Data update 2026-12-01: AllTheThings commit 1fcd961 (new quests and rewards, more quest givers and
+  objectives); quest names no longer show internal notes from the data source.
+
 3.7.221
 - Data update 2026-11-30: AllTheThings commit 0575bb7 (quest givers and positions, prerequisites,
   objectives); learned data from the game (new quests and rare beast spots).
