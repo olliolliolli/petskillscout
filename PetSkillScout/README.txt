@@ -206,6 +206,11 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.223
+- Gear: attack power is counted only when the item itself shows it. Strength (no use for a hunter's
+  shots) and a wrong entry in the item data could make an item look like an upgrade (Warbear Woolies
+  over Shadowcraft Pants).
+
 3.7.222
 - Data update 2026-12-01: AllTheThings commit 1fcd961 (new quests and rewards, more quest givers and
   objectives); quest names no longer show internal notes from the data source.
