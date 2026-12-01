@@ -167,10 +167,18 @@ for _, id in ipairs(ids) do
     if #items > 0 then f[#f + 1] = "i=" .. arr(items) end
     if Q[id].holiday then f[#f + 1] = "hol=" .. num(Q[id].holiday) end
     -- ATT marks the two halves of a both-factions quest "(A)" / "(H)": not part of the name.
-    local qn = QNAME[id] and CleanQuestName(ForeverName(QNAME[id]))
+    -- Hidden quest triggers (ROOTS.HiddenQuestTriggers) are no real quests:
+    -- ATT's "names" there are notes ("Triggered when ...", "completed when
+    -- ..."). No name; nothing else known -> no entry at all.
+    local hidden = ctx.root == tostring(ROOTS and ROOTS.HiddenQuestTriggers or "HiddenQuestTriggers")
+    local qn = not hidden and QNAME[id] and CleanQuestName(ForeverName(QNAME[id]))
     if qn then f[#f + 1] = "n=" .. string.format("%q", qn) end
-    lines[#lines + 1] = string.format("[%d]={%s},", id, table.concat(f, ","))
-    stats.kept = stats.kept + 1
+    if #f > 0 then
+      lines[#lines + 1] = string.format("[%d]={%s},", id, table.concat(f, ","))
+      stats.kept = stats.kept + 1
+    else
+      stats.hidden = (stats.hidden or 0) + 1
+    end
   end
 end
 local nids = {}
@@ -215,5 +223,5 @@ end
 fh:write("}\n")
 fh:close()
 io.stderr:write("reward items " .. #iids .. "\n")
-io.stderr:write(string.format("quests kept %d (removed %d, unobtainable %d), with giver position %d, npc names %d\n",
-  stats.kept, stats.removed, stats.unobt, stats.pins, #nids))
+io.stderr:write(string.format("quests kept %d (removed %d, unobtainable %d, hidden triggers %d), with giver position %d, npc names %d\n",
+  stats.kept, stats.removed, stats.unobt, stats.hidden or 0, stats.pins, #nids))

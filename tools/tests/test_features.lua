@@ -475,13 +475,16 @@ try("paired quest rewards", function()
   q = PSS.QuestDB and PSS.QuestDB[84156]
   ok(q and q.i and q.i[1] == 226885, "Horde copy (84156) has the same reward")
   -- ATT notes are not quest names (gen.lua CleanQuestName).
-  ok(PSS.QuestDB[93451] and PSS.QuestDB[93451].n == "Phantasmal Problems", "no ': completes with ...' in a quest name")
-  ok(PSS.QuestDB[909] and PSS.QuestDB[909].n == "Baron Aquanis", "no '(Completed alongside ...)' note in a quest name")
   local noted = 0
   for _, r in pairs(PSS.QuestDB) do
     if type(r) == "table" and type(r.n) == "string" and (r.n:find("Contributor", 1, true) or r.n:find("^TODO") or r.n:find("completes with", 1, true)) then noted = noted + 1 end
   end
   ok(noted == 0, "no quest name is an ATT note (" .. noted .. ")")
+  -- Hidden quest triggers are no quests: no entry with a note for a name.
+  for _, id in ipairs({93463, 99582, 95600, 92822, 93451, 909}) do
+    local r = PSS.QuestDB[id]
+    ok(not (r and r.n), "hidden quest trigger " .. id .. " has no made-up name")
+  end
 end)
 
 -- 17. Own action bars for each spec (Forever keeps one set for both) ------------

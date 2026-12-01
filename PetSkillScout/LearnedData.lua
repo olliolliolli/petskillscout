@@ -3,6 +3,7 @@
 -- Quests: giver and rewards; vendors: ammo vendors; rares: places rares were seen.
 PetSkillScout.LearnedData = {
 quests = {
+  [1015] = {n = "The New Frontier", g = 2198, gn = nil, f = "A", m = 1453, x = 62.6, y = 72.6, i = {}},
   [1025] = {n = "An Aggressive Defense", g = 3691, gn = nil, f = "A", m = 1440, x = 36.6, y = 49.6, i = {4542, 1205}},
   [103] = {n = "Keeper of the Flame", g = 392, gn = nil, f = "A", m = 1436, x = 30.1, y = 85.9, i = {2455, 118, 955, 1180}},
   [1047] = {n = "The New Frontier", g = 10878, gn = "Herald Moonstalker", f = "A", m = 1457, x = 44.9, y = 41.5, i = {}},
@@ -20,6 +21,7 @@ quests = {
   [1245] = {n = "The Missing Diplomat", g = 840, gn = nil, f = "A", m = 1431, x = 72.3, y = 34.9, i = {}},
   [1266] = {n = "The Missing Diplomat", g = 4967, gn = nil, f = "A", m = 1445, x = 59.7, y = 41.2, i = {}},
   [1274] = {n = "The Missing Diplomat", g = 4982, gn = nil, f = "A", m = 1453, x = 51.6, y = 48.2, i = {}},
+  [1339] = {n = "Mountaineer Stormpike's Task", g = 1340, gn = nil, f = "A", m = 1432, x = 36.8, y = 42.1, i = {}},
   [1453] = {n = "Reclaimers' Business in Desolace", g = 5637, gn = nil, f = "A", m = 1455, x = 68.1, y = 18.1, i = {}},
   [1475] = {n = "En El Templo de Atal'Hakkar", g = 5384, gn = nil, f = "A", m = 1453, x = 69.3, y = 40.7, i = {1490}},
   [1486] = {n = "Pellejo de los descarriados", g = 5767, gn = nil, f = "A", m = 1414, x = 51.9, y = 55.4, i = {918, 6480}},
@@ -51,6 +53,7 @@ quests = {
   [2848] = {n = "Hombreras de cuero salvaje", g = 7852, gn = nil, f = "A", m = 1444, x = 30.6, y = 42.7, i = {8403}},
   [2849] = {n = "Jubones de cuero salvaje", g = 7852, gn = nil, f = "A", m = 1444, x = 30.6, y = 42.8, i = {8404}},
   [2850] = {n = "Casco de cuero salvaje", g = 7852, gn = nil, f = "A", m = 1444, x = 30.6, y = 42.7, i = {8405}},
+  [2852] = {n = "Wild Leather Leggings", g = 7852, gn = nil, f = "A", m = 1444, x = 30.6, y = 42.7, i = {8407}},
   [2861] = {n = "Tabetha's Task", g = 5497, gn = "Jennea Cannon", f = "A", m = 1453, x = 49.4, y = 86, i = {}},
   [2864] = {n = "Tran'rek", g = 773, gn = nil, f = "A", m = 1434, x = 27, y = 77.2, i = {}},
   [2874] = {n = "Deliver to MacKinley", g = 7881, gn = nil, f = "A", m = 1446, x = 67.1, y = 23.9, i = {9636, 9637}},
@@ -77,6 +80,7 @@ quests = {
   [4041] = {n = "The Videre Elixir", g = nil, gn = nil, f = "A", m = nil, x = nil, y = nil, i = {11243}},
   [4101] = {n = "Cleansing Felwood", g = 9528, gn = nil, f = "A", m = 1448, x = 54.2, y = 86.8, i = {}},
   [4126] = {n = "Hurley Blackbreath", g = 1267, gn = nil, f = "A", m = 1426, x = 46.8, y = 52.4, i = {11964, 12000, 270123, 12003}},
+  [416] = {n = "Rat Catching", g = 1340, gn = nil, f = "A", m = 1432, x = 37.3, y = 44.3, i = {3158, 860}},
   [4161] = {n = "Recipe of the Kaldorei", g = nil, gn = nil, f = "A", m = nil, x = nil, y = nil, i = {5482, 5472}},
   [4185] = {n = "The True Masters", g = 1748, gn = nil, f = "A", m = 1453, x = 80, y = 38.6, i = {}},
   [4186] = {n = "The True Masters", g = 1748, gn = nil, f = "A", m = 1453, x = 80.1, y = 38.2, i = {}},
@@ -202,6 +206,7 @@ quests = {
   [8400] = {n = "Fight for Warsong Gulch", g = 15351, gn = nil, f = "A", m = 1417, x = 45.7, y = 45.8, i = {}},
   [8401] = {n = "Fight for Warsong Gulch", g = 15351, gn = "Alliance Brigadier General", f = "A", m = 1453, x = 81, y = 38.2, i = {}},
   [84148] = {n = "Серьезное предложение", g = 230319, gn = nil, f = "A", m = 1455, x = 43.4, y = 52.1, i = {226885}},
+  [84164] = {n = "Just Compensation", g = 230319, gn = nil, f = "A", m = 1455, x = 43.5, y = 52.2, i = {226883, 226888}},
   [848] = {n = "Spores fongiques", g = 3390, gn = nil, f = "H", m = 1413, x = 51.5, y = 30.2, i = {}},
   [8551] = {n = "The Captain's Chest", g = 2500, gn = nil, f = "A", m = 1434, x = 26.8, y = 73.7, i = {11469, 270100}},
   [8552] = {n = "The Monogrammed Sash", g = nil, gn = nil, f = "A", m = nil, x = nil, y = nil, i = {}},
@@ -270,6 +275,7 @@ quests = {
   [98459] = {n = "A Lack of Virtue", g = 254078, gn = nil, f = "A", m = 1424, x = 51.2, y = 66.5, i = {}},
   [98462] = {n = "Shroud of the Winter Wilds", g = 11188, gn = nil, f = "A", m = 1452, x = 60.8, y = 37.8, i = {281234}},
   [98895] = {n = "Darkspear Islands Clash", g = 15351, gn = nil, f = "A", m = 1453, x = 81.1, y = 38.5, i = {}},
+  [98901] = {n = "Enfrentamiento en las Islas Lanza Negra", g = 15351, gn = nil, f = "A", m = 1453, x = 81.2, y = 38.3, i = {}},
   [99108] = {n = "Sparring Match", g = 3063, gn = nil, f = "H", m = 1412, x = 48.3, y = 63.7, i = {118, 1251}},
   [99435] = {n = "The Great Masquerade", g = 17804, gn = nil, f = "A", m = 1453, x = 73.9, y = 90.4, i = {}},
 },
