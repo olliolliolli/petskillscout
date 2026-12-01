@@ -999,15 +999,15 @@ end
 -- the bar and on the mantel flicker; dust floats in the window light. The
 -- patrons stay still.
 -- The picture is 1100x720, the window's size; points below are in it.
-local TAVERN_FIRE = {960, 335, 1090, 505} -- the hearth (theme_tavern_art.py FIRE)
+local TAVERN_FIRE = {955, 330, 1085, 500} -- the hearth (theme_tavern_art.py FIRE)
 local TAVERN_FIRE_FRAMES, TAVERN_FIRE_FRAME_TIME = 16, 0.075
 UI.TAVERN_FIRE_FRAMES = TAVERN_FIRE_FRAMES
 -- the candle flames: x, y, size of the glow
 local TAVERN_CANDLES = {
-  {462, 40, 46}, {494, 17, 46}, {562, 8, 46}, {614, 30, 46}, {520, 70, 38}, {580, 72, 38}, -- the big chandelier
-  {478, 142, 30}, {498, 132, 30}, {533, 129, 30}, {558, 138, 30}, -- the small one
-  {107, 273, 32}, {134, 268, 32}, {147, 273, 32}, -- the lamp by the bar
-  {939, 247, 42}, {1092, 207, 42}, -- the mantel
+  {459, 38, 46}, {492, 15, 46}, {557, 8, 46}, {609, 28, 46}, {516, 67, 38}, {575, 68, 38}, -- the big chandelier
+  {476, 137, 30}, {494, 127, 30}, {529, 124, 30}, {555, 133, 30}, -- the small one
+  {112, 264, 32}, {139, 260, 32}, {150, 265, 32}, -- the lamp by the bar
+  {928, 238, 42}, {1078, 202, 42}, -- the mantel
 }
 UI.TAVERN_CANDLES = TAVERN_CANDLES
 function UI:BuildTavern()
