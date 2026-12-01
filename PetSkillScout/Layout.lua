@@ -684,10 +684,7 @@ local cdmBusy = false
 -- by its own column count, and a 2-row group next to 1-row groups looked
 -- untidy). Order: the game's layout order, else top-to-bottom, left-to-right.
 local CDM_SIZE = {EssentialCooldownViewer = 40, UtilityCooldownViewer = 32, BuffIconCooldownViewer = 32}
-LY.CDM_SIZE = CDM_SIZE -- WC3 Forever sizes the icons for its own block
 local CDM_GAP = 4
--- LY.CDM_COLS[viewer name] = icons per line: a group wraps into several
--- lines (WC3 Forever). Without it one line, as always.
 local function RowOf(v, size)
   local items = {}
   -- Every icon of the group, shown or not: a fixed place per icon, so the
@@ -706,18 +703,14 @@ local function RowOf(v, size)
     if math.abs(ta - tb) > 2 then return ta > tb end
     return (a:GetLeft() or 0) < (b:GetLeft() or 0)
   end)
-  local cols = math.max(1, math.min(#items, (LY.CDM_COLS and LY.CDM_COLS[v:GetName() or ""]) or #items))
-  local lines = math.ceil(#items / cols)
-  local width = cols * size + (cols - 1) * CDM_GAP
-  local height = lines * size + (lines - 1) * CDM_GAP
-  v.pssRowW, v.pssRowH = width, height
-  pcall(v.SetSize, v, width, height)
+  local width = #items * size + (#items - 1) * CDM_GAP
+  v.pssRowW, v.pssRowH = width, size
+  pcall(v.SetSize, v, width, size)
   for i, c in ipairs(items) do
-    c.pssSlotX, c.pssSlotSize, c.pssViewer = ((i - 1) % cols) * (size + CDM_GAP), size, v
-    c.pssSlotY = math.floor((i - 1) / cols) * (size + CDM_GAP)
+    c.pssSlotX, c.pssSlotSize, c.pssViewer = (i - 1) * (size + CDM_GAP), size, v
     pcall(c.SetSize, c, size, size)
     pcall(c.ClearAllPoints, c)
-    pcall(c.SetPoint, c, "TOPLEFT", v, "TOPLEFT", c.pssSlotX, -c.pssSlotY)
+    pcall(c.SetPoint, c, "LEFT", v, "LEFT", c.pssSlotX, 0)
     -- Whatever path the game uses to place an icon (there are several, and
     -- some ran after our pass: the icons jumped), it is put back at once.
     if not c.pssSlotHooked and hooksecurefunc then
@@ -727,7 +720,7 @@ local function RowOf(v, size)
         if busy or not self.pssSlotX or (PetSkillScoutDB and PetSkillScoutDB.cdmAbove == false) then return end
         busy = true
         pcall(self.ClearAllPoints, self)
-        pcall(self.SetPoint, self, "TOPLEFT", self.pssViewer, "TOPLEFT", self.pssSlotX, -(self.pssSlotY or 0))
+        pcall(self.SetPoint, self, "LEFT", self.pssViewer, "LEFT", self.pssSlotX, 0)
         busy = false
       end)
       pcall(PSS.HookSecure, c, "SetSize", function(self, w, h)
@@ -749,7 +742,6 @@ local function RowOf(v, size)
     end)
   end
 end
-LY.RowOf = RowOf -- for the tests
 
 function LY.PlaceCooldowns()
   if not barHolder or cdmBusy or (PetSkillScoutDB and PetSkillScoutDB.cdmAbove == false) then return end
