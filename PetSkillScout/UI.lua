@@ -2197,14 +2197,43 @@ function UI:GearRevert(inv)
   end
 end
 -- Your character as you are, then every kept item.
+-- The model loads in the background: the unit is set once per showing, the
+-- gear goes on when the model has loaded (OnModelLoaded, or after 1 s), and
+-- the model stays hidden until then - no flicker of half-loaded gear.
+-- Your equipped items are put on one by one (exactly what you wear, also
+-- a hidden helmet), then every kept item.
+local GEAR_DRESS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16, 17, 18, 19}
 function UI:GearDress()
   local m = self.gearModel
   if not m then return end
-  pcall(m.SetUnit, m, "player")
-  pcall(m.Dress, m)
-  pcall(m.SetFacing, m, m.facing or 0)
+  m.token = (m.token or 0) + 1
+  local token = m.token
   m.want = {}
-  for inv, id in pairs(self.gearState.pinned) do self:GearPreview(id, inv) end
+  local function apply()
+    if m.token ~= token or m.applied == token then return end
+    m.applied = token
+    pcall(m.Undress, m)
+    for _, inv in ipairs(GEAR_DRESS) do
+      local link = PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", inv))
+      if type(link) == "string" then pcall(m.TryOn, m, link, GearHand(inv)) end
+    end
+    for inv, id in pairs(self.gearState.pinned) do self:GearPreview(id, inv) end
+    pcall(m.SetFacing, m, m.facing or 0)
+    if C_Timer then
+      C_Timer.After(0.15, function() if m.token == token then m:SetAlpha(1) end end)
+    else
+      m:SetAlpha(1)
+    end
+  end
+  if m.unitSet then
+    apply()
+    return
+  end
+  m:SetAlpha(0)
+  m.onLoaded = apply
+  m.unitSet = true
+  pcall(m.SetUnit, m, "player")
+  if C_Timer then C_Timer.After(1, apply) end
 end
 function UI:GearResetModel()
   self.gearState.pinned = {}
@@ -2280,7 +2309,8 @@ local function NewGearModel(parent)
   end)
   local function stop(self) self.dragX = nil; self:SetScript("OnUpdate", nil) end
   m:SetScript("OnMouseUp", stop)
-  m:SetScript("OnHide", stop)
+  m:SetScript("OnHide", function(self) stop(self); self.unitSet = nil end)
+  m:SetScript("OnModelLoaded", function(self) if self.onLoaded then self.onLoaded() end end)
   return m
 end
 
@@ -2510,7 +2540,6 @@ function UI:BuildGear()
   self.gearHint = Label(p, "", 10, C.muted, LW, "LEFT", true)
   self.gearHint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", LX, 0)
   p:SetScript("OnShow", function() UI:GearDress() end)
-  self:GearDress()
 end
 
 -- Slot buttons: your item, its quality, a mark when something better exists.

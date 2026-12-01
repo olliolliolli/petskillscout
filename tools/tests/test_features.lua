@@ -789,6 +789,17 @@ try("gear armory", function()
   ok(UI.gearState.pinned[1] == 16846 and UI.gearState.pinned[5] == 16845, "Set puts every piece on the model")
   UI:GearResetModel()
   ok(next(UI.gearState.pinned) == nil, "Reset takes everything off")
+  -- Opening the tab: the model loads first, then exactly your items go on.
+  tried = {}
+  MOCK.equipped[1] = "item:16846"
+  m.unitSet = nil
+  UI:GearDress()
+  ok(#tried == 0 and type(m.onLoaded) == "function", "no gear put on before the model has loaded")
+  m.onLoaded()
+  ok(#tried == 1 and tried[1] == "item:16846", "your equipped item goes on once the model is loaded")
+  m.onLoaded()
+  ok(#tried == 1, "loaded twice (event and timer): the gear goes on once")
+  MOCK.equipped[1] = nil
   G.SetOf, G.SetItems, G.SlotList = oldSetOf, oldSetItems, oldList
   UI.gearState.slot = nil
   m.TryOn = nil
