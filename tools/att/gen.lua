@@ -23,6 +23,22 @@ local function ForeverName(n)
   if not keep then return n end
   return (keep:gsub("%s*%[Classic%]", ""))
 end
+-- ATT sometimes puts a contributor note into the quest name ("X: completes
+-- with Y (93450)", "X (Season of Discovery version for ..., likely ...)").
+-- Only the name is kept; ordinary brackets like "(1/2)" or "(Alliance)" stay.
+local NOTE_WORDS = {"version", "likely", "completes", "completed", "report", "unknown", "todo", "trigger"}
+function CleanQuestName(n)
+  n = n:gsub(" %([AH]%)$", "")
+  n = n:gsub(":%s+[Cc]ompletes with .*$", "")
+  n = n:gsub("%s*(%b())", function(par)
+    local low = par:lower()
+    for _, w in ipairs(NOTE_WORDS) do if low:find(w, 1, true) then return "" end end
+  end)
+  -- A name that is only a note (hidden tracking quests): no name at all,
+  -- the game's own title is used.
+  if n:find("^TODO") or n:find("^Completed ") or n:find("^REUSE") then return nil end
+  return n
+end
 local ALLY, HORDE = {}, {}
 for _, r in ipairs(ALLIANCE_ONLY or {}) do ALLY[r] = true end
 for _, r in ipairs(HORDE_ONLY or {}) do HORDE[r] = true end
@@ -138,7 +154,8 @@ for _, id in ipairs(ids) do
     if #items > 0 then f[#f + 1] = "i=" .. arr(items) end
     if Q[id].holiday then f[#f + 1] = "hol=" .. num(Q[id].holiday) end
     -- ATT marks the two halves of a both-factions quest "(A)" / "(H)": not part of the name.
-    if QNAME[id] then f[#f + 1] = "n=" .. string.format("%q", (ForeverName(QNAME[id]):gsub(" %([AH]%)$", ""))) end
+    local qn = QNAME[id] and CleanQuestName(ForeverName(QNAME[id]))
+    if qn then f[#f + 1] = "n=" .. string.format("%q", qn) end
     lines[#lines + 1] = string.format("[%d]={%s},", id, table.concat(f, ","))
     stats.kept = stats.kept + 1
   end
