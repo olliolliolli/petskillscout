@@ -869,7 +869,18 @@ try("theme details", function()
     ok(not UI.ribbon.shown, theme .. ": no bookmark ribbon (the journal is a forest now)")
     ok((UI.forest[2].shown and true or false) == (theme == "journal"), theme .. ": fireflies and leaves only in the journal forest")
     ok((UI.lake[2].shown and true or false) == (theme == "moonglade"), theme .. ": wisps over the lake only in Moonglade")
-    ok((UI.lake[#UI.lake].shown and true or false) == (theme == "moonglade"), theme .. ": elven lamps and petals only in Moonglade")
+    ok((UI.lake[#UI.lake].shown and true or false) == (theme == "moonglade"), theme .. ": petals only in Moonglade")
+    ok(UI.moonFalls ~= nil and UI.moonFalls.flipbook ~= nil and UI.moonFalls.anim ~= nil, theme .. ": the waterfalls of Moonglade flow")
+    ok((UI.moonFalls and UI.moonFalls.shown and true or false) == (theme == "moonglade"), theme .. ": the waterfalls flow only in Moonglade")
+    ok((UI.moonHalo and UI.moonHalo.anim and UI.moonHalo.shown and true or false) == (theme == "moonglade"), theme .. ": the moon glows only in Moonglade")
+    ok(#(UI.moonLights or {}) == #UI.MOON_LIGHTS, theme .. ": a glow for every window and the portal of Moonglade")
+    for n, l in ipairs(UI.moonLights or {}) do
+      if not l.anim or (l.shown and true or false) ~= (theme == "moonglade") then ok(false, theme .. ": Moonglade light " .. n .. " pulses only in Moonglade") end
+    end
+    for _, name in ipairs({"MoongladeFalls", "MoongladeArt"}) do
+      local f = io.open(dir .. name .. ".tga", "rb")
+      ok(f ~= nil, name .. ".tga exists"); if f then f:close() end
+    end
     ok(UI.tavernFire ~= nil and UI.tavernFire.flipbook ~= nil and UI.tavernFire.anim ~= nil, theme .. ": the hearth's flames are animated")
     ok((UI.tavernFire and UI.tavernFire.shown and true or false) == (theme == "classic"), theme .. ": the hearth's flames only in the WoW theme")
     ok((UI.tavernHearth and UI.tavernHearth.anim and UI.tavernHearth.shown and true or false) == (theme == "classic"), theme .. ": the hearth's glow flickers only in the WoW theme")

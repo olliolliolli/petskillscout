@@ -1,13 +1,10 @@
-# Moonglade theme in the night elf style (fourth generation).
+# Moonglade theme in the night elf style: the frame pieces and sprites (the
+# painting and its waterfalls come from theme_moonglade_art.py).
 # Usage: python -I tools/art/theme_elf.py PetSkillScout/Textures/Theme
-#   MoongladeArt   night over an elven grove: violet sky, aurora and stars,
-#                  the moon, a lake, giant elven trees with violet crowns, a
-#                  moonwell in its stone ring at the bottom
 #   MoongladeCorner(Top), MoongladeTrim, MoongladePanelCorner, MoongladeEdge*:
 #                  silver elven filigree: crescents, glaive-like leaf blades,
 #                  violet gems
-#   ElfLantern     a slender elven lamp on a silver chain (swings in the game)
-#   SoftGlow, Petal, MoonBeam: white sprites tinted in the game
+#   SoftGlow, Petal: white sprites tinted in the game
 import math, os, random, sys
 import numpy as np
 from PIL import Image, ImageDraw
@@ -144,155 +141,6 @@ def edge_top():
 HORIZON = 0.64
 
 
-def elf_crown(d, x, y, r, rng):
-    """A drooping violet crown: clusters that hang down at the rim."""
-    for _ in range(60):
-        a = rng.uniform(0, 2 * math.pi)
-        rr = r * rng.uniform(0.1, 0.95)
-        cx, cy = x + math.cos(a) * rr * 1.25, y + math.sin(a) * rr * 0.45
-        lr = rng.uniform(r * 0.12, r * 0.24)
-        d.ellipse([(cx - lr) * S, (cy - lr * 0.8) * S, (cx + lr) * S, (cy + lr * 0.8) * S], fill=255)
-        if rng.random() < 0.35 and abs(math.sin(a)) > 0.3:
-            # hanging fronds
-            ln = rng.uniform(r * 0.3, r * 0.7)
-            d.line([(cx * S, cy * S), ((cx + rng.uniform(-6, 6)) * S, (cy + ln) * S)], fill=255, width=int(3 * S))
-
-
-def elf_tree(d, x, base, h, r, rng, lean):
-    top = base - h
-    pts_l, pts_r = [], []
-    for k in range(30):
-        t = k / 29
-        wdt = (1 - t) * r * 0.32 + r * 0.08 + (r * 0.35 if t < 0.08 else 0) * (1 - t / 0.08)
-        cx = x + lean * t ** 1.5 + math.sin(t * 3) * r * 0.08
-        y = base - h * t
-        pts_l.append(((cx - wdt) * S, y * S))
-        pts_r.append(((cx + wdt) * S, y * S))
-    d.polygon(pts_l + pts_r[::-1], fill=255)
-    ex = x + lean
-    for k in range(4):
-        cy = top + k * r * 0.45
-        sx = ex + rng.uniform(-r * 0.5, r * 0.5)
-        elf_crown(d, sx, cy, r * (1.0 - k * 0.12), rng)
-        for sgn in (-1, 1):
-            d.line([(ex * S, (cy + r * 0.3) * S), ((ex + sgn * r * 0.8) * S, cy * S)], fill=255, width=int(4 * S))
-
-
-def sky(rng):
-    Y, X = np.mgrid[0:H, 0:W]
-    yy = (Y / H)[..., None]
-    top, mid = np.array([6, 4, 22.]), np.array([40, 24, 76.])
-    rgb = top + (mid - top) * np.clip(yy / HORIZON, 0, 1) ** 1.2
-    rgb = np.broadcast_to(rgb, (H, W, 3)).copy()
-    for amp, base, ph, col, wid, alpha, seed in ((34, 150, 0.4, (60, 200, 200), 36, 0.26, 1), (26, 200, 2.1, (170, 90, 230), 46, 0.26, 2)):
-        cy = base + amp * np.sin(X / W * 2.2 * math.pi + ph)
-        dd = (Y - cy) / wid
-        band = np.where(dd > 0, np.exp(-(dd * 2.2) ** 2), np.exp(-(dd / 1.8) ** 2))
-        r = noise(1, W, 2.2, seed)[0]
-        r = np.clip(0.55 + 0.45 * r / np.abs(r).max() * 1.6, 0.1, 1.3)
-        rgb += (band * r[None, :] * alpha)[..., None] * np.array(col, float)
-    stars = np.zeros((H, W))
-    for _ in range(900):
-        x, y = rng.randrange(W), rng.randrange(int(H * HORIZON))
-        stars[y, x] = max(stars[y, x], 0.2 + rng.random() ** 4 * 0.8)
-    rgb += stars[..., None] * np.array([240, 236, 255.])
-    rgb += gaussian_filter(stars, 1.2)[..., None] * np.array([150, 130, 255.]) * 2.5
-    return rgb
-
-
-MOON = (0.72, 0.13)
-WELL = (0.5, 0.95)
-
-
-def moonglade_art():
-    rng = random.Random(8)
-    rgb = sky(rng)
-    Y, X = np.mgrid[0:H, 0:W]
-    mcx, mcy, mr = W * MOON[0], H * MOON[1], 36
-    r = np.hypot(X - mcx, Y - mcy)
-    rgb += (np.exp(-(r / 200) ** 2) * 0.7 + np.exp(-(r / 64) ** 2) * 0.6)[..., None] * np.array([80, 70, 150.])
-    disc = np.clip(mr + 0.5 - r, 0, 1)
-    craters = 1 - np.clip(noise(H, W, 4, 77) * 0.07, -0.08, 0.12)
-    rgb = rgb * (1 - disc[..., None]) + (np.array([236, 232, 255.]) * craters[..., None]) * disc[..., None]
-    hy = int(H * HORIZON)
-    # far hills with a distant giant tree (Teldrassil) on the horizon
-    m, d = canvas()
-    pts = [(0, H * S)]
-    for x in range(0, W + 6, 6):
-        y = hy - 26 - 22 * math.sin(x / 170 + 2) - 10 * math.sin(x / 57)
-        pts.append((x * S, y * S))
-    pts.append((W * S, H * S))
-    d.polygon(pts, fill=255)
-    tx, tb = W * 0.3, hy - 20
-    d.polygon([((tx - 14) * S, tb * S), ((tx + 14) * S, tb * S), ((tx + 5) * S, (tb - 150) * S), ((tx - 5) * S, (tb - 150) * S)], fill=255)
-    elf_crown(d, tx, tb - 160, 70, rng)
-    far = done(m, 1.0)
-    rgb = paint(rgb, far, (24, 16, 50), 0.9)
-    rgb += soft_rim(far, mcx, mcy, 0.4)[..., None] * np.array([90, 70, 170.])
-    # the lake
-    lh = H - hy
-    refl = rgb[hy - lh:hy][::-1].copy() * 0.42 + np.array([4, 3, 14.])
-    ly = np.arange(lh)[:, None]
-    bands = 0.78 + 0.22 * np.sin(ly * 0.5 + noise(lh, W, 8, 21) * 1.5)
-    path = np.exp(-((X[:lh] - mcx) / (10 + ly * 0.42)) ** 2) * np.exp(-ly / 230)
-    refl += (path * bands)[..., None] * np.array([170, 160, 240.]) * 0.85
-    rgb[hy:] = refl
-    rgb[hy:hy + 1] += np.array([40, 30, 90.])
-    # the moonwell: a stone ring with glowing water at the bottom middle
-    wx, wy = W * WELL[0], H * WELL[1]
-    ring = np.clip(1 - np.abs(np.hypot((X - wx) / 150, (Y - wy) / 34) - 1) * 9, 0, 1)
-    water = np.clip(1.05 - np.hypot((X - wx) / 136, (Y - wy) / 28), 0, 1) ** 0.5
-    rgb = paint(rgb, water, (90, 220, 230), 0.85)
-    rgb = paint(rgb, ring, (110, 100, 140), 0.95)
-    rgb += np.exp(-radial(wx, wy - 30, 260, 120) ** 2)[..., None] * np.array([40, 110, 130.])
-    # giant elven trees at both sides
-    m, d = canvas()
-    for x, h, rr, lean in ((50, 640, 140, 40), (W - 50, 640, 140, -40), (180, 420, 90, 20), (W - 185, 410, 88, -20)):
-        elf_tree(d, x, H + 20, h, rr, rng, lean)
-    trees = done(m)
-    rgb = paint(rgb, trees, (10, 6, 22), 0.97)
-    rgb += soft_rim(trees, mcx, mcy, 0.35, 4)[..., None] * np.array([150, 110, 230.])
-    # violet glow in the crowns (leaves catching moonlight)
-    crown_glow = gaussian_filter(trees, 6) * np.clip(1 - Y / (H * 0.55), 0, 1)
-    rgb += (crown_glow * trees)[..., None] * np.array([26, 8, 36.])
-    rgb += noise(H, W, 0.7, 9)[..., None] * 1.2
-    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
-
-
-def elf_lantern():
-    w, h, s4 = 48, 128, 4
-    m = Image.new("L", (w * s4, h * s4), 0)
-    g = Image.new("L", (w * s4, h * s4), 0)
-    d, gd = ImageDraw.Draw(m), ImageDraw.Draw(g)
-    cx = w * s4 / 2
-    for k in range(5):
-        y = k * 9 * s4
-        d.ellipse([cx - 2.5 * s4, y, cx + 2.5 * s4, y + 10 * s4], outline=255, width=int(1.2 * s4))
-    top = 48 * s4
-    # crescent hook
-    d.arc([cx - 12 * s4, top - 12 * s4, cx + 12 * s4, top + 8 * s4], 200, 340, fill=255, width=int(2.5 * s4))
-    # teardrop glass with silver leaf ribs
-    pts = []
-    for k in range(60):
-        t = k / 59 * 2 * math.pi
-        x = math.sin(t) * 14 * (1 - 0.35 * math.cos(t))
-        y = -math.cos(t) * 30
-        pts.append((cx + x * s4, (top + 34) * s4 / s4 * 1 + y * s4 + 0))
-    gd.polygon(pts, fill=255)
-    for sgn in (-1, 1):
-        blade(d, cx, top + 4 * s4, math.pi / 2 + sgn * 0.35, 66 * s4, 5 * s4)
-    d.ellipse([cx - 4 * s4, top + 62 * s4, cx + 4 * s4, top + 70 * s4], fill=255)
-    a = np.array(m.resize((w, h), Image.LANCZOS), dtype=float) / 255
-    ga = np.array(g.resize((w, h), Image.LANCZOS), dtype=float) / 255
-    out = metal(a, *SILVER, emboss=0.8)
-    yy, xx = np.mgrid[0:h, 0:w]
-    core = np.exp(-(((xx - w / 2) / 6) ** 2 + ((yy - 82) / 12) ** 2))
-    glass = np.array([110, 200, 255.]) * (0.6 + 0.4 * core[..., None]) + core[..., None] * np.array([80, 50, 0.])
-    rgb = glass * ga[..., None] * (1 - a[..., None]) + out[..., :3] * a[..., None]
-    alpha = np.clip(a + ga * 0.9, 0, 1)
-    return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), alpha * 255]).astype(np.uint8), "RGBA")
-
-
 def white_glow(n, power=1.6):
     yy, xx = np.mgrid[0:n, 0:n] - n / 2 + 0.5
     a = np.clip(1 - np.hypot(xx, yy) / (n / 2), 0, 1) ** power
@@ -310,18 +158,9 @@ def petal():
     return Image.fromarray(np.dstack([rgb, a * 255]).astype(np.uint8), "RGBA")
 
 
-def beam():
-    w, h = 128, 512
-    xx = np.linspace(-1, 1, w)[None, :]
-    yy = np.linspace(0, 1, h)[:, None]
-    a = np.exp(-(xx / (0.18 + (1 - yy) * 0.25)) ** 2) * (yy ** 0.6) * np.clip(0.85 + 0.15 * np.sin(yy * 40), 0, 1)
-    return Image.fromarray(np.dstack([np.full((h, w, 3), 255.), np.clip(a, 0, 1) * 255]).astype(np.uint8), "RGBA")
-
-
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
-    save(moonglade_art(), out, "MoongladeArt")
     save(corner(), out, "MoongladeCorner")
     save(corner(top=True), out, "MoongladeCornerTop")
     save(trim(), out, "MoongladeTrim")
@@ -332,10 +171,8 @@ def main():
     left = top.transpose(Image.TRANSPOSE)
     save(left, out, "MoongladeEdgeL")
     save(left.transpose(Image.FLIP_LEFT_RIGHT), out, "MoongladeEdgeR")
-    save(elf_lantern(), out, "ElfLantern")
     save(white_glow(128), out, "SoftGlow")
     save(petal(), out, "Petal")
-    save(beam(), out, "MoonBeam")
     print("ok")
 
 

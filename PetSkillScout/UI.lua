@@ -804,8 +804,8 @@ end
 -- Moonglade sky: stars that twinkle and now and then a shooting star, on
 -- the window background (seen around the panels and through the header).
 -- Animations only, no OnUpdate; stopped in the other themes.
-local SKY_STARS = {{0.30, 0.03}, {0.47, 0.05}, {0.62, 0.02}, {0.71, 0.06}, {0.86, 0.04}, {0.04, 0.30}, {0.02, 0.58},
-  {0.98, 0.22}, {0.985, 0.52}, {0.20, 0.985}, {0.52, 0.99}, {0.77, 0.985}, {0.40, 0.075}, {0.93, 0.08}}
+local SKY_STARS = {{0.40, 0.03}, {0.45, 0.12}, {0.52, 0.05}, {0.57, 0.17}, {0.62, 0.03}, {0.66, 0.11}, {0.71, 0.05},
+  {0.74, 0.20}, {0.50, 0.24}, {0.95, 0.03}, {0.98, 0.10}, {0.43, 0.20}, {0.69, 0.27}, {0.60, 0.09}}
 local function Anim(group, kind, order, dur, from, to, delay)
   local a = group:CreateAnimation(kind)
   if not a then return end
@@ -842,14 +842,14 @@ function UI:BuildSky()
   c:SetTexture(THEME_TEX .. "Comet")
   c:SetBlendMode("ADD")
   c:SetSize(180, 12)
-  c:SetPoint("CENTER", frame, "TOPLEFT", 160, -30)
+  c:SetPoint("CENTER", frame, "TOPLEFT", 420, -20)
   if c.SetRotation then c:SetRotation(-0.3) end
   local ok, g = pcall(c.CreateAnimationGroup, c)
   if ok and g then
     g:SetLooping("REPEAT")
     Anim(g, "Alpha", 1, 0.01, 0, 0, 24)
     local mv = g:CreateAnimation("Translation")
-    if mv then mv:SetOrder(2); mv:SetDuration(1.3); mv:SetOffset(760, -240); if mv.SetSmoothing then mv:SetSmoothing("IN") end end
+    if mv then mv:SetOrder(2); mv:SetDuration(1.1); mv:SetOffset(380, -130); if mv.SetSmoothing then mv:SetSmoothing("IN") end end
     Anim(g, "Alpha", 2, 0.25, 0, 1)
     Anim(g, "Alpha", 2, 0.5, 1, 0, 0.8)
     c.anim = g
@@ -982,49 +982,6 @@ function UI:BuildForest()
       t.anim = a
     end
     self.forest[#self.forest + 1] = t
-  end
-end
-function UI:BuildLake()
-  self.lake = {}
-  local rnd = 23
-  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
-  -- the moon path on the water (picture: moon at 66 % of the width)
-  local sh = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
-  sh:SetTexture(THEME_TEX .. "Shimmer")
-  sh:SetBlendMode("ADD")
-  sh:SetSize(110, HEIGHT * 0.34)
-  sh:SetPoint("TOP", frame, "TOPLEFT", WIDTH * 0.72, -HEIGHT * 0.64)
-  local ok, g = pcall(sh.CreateAnimationGroup, sh)
-  if ok and g then
-    g:SetLooping("REPEAT")
-    Anim(g, "Alpha", 1, 1.4, 0.25, 0.7)
-    Anim(g, "Alpha", 2, 1.1, 0.7, 0.3)
-    Anim(g, "Alpha", 3, 1.6, 0.3, 0.55)
-    Anim(g, "Alpha", 4, 1.2, 0.55, 0.25)
-    sh.anim = g
-  end
-  self.lake[#self.lake + 1] = sh
-  -- wisps rising slowly from the lake
-  for i = 1, 12 do
-    local over = i > 9
-    local t = (over and self.decoCorners or frame):CreateTexture(nil, over and "ARTWORK" or "BACKGROUND", nil, over and 0 or 6)
-    t:SetTexture(THEME_TEX .. "Wisp")
-    t:SetBlendMode("ADD")
-    local size = 12 + math.floor(nextRand() * 12)
-    t:SetSize(size, size)
-    t:SetPoint("CENTER", frame, "BOTTOMLEFT", 40 + nextRand() * (WIDTH - 80), 30 + nextRand() * 60)
-    local ok2, a = pcall(t.CreateAnimationGroup, t)
-    if ok2 and a then
-      a:SetLooping("REPEAT")
-      Anim(a, "Alpha", 1, 0.05 + nextRand() * 8, 0, 0)
-      local dur = 9 + nextRand() * 7
-      local mv = a:CreateAnimation("Translation")
-      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 140, 260 + nextRand() * 260) end
-      Anim(a, "Alpha", 2, dur * 0.3, 0, over and 0.5 or 0.9)
-      Anim(a, "Alpha", 2, dur * 0.5, over and 0.5 or 0.9, 0, dur * 0.5)
-      t.anim = a
-    end
-    self.lake[#self.lake + 1] = t
   end
 end
 local function PlayAll(list, on)
@@ -1166,83 +1123,169 @@ function UI:BuildTavern()
 end
 function UI:TavernOn(on) PlayAll(self.tavern, on) end
 
--- Moonglade, night elf style: a pillar of moonlight over the moonwell (bottom
--- middle of the picture), two elven lamps swinging on the window's top
--- corners, violet petals drifting down across the window.
-local function Swing(t, rnd, deg)
+-- Moonglade, night elves of Warcraft III: the painting (MoongladeArt,
+-- tools/art/theme_moonglade_art.py) comes alive. Its waterfalls flow (a
+-- FlipBook of 8 frames over them), the moon glows and its rays turn slowly,
+-- the portal, the tower windows and the moon rune pulse, mist drifts at the
+-- foot of the falls, the lake glitters, petals fall from the violet trees and
+-- wisps rise. The picture is 1100x720, the window's size; points are in it.
+local MOON_FALLS = {220, 430, 850, 660} -- theme_moonglade_art.py FALLS
+local MOON_FALLS_FRAMES, MOON_FALLS_FRAME_TIME = 8, 0.09
+local MOON = {932, 95}
+-- the glowing windows of the towers and the portal: x, y, w, h
+local MOON_LIGHTS = {
+  {132, 385, 70, 130}, -- the portal
+  {930, 178, 26, 34}, {921, 372, 30, 48}, {525, 372, 22, 30}, {806, 408, 22, 30}, {771, 410, 20, 28},
+  {330, 432, 20, 26}, {960, 556, 22, 26}, {1018, 522, 34, 34}, -- the rune stone
+}
+UI.MOON_LIGHTS = MOON_LIGHTS
+-- the mist at the foot of the falls: x, y, w, h
+local MOON_MIST = {{798, 598, 220, 70}, {735, 645, 240, 60}, {265, 570, 130, 40}, {476, 624, 130, 40}}
+local function Breathe(t, a0, a1, d0, d1, delay)
   local ok, g = pcall(t.CreateAnimationGroup, t)
   if not (ok and g) then return end
   g:SetLooping("REPEAT")
-  for i, d in ipairs({deg, -2 * deg, deg}) do
-    local r = g:CreateAnimation("Rotation")
-    if r then
-      r:SetOrder(i); r:SetDuration(math.abs(d) * 0.4 + rnd() * 0.4); r:SetDegrees(d)
-      if r.SetOrigin then r:SetOrigin("TOP", 0, 0) end
-      if r.SetSmoothing then r:SetSmoothing("IN_OUT") end
-    end
-  end
-  t.anim = g
-end
-local function Breathe(t, a0, a1, d0, d1)
-  local ok, g = pcall(t.CreateAnimationGroup, t)
-  if not (ok and g) then return end
-  g:SetLooping("REPEAT")
-  Anim(g, "Alpha", 1, d0, a0, a1)
+  Anim(g, "Alpha", 1, d0, a0, a1, delay)
   Anim(g, "Alpha", 2, d1 or d0, a1, a0)
   t.anim = g
 end
-function UI:BuildElves()
+function UI:BuildLake()
+  self.lake = {}
+  self.moonLights = {}
   local list = self.lake
-  local rnd = 41
+  local rnd = 23
   local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
-  local well = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
-  well:SetTexture(THEME_TEX .. "SoftGlow")
-  well:SetBlendMode("ADD")
-  well:SetVertexColor(0.35, 0.85, 0.95)
-  well:SetSize(420, 150)
-  well:SetPoint("CENTER", frame, "BOTTOM", 0, 34)
-  Breathe(well, 0.35, 0.8, 2.2, 2.8)
-  list[#list + 1] = well
-  local beam = frame:CreateTexture(nil, "BACKGROUND", nil, 5)
-  beam:SetTexture(THEME_TEX .. "MoonBeam")
-  beam:SetBlendMode("ADD")
-  beam:SetVertexColor(0.55, 0.88, 1.0)
-  beam:SetSize(150, HEIGHT * 0.62)
-  beam:SetPoint("BOTTOM", frame, "BOTTOM", 0, 30)
-  Breathe(beam, 0.2, 0.6, 3, 3.6)
-  list[#list + 1] = beam
-  for _, side in ipairs({-1, 1}) do
-    local point = side < 0 and "TOPLEFT" or "TOPRIGHT"
-    local x = side * 15
-    local glow = self.decoCorners:CreateTexture(nil, "BACKGROUND")
-    glow:SetTexture(THEME_TEX .. "SoftGlow")
-    glow:SetBlendMode("ADD")
-    glow:SetVertexColor(0.45, 0.75, 1.0)
-    glow:SetSize(200, 200)
-    glow:SetPoint("CENTER", frame, point, x, -72)
-    Breathe(glow, 0.35, 0.75, 1.8 + nextRand(), 2.2 + nextRand())
-    list[#list + 1] = glow
-    local l = self.decoCorners:CreateTexture(nil, "OVERLAY", nil, 2)
-    l:SetTexture(THEME_TEX .. "ElfLantern")
-    l:SetSize(36, 96)
-    l:SetPoint("TOP", frame, point, x, 8)
-    Swing(l, nextRand, 4)
-    list[#list + 1] = l
+  local kx, ky = (WIDTH - 2) / 1100, (HEIGHT - 2) / 720
+  local function At(t, x, y, w, h)
+    t:SetSize(w * kx, h * ky)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 1 + x * kx, -(1 + y * ky))
   end
+  local function Glow(tex, layer, r, g, b, x, y, w, h)
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, layer)
+    t:SetTexture(THEME_TEX .. tex)
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(r, g, b)
+    At(t, x, y, w, h)
+    list[#list + 1] = t
+    return t
+  end
+  -- the waterfalls
+  local F = MOON_FALLS
+  local falls = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
+  falls:SetTexture(THEME_TEX .. "MoongladeFalls")
+  falls:SetTexCoord(0, 0.5, 0, 0.25)
+  At(falls, (F[1] + F[3]) / 2, (F[2] + F[4]) / 2, F[3] - F[1], F[4] - F[2])
+  local ok, g = pcall(falls.CreateAnimationGroup, falls)
+  local fb = ok and g and g:CreateAnimation("FlipBook")
+  if fb and fb.SetFlipBookRows then
+    g:SetLooping("REPEAT")
+    fb:SetFlipBookRows(4)
+    fb:SetFlipBookColumns(2)
+    fb:SetFlipBookFrames(MOON_FALLS_FRAMES)
+    fb:SetFlipBookFrameWidth(0)
+    fb:SetFlipBookFrameHeight(0)
+    fb:SetDuration(MOON_FALLS_FRAMES * MOON_FALLS_FRAME_TIME)
+    falls.anim = g
+    falls.flipbook = fb
+    list[#list + 1] = falls
+    self.moonFalls = falls
+  else
+    falls:Hide() -- no FlipBook: the painted falls stay still
+  end
+  -- the moon: its halo breathes, soft rays turn around it
+  local rays = Glow("Rays", 4, 0.6, 0.72, 1, MOON[1], MOON[2], 520, 520)
+  local okr, rg = pcall(rays.CreateAnimationGroup, rays)
+  if okr and rg then
+    rg:SetLooping("REPEAT")
+    local r = rg:CreateAnimation("Rotation")
+    if r then r:SetOrder(1); r:SetDuration(90); r:SetDegrees(-360) end
+    rays.anim = rg
+  end
+  rays:SetAlpha(0.22)
+  local halo = Glow("SoftGlow", 4, 0.62, 0.72, 1, MOON[1], MOON[2], 300, 300)
+  Breathe(halo, 0.3, 0.65, 3.2, 3.8)
+  self.moonHalo = halo
+  Breathe(Glow("SoftGlow", 4, 0.4, 0.45, 0.9, MOON[1], MOON[2] + 40, 700, 520), 0.08, 0.2, 5, 6)
+  -- the portal, the windows, the rune
+  for n, l in ipairs(MOON_LIGHTS) do
+    local t = Glow("SoftGlow", 4, 0.3, 0.85, 1, l[1], l[2], l[3], l[4])
+    if n == 1 then Breathe(t, 0.35, 0.9, 1.4, 1.8) else Breathe(t, 0.15, 0.6, 1.8 + nextRand() * 2, 2 + nextRand() * 2, nextRand() * 2) end
+    self.moonLights[#self.moonLights + 1] = t
+  end
+  -- sparks circling up inside the portal
+  for _ = 1, 5 do
+    local t = Glow("Wisp", 5, 0.5, 0.95, 1, 120 + nextRand() * 24, 420, 8, 8)
+    local okp, pg = pcall(t.CreateAnimationGroup, t)
+    if okp and pg then
+      pg:SetLooping("REPEAT")
+      local dur = 1.6 + nextRand()
+      Anim(pg, "Alpha", 1, nextRand() * 2, 0, 0)
+      local mv = pg:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 16, 60 + nextRand() * 25) end
+      Anim(pg, "Alpha", 2, dur * 0.3, 0, 1)
+      Anim(pg, "Alpha", 2, dur * 0.7, 1, 0, dur * 0.3)
+      t.anim = pg
+    end
+  end
+  -- mist at the foot of the falls, drifting
+  for _, m in ipairs(MOON_MIST) do
+    local t = Glow("SoftGlow", 5, 0.55, 0.7, 0.95, m[1], m[2], m[3], m[4])
+    local okm, mg = pcall(t.CreateAnimationGroup, t)
+    if okm and mg then
+      mg:SetLooping("REPEAT")
+      local d = 3 + nextRand() * 2
+      local a = mg:CreateAnimation("Translation")
+      if a then a:SetOrder(1); a:SetDuration(d); a:SetOffset(14, 3); if a.SetSmoothing then a:SetSmoothing("IN_OUT") end end
+      Anim(mg, "Alpha", 1, d, 0.2, 0.45)
+      local b = mg:CreateAnimation("Translation")
+      if b then b:SetOrder(2); b:SetDuration(d); b:SetOffset(-14, -3); if b.SetSmoothing then b:SetSmoothing("IN_OUT") end end
+      Anim(mg, "Alpha", 2, d, 0.45, 0.2)
+      t.anim = mg
+    end
+  end
+  -- glitter on the lake
+  for _ = 1, 9 do
+    local t = Glow("Sparkle", 5, 0.7, 0.85, 1, 610 + nextRand() * 340, 660 + nextRand() * 52, 10, 10)
+    Breathe(t, 0, 0.9, 0.5 + nextRand() * 0.6, 0.6 + nextRand() * 0.8, nextRand() * 3)
+  end
+  -- wisps rising from the grove
+  for i = 1, 10 do
+    local over = i > 8
+    local t = (over and self.decoCorners or frame):CreateTexture(nil, over and "ARTWORK" or "BACKGROUND", nil, over and 0 or 6)
+    t:SetTexture(THEME_TEX .. "Wisp")
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(0.6, 0.9, 1)
+    local size = 10 + math.floor(nextRand() * 10)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "BOTTOMLEFT", 40 + nextRand() * (WIDTH - 80), 30 + nextRand() * 80)
+    local ok2, a = pcall(t.CreateAnimationGroup, t)
+    if ok2 and a then
+      a:SetLooping("REPEAT")
+      Anim(a, "Alpha", 1, 0.05 + nextRand() * 8, 0, 0)
+      local dur = 9 + nextRand() * 7
+      local mv = a:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 140, 220 + nextRand() * 220) end
+      Anim(a, "Alpha", 2, dur * 0.3, 0, over and 0.5 or 0.9)
+      Anim(a, "Alpha", 2, dur * 0.5, over and 0.5 or 0.9, 0, dur * 0.5)
+      t.anim = a
+    end
+    list[#list + 1] = t
+  end
+  -- violet petals falling from the trees (left and top)
   for _ = 1, 7 do
     local t = self.decoCorners:CreateTexture(nil, "ARTWORK", nil, 1)
     t:SetTexture(THEME_TEX .. "Petal")
-    t:SetVertexColor(0.78, 0.55, 1.0)
-    local size = 12 + math.floor(nextRand() * 8)
+    t:SetVertexColor(0.72, 0.5, 1.0)
+    local size = 10 + math.floor(nextRand() * 8)
     t:SetSize(size, size)
-    t:SetPoint("CENTER", frame, "TOPLEFT", 60 + nextRand() * (WIDTH - 120), 10)
-    local ok, a = pcall(t.CreateAnimationGroup, t)
-    if ok and a then
+    t:SetPoint("CENTER", frame, "TOPLEFT", 40 + nextRand() * 460, -(20 + nextRand() * 120))
+    local okp, a = pcall(t.CreateAnimationGroup, t)
+    if okp and a then
       a:SetLooping("REPEAT")
       Anim(a, "Alpha", 1, 4 + nextRand() * 12, 0, 0)
       local dur = 8 + nextRand() * 5
       local mv = a:CreateAnimation("Translation")
-      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 300, -(HEIGHT - 40)) end
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.3) * 300, -(HEIGHT - 200)) end
       local rot = a:CreateAnimation("Rotation")
       if rot then rot:SetOrder(2); rot:SetDuration(dur); rot:SetDegrees((nextRand() > 0.5 and 1 or -1) * (300 + nextRand() * 300)) end
       Anim(a, "Alpha", 2, 1.2, 0, 0.8)
@@ -1399,7 +1442,6 @@ function UI:Create()
   end
   self:BuildForest()
   self:BuildLake()
-  self:BuildElves()
   self:BuildTavern()
   self.title = Label(header, "PetSkillScout", 19, C.cream, 170, "LEFT", true)
   self.title:SetPoint("LEFT", header, "LEFT", 58, 1)
