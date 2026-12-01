@@ -2669,7 +2669,7 @@ function UI:UpdateGear(reuse)
   if self.gearSlotDD.Sync then self.gearSlotDD:Sync() end
   if st.slot then
     entries = lists[st.slot] or {}
-    self.gearTitle:SetText(L("slot_" .. st.slot))
+    self.gearTitle:SetText("")
     local def = G:SlotDef(st.slot)
     local link = def and PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", def.inv))
     self.gearSub:SetText(type(link) == "string" and string.format(L("gearEquipped"), link) or L("gearNone"))
@@ -2726,6 +2726,10 @@ function UI:UpdateGear(reuse)
   end
   self.gearDollHint:SetText(L("gearDollHint"))
   self.gearHint:SetText(L("gearHint"))
+  -- The item's data came in while its tooltip is open: show it again.
+  for _, row in ipairs(self.gearRows) do
+    if row.entry and GameTooltip.IsOwned and GameTooltip:IsOwned(row) then GearTooltip(row) end
+  end
 end
 
 ---------------------------------------------------------------------------

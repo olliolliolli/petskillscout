@@ -810,6 +810,23 @@ try("gear armory", function()
   m.TryOn = nil
 end)
 
+-- 24. Items the server does not have drop out of the gear tab ---------------------
+try("gear items missing on the server", function()
+  local G = PSS.Gear
+  local bow = G:Get(20663) -- Deep Strike Bow (Abyssal Council, later content)
+  ok(bow ~= nil and not G:Missing(20663), "test premise: the bow is in the data")
+  local allowedBefore = G:Allowed(bow, 60, true)
+  G:Request(20663)
+  G.frame.scripts.OnEvent(G.frame, "ITEM_DATA_LOAD_RESULT", 20663, false)
+  ok(G:Missing(20663) and not G:Allowed(bow, 60, true), "server says no such item: never offered")
+  ok(allowedBefore, "it was offered before the server answered")
+  -- A loaded item is not marked.
+  G:Request(888)
+  G.frame.scripts.OnEvent(G.frame, "ITEM_DATA_LOAD_RESULT", 888, true)
+  ok(not G:Missing(888), "an item that loads stays")
+  PetSkillScoutDB.gearMissing = nil
+end)
+
 -- 23. Addon button bar: buttons never jump back onto the minimap -------------------
 try("button bar keeps its buttons", function()
   local LY = PSS.Layout

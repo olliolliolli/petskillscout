@@ -413,6 +413,26 @@ function G:Exists(id)
   return v
 end
 
+-- Items the WoW Forever server does not have (later content in the classic
+-- data, like the Abyssal Council weapons of Silithus): the client knows the
+-- item, but its data never comes ("Retrieving item information"); the
+-- server's answer is ITEM_DATA_LOAD_RESULT with success = false. Kept per
+-- game build: a game update may add them.
+local function MissingTable()
+  local db = PetSkillScoutDB
+  if not db then return {} end
+  local build = select(2, Call(GetBuildInfo))
+  build = tostring(Plain(build) or "?")
+  if type(db.gearMissing) ~= "table" or db.gearMissing.build ~= build then
+    db.gearMissing = {build = build, ids = {}}
+  end
+  return db.gearMissing.ids
+end
+function G:Missing(id) return MissingTable()[id] == true end
+function G:MarkMissing(id)
+  if type(id) == "number" then MissingTable()[id] = true end
+end
+
 local requested = {}
 function G:Request(id)
   if not id or requested[id] then return end
@@ -617,6 +637,7 @@ function G:Allowed(rec, maxLevel, relaxed)
   -- do not exist in Forever (shown as "?"). GetItemInfoInstant answers from
   -- the client database without a server query.
   if not self:Exists(rec.id) then return false end
+  if self:Missing(rec.id) then return false end
   -- Forever quest rewards only once the game has told us their stats.
   if rec.forever then
     local st = self:Stats(rec.id)
@@ -790,6 +811,9 @@ function G:Overview(mode, spec, perSlot)
   for _, def in ipairs(self.SLOTS) do
     local list = self:SlotList(def.key, mode, spec)
     lists[def.key] = list
+    -- The server is asked about the top items early: those it does not have
+    -- drop out before you see them.
+    for i = 1, math.min(6, #list) do self:Request(list[i].pick.rec.id) end
     local n = 0
     for _, e in ipairs(list) do
       local id = e.pick.rec.id
@@ -1072,11 +1096,14 @@ local function RedrawGear()
   if UI and UI.view == "gear" and UI.UpdateGear and f and f:IsShown() then pcall(UI.UpdateGear, UI) end
 end
 G.Redraw = RedrawGear
-G.frame:SetScript("OnEvent", function(_, event, unit)
+G.frame:SetScript("OnEvent", function(_, event, unit, success)
   -- Item data arrives for every item the game loads (tooltips, chat, other
   -- addons): redraw only for the ones this tab asked for.
   if event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
-    if not (type(unit) == "number" and requested[unit] == true) then return end
+    if not (type(unit) == "number" and requested[unit]) then return end
+    -- success = false: the server has no such item.
+    if success == false then G:MarkMissing(unit); dirty = true end
+    if requested[unit] ~= true then return end
     requested[unit] = "got"
   end
   dirty = true
