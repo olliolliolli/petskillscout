@@ -182,16 +182,11 @@ end
 
 -- RevUI (the same author's theme addon, built from this theme code) takes
 -- over the whole theme when it is loaded: PetSkillScout's own copy stays off.
--- RevUI and WC3 Forever are built from PetSkillScout's theme code: with
--- either of them loaded PSS's own theme, bags and nameplates stay off.
 function PSS:RevUILoaded()
     local f = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
     if not f then return false end
-    for _, n in ipairs({"RevUI", "WC3Forever"}) do
-        local ok, r = pcall(f, n)
-        if ok and r then return true end
-    end
-    return false
+    local ok, r = pcall(f, "RevUI")
+    return ok and r and true or false
 end
 
 function PSS:Print(msg)
