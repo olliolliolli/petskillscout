@@ -732,5 +732,67 @@ try("map over our window", function()
   WorldMapFrame, OpenWorldMap, PSS.GamepadUI = oldWM, oldOpen, oldGP
 end)
 
+-- 22. Gear: no raid items while raids are closed; the armory view ----------------
+try("gear armory", function()
+  local G = PSS.Gear
+  -- Raid items: a Molten Core drop, a craft from Molten Core materials, a raid
+  -- quest reward. A dungeon drop is not one.
+  ok(G:IsRaid(G:Get(16846)), "Giantstalker's Helmet (Molten Core) is a raid item")
+  ok(G:IsRaid(G:Get(16982)), "Corehound Boots (Fiery Core, Lava Core) count as raid items")
+  ok(G:IsRaid(G:Get(18713)), "Rhok'delar (raid quest) is a raid item")
+  ok(not G:IsRaid(G:Get(888)), "Naga Battle Gloves (Blackfathom Deeps) is not")
+  ok(not PSS.RAIDS_OPEN and not G:IncludeRaids(), "raids closed: the switch cannot bring them back")
+  PetSkillScoutDB.gearRaids = true
+  ok(not G:IncludeRaids() and not G:Allowed(G:Get(16846), 60, true), "raid item never offered while raids are closed")
+  PetSkillScoutDB.gearRaids = nil
+  -- The T0.5 set boxes: their pieces are the quest's rewards.
+  local has = false
+  for _, v in ipairs(PSS.QuestDB[84196].i or {}) do if v == 226887 then has = true end end
+  ok(has, "Saving the Best for Last gives Beastmaster's Cap (from the set box)")
+  -- Upgrades over all slots: empty slots first, then the biggest gain; your
+  -- own item and changes under 0.5 % are left out.
+  local function E(id, key, gain, better, wearing)
+    return {pick = {rec = {id = id, lvl = 50, slot = key}, score = 100 + id}, slot = G:SlotDef(key), gain = gain,
+      better = better, wearing = wearing, equipped = {}}
+  end
+  local fake = {head = {E(1, "head", 12, true), E(2, "head", 30, true)}, legs = {E(3, "legs", nil, true)},
+    feet = {E(4, "feet", 0.2, true), E(5, "feet", nil, false, true)}}
+  fake.legs[1].pick.score = 1 -- weakest item, still first: the slot is empty
+  fake.head[2].pick.score = 50 -- bigger gain, lower score: gain decides
+  local oldList = G.SlotList
+  G.SlotList = function(_, key) return fake[key] or {} end
+  local _, ups = G:Overview("now", "MM")
+  ok(#ups == 3 and ups[1].pick.rec.id == 3 and ups[2].pick.rec.id == 2 and ups[3].pick.rec.id == 1,
+    "upgrades: new slot first, then by gain (got " .. #ups .. ")")
+  -- The tab: slots, the list, trying on, keeping, the whole set.
+  local UI = PSS.UI
+  UI:ShowView("gear")
+  local n = 0
+  for _ in pairs(UI.gearSlots or {}) do n = n + 1 end
+  ok(n == 17 and #UI.gearRows > 5, "17 slots on the character and a list (" .. n .. ")")
+  ok(UI.gearRows[1].entry and UI.gearRows[1].entry.pick.rec.id == 3, "all slots: the upgrades are listed")
+  local m, tried = UI.gearModel, {}
+  m.TryOn = function(_, link) tried[#tried + 1] = link; return 0 end
+  UI.gearState.slot = "head"; UI:UpdateGear()
+  local row = UI.gearRows[1]
+  ok(row.entry and row.entry.pick.rec.id == 1, "slot list: the items of the slot")
+  row.scripts.OnEnter(row)
+  ok(#tried == 1 and tried[1]:find("item:1", 1, true), "hover tries the item on")
+  row.scripts.OnClick(row)
+  ok(UI.gearState.pinned[1] == 1, "click keeps it on the model")
+  row.scripts.OnClick(row)
+  ok(UI.gearState.pinned[1] == nil, "second click takes it off")
+  local oldSetOf, oldSetItems = G.SetOf, G.SetItems
+  G.SetOf = function(_, id) if id == 16846 or id == 16845 then return 217 end end
+  G.SetItems = function() return {16845, 16846} end
+  UI:GearWearSet(16846)
+  ok(UI.gearState.pinned[1] == 16846 and UI.gearState.pinned[5] == 16845, "Set puts every piece on the model")
+  UI:GearResetModel()
+  ok(next(UI.gearState.pinned) == nil, "Reset takes everything off")
+  G.SetOf, G.SetItems, G.SlotList = oldSetOf, oldSetItems, oldList
+  UI.gearState.slot = nil
+  m.TryOn = nil
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end

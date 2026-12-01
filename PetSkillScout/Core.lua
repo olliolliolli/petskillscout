@@ -22,6 +22,9 @@ PSS.events = CreateFrame("Frame")
 PSS.player = { faction = "Unknown", race = "Unknown", level = 1, zone = "Unknown", mapID = nil, x = nil, y = nil }
 PSS.filters = { ability = "Bite", rank = 3, family = "All", minLevel = 1, maxLevel = 60 }
 PSS.selected = nil
+-- Raids are not open on WoW: Forever yet (only the pre-raid T0.5 set): raid
+-- items, raid quests and the raid toggle stay hidden while this is false.
+PSS.RAIDS_OPEN = false
 
 local function SafeCall(fn, ...)
     if type(fn) ~= "function" then return nil end

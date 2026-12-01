@@ -2026,10 +2026,30 @@ function UI:UpdateRoute(scrollOnly)
 end
 
 ---------------------------------------------------------------------------
--- Gear: best items per slot for a hunter spec (WoW Forever)
+-- Gear: an armory - your character with every slot on the left, the items
+-- for a slot (or the upgrades over all slots) on the right. Items are tried
+-- on the model: hover to look, click to keep, "Set" puts on the whole set.
 ---------------------------------------------------------------------------
-local GEAR_ROW_H = 34 -- row pitch is GEAR_ROW_H - 1
-UI.gearState = UI.gearState or {mode = "now", alt = {}}
+local GEAR_ROW_H = 42 -- row pitch
+local GEAR_DOLL_W = 410
+local GEAR_SLOT = 40
+local GEAR_LIST_TOP = 90
+UI.gearState = UI.gearState or {mode = "now", alt = {}, offset = 0, pinned = {}}
+local GEAR_QUALITY = {[0] = {0.62, 0.62, 0.62}, [1] = {1, 1, 1}, [2] = {0.12, 1, 0}, [3] = {0, 0.44, 0.87},
+  [4] = {0.64, 0.21, 0.93}, [5] = {1, 0.5, 0}}
+-- Paper doll: like the character window (left, right, weapons below).
+local GEAR_LEFT = {"head", "neck", "shoulder", "back", "chest", "wrist"}
+local GEAR_RIGHT = {"hands", "waist", "legs", "feet", "finger1", "finger2", "trinket1", "trinket2"}
+local GEAR_BOTTOM = {"mainhand", "offhand", "ranged"}
+local GEAR_SLOT_NAMES = {head = "HeadSlot", neck = "NeckSlot", shoulder = "ShoulderSlot", back = "BackSlot",
+  chest = "ChestSlot", wrist = "WristSlot", hands = "HandsSlot", waist = "WaistSlot", legs = "LegsSlot",
+  feet = "FeetSlot", finger1 = "Finger0Slot", finger2 = "Finger1Slot", trinket1 = "Trinket0Slot",
+  trinket2 = "Trinket1Slot", mainhand = "MainHandSlot", offhand = "SecondaryHandSlot", ranged = "RangedSlot"}
+local GEAR_EQUIP_INV = {INVTYPE_HEAD = 1, INVTYPE_NECK = 2, INVTYPE_SHOULDER = 3, INVTYPE_CHEST = 5,
+  INVTYPE_ROBE = 5, INVTYPE_WAIST = 6, INVTYPE_LEGS = 7, INVTYPE_FEET = 8, INVTYPE_WRIST = 9,
+  INVTYPE_HAND = 10, INVTYPE_FINGER = 11, INVTYPE_TRINKET = 13, INVTYPE_CLOAK = 15,
+  INVTYPE_WEAPON = 16, INVTYPE_2HWEAPON = 16, INVTYPE_WEAPONMAINHAND = 16, INVTYPE_WEAPONOFFHAND = 17,
+  INVTYPE_RANGED = 18, INVTYPE_RANGEDRIGHT = 18}
 
 local function GearTooltip(row)
   local e = row.entry
@@ -2047,7 +2067,6 @@ local function GearTooltip(row)
   GameTooltip:AddLine(L("gearSources"), C.gold[1], C.gold[2], C.gold[3])
   for _, line in ipairs(G:SourceLines(rec)) do GameTooltip:AddLine(line, 1, 1, 1, true) end
   local eq = e.equipped.score or 0
-  local gain = e.gain and string.format("%+d%%", math.floor(e.gain + 0.5)) or "—"
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine(string.format(L("gearScore"), math.floor(eq + 0.5), math.floor(pick.score + 0.5)),
     C.muted[1], C.muted[2], C.muted[3], true)
@@ -2055,7 +2074,7 @@ local function GearTooltip(row)
   if diff ~= "" then GameTooltip:AddLine(diff, 1, 1, 1, true) end
   if e.equipped.link then GameTooltip:AddLine(string.format(L("gearEquipped"), e.equipped.link), C.muted[1], C.muted[2], C.muted[3], true) end
   GameTooltip:AddLine(L("gearApExplain"), C.muted[1], C.muted[2], C.muted[3], true)
-  GameTooltip:AddLine(L("gearTipHint"), C.muted[1], C.muted[2], C.muted[3], true)
+  GameTooltip:AddLine(L("gearRowHint"), C.muted[1], C.muted[2], C.muted[3], true)
   GameTooltip:Show()
 end
 
@@ -2064,9 +2083,320 @@ end
 local function TwoLines(row, top, bottom, x)
   top:ClearAllPoints(); bottom:ClearAllPoints()
   local two = (bottom:GetText() or "") ~= ""
-  top:SetPoint("LEFT", row, "LEFT", x, two and 7 or 0)
+  top:SetPoint("LEFT", row, "LEFT", x, two and 8 or 0)
   bottom:SetPoint("LEFT", row, "LEFT", x, -8)
   Show(bottom, two)
+end
+
+-- "Where" button: the quest giver or the vendor on the world map.
+local function GearWhereClick(b)
+  if b.vendor then
+    local v = b.vendor
+    UI:OpenQuestMap(nil, v[4])
+    PSS:SetMapPin(v[4], v[2], v[3], b.vname or "?")
+    return
+  end
+  local id, r = b.questID, b.quest
+  if not (id and r and r.m and r.x) then
+    if b.qname then PSS:Print(string.format(L("gearQuestUnknown"), b.qname)) end
+    return
+  end
+  local W = PSS.QuestWorth
+  local giver = (W and W:NPCName(r.g)) or r.gn
+  UI:OpenQuestMap(nil, r.m)
+  PSS:SetMapPin(r.m, r.x, r.y, giver or r.n)
+end
+local function GearWhereTip(b)
+  if b.vendor then
+    local v = b.vendor
+    local zone = C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, v[4]))
+    zone = type(zone) == "table" and zone.name or "?"
+    local lines = {string.format(L("gearVendorAt"), b.vname or "?"), string.format("%s  %.1f, %.1f", zone, v[2], v[3])}
+    if b.vrep then lines[#lines + 1] = b.vrep end
+    if v.hol then lines[#lines + 1] = L("gearSeasonalTip") end
+    lines[#lines + 1] = L("gearQuestWhereHint")
+    return table.concat(lines, "\n")
+  end
+  local r = b.quest
+  if not (r and r.m and r.x) then return string.format(L("gearQuestUnknown"), b.qname or "?") end
+  local W = PSS.QuestWorth
+  local zone = r.m and C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, r.m))
+  zone = type(zone) == "table" and zone.name or "?"
+  local lines = {string.format(L("gearQuestFrom"), (W and W:NPCName(r.g)) or r.gn or L("qwGiverUnknown"))}
+  lines[#lines + 1] = string.format("%s  %.1f, %.1f", zone, r.x or 0, r.y or 0)
+  if r.l then lines[#lines + 1] = string.format(L("qFrom"), r.l) end
+  if b.chain and b.chain > 1 then lines[#lines + 1] = string.format(L("gearQuestChain"), b.chain) end
+  if r.learned then
+    lines[#lines + 1] = r.confirmed and string.format(L("gearQuestLearned"), r.reporters or 1) or L("gearQuestUnverified")
+  end
+  lines[#lines + 1] = L("gearQuestWhereHint")
+  return table.concat(lines, "\n")
+end
+local function GearFillWhere(btn, rec)
+  local G = PSS.Gear
+  local qid, qr, qchain = G:QuestFor(rec)
+  btn.questID, btn.quest, btn.chain = qid, qr, qchain
+  btn.qname = G:QuestSourceName(rec)
+  local src1 = G:Sources(rec)[1]
+  btn.vendor = (not qid and src1 and src1.t == "v" and rec.vendor) or nil
+  btn.vname = src1 and src1.n
+  btn.vrep = rec.rep and string.format(L("gearRep"), G:RepName(rec.rep), rec.rr and L("gearRepRank" .. rec.rr) or "") or nil
+  if btn.vendor then qr = nil end
+  local known = (qr and qr.m and qr.x and true) or (btn.vendor and true) or false
+  Show(btn, known or btn.qname ~= nil)
+  btn.icon:SetDesaturated(not known)
+  btn:SetAlpha((known and not (qr and qr.learned and not qr.confirmed)) and 1 or (known and 0.8 or 0.55))
+end
+
+-- The model ------------------------------------------------------------------
+local function GearItemLink(id)
+  local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local link
+  if fn then
+    local ok, _, l = pcall(fn, id)
+    if ok then link = PSS.Plain(l) end
+  end
+  return type(link) == "string" and link or ("item:" .. id)
+end
+local function GearHand(inv)
+  return (inv == 16 and "MAINHANDSLOT") or (inv == 17 and "SECONDARYHANDSLOT") or nil
+end
+-- Try an item on the model; the client may still be loading the item
+-- (reason 3 = data pending): a few retries while it is still wanted.
+function UI:GearTryOn(id, inv, tries)
+  local m = self.gearModel
+  if not (m and id) then return end
+  local ok, res = pcall(m.TryOn, m, GearItemLink(id), GearHand(inv))
+  if ok and res == 3 and (tries or 0) < 5 and C_Timer then
+    PSS.Gear:Request(id)
+    C_Timer.After(0.4, function()
+      if m.want and m.want[inv] == id then self:GearTryOn(id, inv, (tries or 0) + 1) end
+    end)
+  end
+end
+function UI:GearPreview(id, inv)
+  local m = self.gearModel
+  if not (m and id and inv) then return end
+  m.want = m.want or {}
+  m.want[inv] = id
+  self:GearTryOn(id, inv)
+end
+-- A slot back to what is kept there: the kept item, else your own one.
+function UI:GearRevert(inv)
+  local m = self.gearModel
+  if not (m and inv) then return end
+  local keep = self.gearState.pinned[inv]
+  if keep then self:GearPreview(keep, inv) return end
+  m.want = m.want or {}
+  m.want[inv] = nil
+  local link = PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", inv))
+  if type(link) == "string" then
+    pcall(m.TryOn, m, link, GearHand(inv))
+  else
+    pcall(m.UndressSlot, m, inv)
+  end
+end
+-- Your character as you are, then every kept item.
+function UI:GearDress()
+  local m = self.gearModel
+  if not m then return end
+  pcall(m.SetUnit, m, "player")
+  pcall(m.Dress, m)
+  pcall(m.SetFacing, m, m.facing or 0)
+  m.want = {}
+  for inv, id in pairs(self.gearState.pinned) do self:GearPreview(id, inv) end
+end
+function UI:GearResetModel()
+  self.gearState.pinned = {}
+  self:GearDress()
+  self:UpdateGear(true)
+end
+-- Inventory slot an item goes to on the model.
+local function GearInvFor(rec, entry)
+  if rec.slot == "twohand" or rec.slot == "mainhand" then return 16 end
+  if rec.slot == "offhand" then return 17 end
+  if entry and entry.slot and entry.slot.inv then return entry.slot.inv end
+  for _, d in ipairs(PSS.Gear.SLOTS) do
+    for _, k in ipairs(d.kinds) do if k == rec.slot then return d.inv end end
+  end
+end
+local function GearInvForID(id)
+  local rec = PSS.Gear:Get(id)
+  if rec then return GearInvFor(rec) end
+  local ok, _, _, _, equipLoc = pcall(GetItemInfoInstant, id)
+  return ok and GEAR_EQUIP_INV[equipLoc] or nil
+end
+-- Every piece of the item's set on the model, kept.
+function UI:GearWearSet(id)
+  local G = PSS.Gear
+  local setID = G:SetOf(id)
+  if not setID then return end
+  for _, pid in ipairs(G:SetItems(setID, id)) do
+    local inv = GearInvForID(pid)
+    if inv then
+      self.gearState.pinned[inv] = pid
+      self:GearPreview(pid, inv)
+    end
+  end
+  self:UpdateGear(true)
+end
+local function GearSetTip(b)
+  local G = PSS.Gear
+  local id = b.itemID
+  local setID = id and G:SetOf(id)
+  if not setID then return L("gearSet") end
+  local pieces = G:SetItems(setID, id)
+  local lines = {string.format(L("gearSetTip"), G:SetName(setID) or L("gearSet"), #pieces)}
+  for _, pid in ipairs(pieces) do
+    local rec = G:Get(pid)
+    local name = rec and G:Name(rec)
+    if not name then
+      local fn = (C_Item and C_Item.GetItemNameByID) or GetItemInfo
+      name = fn and PSS.Plain(select(2, pcall(fn, pid)))
+    end
+    local where = rec and G:SourceShort(rec) or nil
+    lines[#lines + 1] = "  " .. tostring(name or ("#" .. pid)) .. (where and ("  |cff9a9a9a" .. where .. "|r") or "")
+    G:Request(pid)
+  end
+  return table.concat(lines, "\n")
+end
+
+local function NewGearModel(parent)
+  local m = CreateFrame("DressUpModel", nil, parent)
+  m.facing = 0
+  m:EnableMouse(true)
+  local function turn(self)
+    if self.dragX and GetCursorPosition then
+      local x = GetCursorPosition()
+      self.facing = (self.facing or 0) + (x - self.dragX) * 0.02
+      self.dragX = x
+      pcall(self.SetFacing, self, self.facing)
+    end
+  end
+  -- OnUpdate only while the model is dragged.
+  m:SetScript("OnMouseDown", function(self)
+    self.dragX = GetCursorPosition and GetCursorPosition()
+    self:SetScript("OnUpdate", turn)
+  end)
+  local function stop(self) self.dragX = nil; self:SetScript("OnUpdate", nil) end
+  m:SetScript("OnMouseUp", stop)
+  m:SetScript("OnHide", stop)
+  return m
+end
+
+local function GearSlotButton(doll, key, x, y, point)
+  local st = UI.gearState
+  local def = PSS.Gear:SlotDef(key)
+  local b = CreateFrame("Button", nil, doll)
+  b:SetSize(GEAR_SLOT, GEAR_SLOT)
+  b:SetPoint(point or "TOPLEFT", doll, point or "TOPLEFT", x, y)
+  local bg = Solid(b, "BACKGROUND", C.surface, 1)
+  bg:SetAllPoints(b)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+  b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  -- Quality frame.
+  b.edges = {}
+  for _, e in ipairs({{"TOPLEFT", "TOPRIGHT", true}, {"BOTTOMLEFT", "BOTTOMRIGHT", true},
+      {"TOPLEFT", "BOTTOMLEFT", false}, {"TOPRIGHT", "BOTTOMRIGHT", false}}) do
+    local t = b:CreateTexture(nil, "OVERLAY")
+    t:SetColorTexture(1, 1, 1, 1)
+    t:SetPoint(e[1], b, e[1], 0, 0)
+    t:SetPoint(e[2], b, e[2], 0, 0)
+    if e[3] then t:SetHeight(2) else t:SetWidth(2) end
+    b.edges[#b.edges + 1] = t
+  end
+  -- An upgrade is waiting for this slot.
+  b.badge = Solid(b, "OVERLAY", C.green, 1, 2)
+  b.badge:SetSize(9, 9)
+  b.badge:SetPoint("TOPRIGHT", b, "TOPRIGHT", -3, -3)
+  b.sel = Solid(b, "OVERLAY", C.gold, 0.3, 1)
+  b.sel:SetAllPoints(b)
+  local hl = Solid(b, "HIGHLIGHT", C.gold, 0.2)
+  hl:SetAllPoints(b)
+  b.key, b.inv = key, def and def.inv
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then
+      -- Right click: the slot shows your own item again.
+      st.pinned[self.inv] = nil
+      UI:GearRevert(self.inv)
+      UI:UpdateGear(true)
+      return
+    end
+    st.slot = (st.slot ~= self.key) and self.key or nil
+    st.offset = 0
+    UI:UpdateGear(true)
+  end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    local link = PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", self.inv))
+    if type(link) == "string" then
+      pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", self.inv)
+    else
+      GameTooltip:SetText(L("slot_" .. self.key), 1, 0.87, 0.61)
+    end
+    if self.better then GameTooltip:AddLine(L("gearSlotUpgrade"), 0.49, 0.88, 0.64, true) end
+    GameTooltip:AddLine(L("gearSlotTip"), C.muted[1], C.muted[2], C.muted[3], true)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
+end
+
+local function GearRow(list, i, LW, COL)
+  local st = UI.gearState
+  local row = CreateFrame("Button", nil, list)
+  row:SetSize(LW - 10, GEAR_ROW_H - 4)
+  row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * GEAR_ROW_H)
+  Panel(row, C.surface)
+  row.bar = Solid(row, "OVERLAY", C.green, 1)
+  row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+  row.bar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+  row.bar:SetWidth(3)
+  row.icon = row:CreateTexture(nil, "ARTWORK")
+  row.icon:SetSize(30, 30)
+  row.icon:SetPoint("LEFT", row, "LEFT", COL.icon, 0)
+  row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  row.name = Label(row, "", 13, C.cream, COL.gain - COL.item - 8, "LEFT", true)
+  row.sub = Label(row, "", 10, C.muted, COL.gain - COL.item - 8, "LEFT", true)
+  row.gain = Label(row, "", 14, C.green, 76, "RIGHT", true)
+  row.gain:SetPoint("LEFT", row, "LEFT", COL.gain, 0)
+  row.set = MakeButton(row, L("gearSet"), 56, 24, function(b) if b.itemID then UI:GearWearSet(b.itemID) end end, {size = 11})
+  row.set:SetPoint("LEFT", row, "LEFT", COL.set, 0)
+  SetTip(row.set, GearSetTip)
+  row.where = IconButton(row, "Interface\\Icons\\INV_Misc_Map_01", 24, GearWhereClick, GearWhereTip)
+  row.where:SetPoint("LEFT", row, "LEFT", COL.where, 0)
+  row:RegisterForClicks("LeftButtonUp")
+  -- Hover: the item on the model; leave: back to what is kept.
+  row:SetScript("OnEnter", function(r)
+    GearTooltip(r)
+    local e = r.entry
+    if e and e.pick then
+      r.inv = GearInvFor(e.pick.rec, e)
+      UI:GearPreview(e.pick.rec.id, r.inv)
+    end
+  end)
+  row:SetScript("OnLeave", function(r)
+    GameTooltip:Hide()
+    if r.inv then UI:GearRevert(r.inv); r.inv = nil end
+  end)
+  row:SetScript("OnClick", function(r)
+    local e = r.entry
+    if not (e and e.pick) then return end
+    if IsShiftKeyDown and IsShiftKeyDown() then
+      local link = GearItemLink(e.pick.rec.id)
+      if link:find("|H", 1, true) and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+      return
+    end
+    -- Click keeps the item on the model; a second click takes it off.
+    local inv = GearInvFor(e.pick.rec, e)
+    if st.pinned[inv] == e.pick.rec.id then st.pinned[inv] = nil else st.pinned[inv] = e.pick.rec.id end
+    UI:GearRevert(inv)
+    UI:UpdateGear(true)
+  end)
+  return row
 end
 
 function UI:BuildGear()
@@ -2074,156 +2404,181 @@ function UI:BuildGear()
   p:SetAllPoints(self.body)
   self.views.gear = p
   local st = self.gearState
+  st.pinned = st.pinned or {}
   -- Spec.
   self.gearSpecBtns = {}
   for i, spec in ipairs({"BM", "MM", "SV"}) do
     local b = MakeButton(p, "", 118, 30, function()
-      PSS.Gear:SetSpec(spec); st.alt = {}; UI:UpdateGear()
+      PSS.Gear:SetSpec(spec); UI:UpdateGear()
     end, {size = 12})
     b:SetPoint("TOPLEFT", p, "TOPLEFT", (i - 1) * 122, 0)
     b.spec = spec
     self.gearSpecBtns[i] = b
   end
   -- Mode.
-  self.gearNow = MakeButton(p, "", 140, 30, function() st.mode = "now"; st.alt = {}; UI:UpdateGear() end, {size = 12})
+  self.gearNow = MakeButton(p, "", 140, 30, function() st.mode = "now"; st.offset = 0; UI:UpdateGear() end, {size = 12})
   self.gearNow:SetPoint("TOPLEFT", p, "TOPLEFT", 376, 0)
-  self.gearMax = MakeButton(p, "", 140, 30, function() st.mode = "max"; st.alt = {}; UI:UpdateGear() end, {size = 12})
+  self.gearMax = MakeButton(p, "", 140, 30, function() st.mode = "max"; st.offset = 0; UI:UpdateGear() end, {size = 12})
   self.gearMax:SetPoint("LEFT", self.gearNow, "RIGHT", 4, 0)
-  self.gearBis = MakeButton(p, "BiS", 50, 30, function() st.mode = "bis"; st.alt = {}; UI:UpdateGear() end, {size = 12})
+  self.gearBis = MakeButton(p, "BiS", 50, 30, function() st.mode = "bis"; st.offset = 0; UI:UpdateGear() end, {size = 12})
   self.gearBis:SetPoint("LEFT", self.gearMax, "RIGHT", 4, 0)
   SetTip(self.gearBis, function() return L("gearBisTip") end)
+  -- Raids: only once they open on WoW: Forever (PSS.RAIDS_OPEN).
   self.gearRaids = MakeButton(p, "", 100, 30, function()
     if PetSkillScoutDB then PetSkillScoutDB.gearRaids = not PetSkillScoutDB.gearRaids end
-    st.alt = {}; UI:UpdateGear()
+    UI:UpdateGear()
   end, {size = 12})
   self.gearRaids:SetPoint("LEFT", self.gearBis, "RIGHT", 12, 0)
   SetTip(self.gearRaids, function() return L("gearRaidsTip") end)
+  Show(self.gearRaids, PSS.RAIDS_OPEN)
   self.gearRare = MakeButton(p, "", 150, 30, function()
     if PetSkillScoutDB then PetSkillScoutDB.gearRare = not PetSkillScoutDB.gearRare end
-    st.alt = {}; UI:UpdateGear()
+    UI:UpdateGear()
   end, {size = 12})
-  self.gearRare:SetPoint("LEFT", self.gearRaids, "RIGHT", 4, 0)
+  if PSS.RAIDS_OPEN then
+    self.gearRare:SetPoint("LEFT", self.gearRaids, "RIGHT", 4, 0)
+  else
+    self.gearRare:SetPoint("LEFT", self.gearBis, "RIGHT", 12, 0)
+  end
   SetTip(self.gearRare, function() return L("gearRareTip") end)
   self.gearPvp = MakeButton(p, "", 100, 30, function()
     if PetSkillScoutDB then PetSkillScoutDB.gearPvp = not PetSkillScoutDB.gearPvp end
-    st.alt = {}; UI:UpdateGear()
+    UI:UpdateGear()
   end, {size = 12})
   self.gearPvp:SetPoint("LEFT", self.gearRare, "RIGHT", 4, 0)
   SetTip(self.gearPvp, function() return L("gearPvpTip") end)
-  self.gearSummary = Label(p, "", 11, C.gold, 300, "RIGHT", true)
-  self.gearSummary:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -2, 0)
 
-  -- Columns: slot | item | gain | what changes | where to get it.
-  local COL = {slot = 10, icon = 100, item = 134, gain = 440, diff = 548, src = 792, alt = BODY_W - 34}
+  -- Left: the character with its slots.
+  local doll = CreateFrame("Frame", nil, p)
+  doll:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -40)
+  doll:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 0, 0)
+  doll:SetWidth(GEAR_DOLL_W)
+  Panel(doll, C.deep)
+  self.gearDoll = doll
+  local stage = CreateFrame("Frame", nil, doll)
+  stage:SetPoint("TOPLEFT", doll, "TOPLEFT", GEAR_SLOT + 18, -10)
+  stage:SetPoint("BOTTOMRIGHT", doll, "BOTTOMRIGHT", -(GEAR_SLOT + 18), GEAR_SLOT + 52)
+  local shade = Solid(stage, "BACKGROUND", C.surface, 0.55)
+  shade:SetAllPoints(stage)
+  self.gearModel = NewGearModel(stage)
+  self.gearModel:SetAllPoints(stage)
+  self.gearSlots = {}
+  local pitch = GEAR_SLOT + 8
+  for i, key in ipairs(GEAR_LEFT) do
+    self.gearSlots[key] = GearSlotButton(doll, key, 8, -10 - (i - 1) * pitch)
+  end
+  for i, key in ipairs(GEAR_RIGHT) do
+    self.gearSlots[key] = GearSlotButton(doll, key, GEAR_DOLL_W - 8 - GEAR_SLOT, -10 - (i - 1) * pitch)
+  end
+  local bx = (GEAR_DOLL_W - (3 * GEAR_SLOT + 2 * 10)) / 2
+  for i, key in ipairs(GEAR_BOTTOM) do
+    self.gearSlots[key] = GearSlotButton(doll, key, bx + (i - 1) * (GEAR_SLOT + 10), GEAR_SLOT + 6, "BOTTOMLEFT")
+  end
+  self.gearReset = MakeButton(doll, L("gearDollReset"), 96, 26, function() UI:GearResetModel() end, {size = 11})
+  self.gearReset:SetPoint("BOTTOMRIGHT", doll, "BOTTOMRIGHT", -10, 10)
+  SetTip(self.gearReset, function() return L("gearDollResetTip") end)
+  self.gearDollHint = Label(doll, "", 10, C.muted, GEAR_DOLL_W - 130, "LEFT", false)
+  self.gearDollHint:SetPoint("BOTTOMLEFT", doll, "BOTTOMLEFT", 10, 8)
+
+  -- Right: the list.
+  local LX = GEAR_DOLL_W + 12
+  local LW = BODY_W - LX
+  self.gearAll = MakeButton(p, "", 120, 26, function() st.slot = nil; st.offset = 0; UI:UpdateGear(true) end, {size = 11})
+  self.gearAll:SetPoint("TOPLEFT", p, "TOPLEFT", LX, -40)
+  self.gearTitle = Label(p, "", 14, C.gold, LW - 140, "LEFT", true)
+  self.gearTitle:SetPoint("LEFT", self.gearAll, "RIGHT", 12, 0)
+  self.gearSub = Label(p, "", 11, C.muted, LW, "LEFT", true)
+  self.gearSub:SetPoint("TOPLEFT", p, "TOPLEFT", LX, -GEAR_LIST_TOP + 18)
+  local list = CreateFrame("Frame", nil, p)
+  list:SetPoint("TOPLEFT", p, "TOPLEFT", LX, -GEAR_LIST_TOP)
+  list:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 18)
+  list:EnableMouseWheel(true)
+  list:SetScript("OnMouseWheel", function(_, delta)
+    local n, vis = UI.gearCount or 0, #UI.gearRows
+    st.offset = math.max(0, math.min(math.max(0, n - vis), (st.offset or 0) - delta * 3))
+    UI:UpdateGear(true)
+  end)
+  self.gearList = list
+  local COL = {icon = 8, item = 48, gain = LW - 196, set = LW - 112, where = LW - 44}
   self.gearCols = COL
-  local head = CreateFrame("Frame", nil, p)
-  head:SetSize(BODY_W, 16)
-  head:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -38)
-  self.gearHead = {}
-  for _, def in ipairs({{"slot", COL.slot, 80, "LEFT"}, {"item", COL.item, 300, "LEFT"}, {"gain", COL.gain, 96, "CENTER"},
-    {"diff", COL.diff, 230, "LEFT"}, {"src", COL.src, 230, "LEFT"}}) do
-    local h = Label(head, "", 10, C.muted, def[3], def[4], true)
-    h:SetPoint("LEFT", head, "LEFT", def[2], 0)
-    self.gearHead[def[1]] = h
-  end
   self.gearRows = {}
-  local top = 56
-  local RH = GEAR_ROW_H - 1
-  for i, def in ipairs(PSS.Gear.SLOTS) do
-    local row = CreateFrame("Button", nil, p)
-    row:SetSize(BODY_W, RH - 2)
-    row:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -top - (i - 1) * RH)
-    Panel(row, C.surface)
-    row.bar = Solid(row, "OVERLAY", C.green, 1)
-    row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
-    row.bar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
-    row.bar:SetWidth(3)
-    row.slot = Label(row, "", 12, C.muted, 86, "LEFT", true)
-    row.slot:SetPoint("LEFT", row, "LEFT", COL.slot, 0)
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(24, 24)
-    row.icon:SetPoint("LEFT", row, "LEFT", COL.icon, 0)
-    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    -- Two-line blocks: line 1 above the middle, line 2 below it; a block
-    -- with only one line is centred.
-    row.name = Label(row, "", 13, C.cream, 296, "LEFT", true)
-    row.sub = Label(row, "", 10, C.muted, 296, "LEFT", true)
-    row.gain = Label(row, "", 15, C.green, 96, "CENTER", true)
-    row.gain:SetPoint("LEFT", row, "LEFT", COL.gain, 0)
-    row.diff = Label(row, "", 11, C.cream, 236, "LEFT", true)
-    row.diff:SetPoint("LEFT", row, "LEFT", COL.diff, 0)
-    row.src = Label(row, "", 12, C.cream, 236, "LEFT", true)
-    row.src2 = Label(row, "", 10, C.muted, 236, "LEFT", true)
-    row.alt = IconButton(row, "Interface\\Icons\\INV_Misc_Dice_01", 22, function(b)
-      local key = b.key
-      if not key then return end
-      st.alt[key] = (st.alt[key] or 0) + 1
-      UI:UpdateGear()
-    end, function(b) return b.tip or L("gearOther") end)
-    row.alt:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-    -- Where the reward quest starts / the vendor: world map on its zone with a pin.
-    row.where = IconButton(row, "Interface\\Icons\\INV_Misc_Map_01", 22, function(b)
-      if b.vendor then
-        local v = b.vendor
-        -- A map pin at the vendor that stays until you remove it (no arrow).
-        UI:OpenQuestMap(nil, v[4])
-        PSS:SetMapPin(v[4], v[2], v[3], b.vname or "?")
-        return
-      end
-      local id, r = b.questID, b.quest
-      if not (id and r and r.m and r.x) then
-        if b.qname then PSS:Print(string.format(L("gearQuestUnknown"), b.qname)) end
-        return
-      end
-      local W = PSS.QuestWorth
-      local giver = (W and W:NPCName(r.g)) or r.gn
-      -- A map pin at the quest giver that stays until you remove it (no arrow).
-      UI:OpenQuestMap(nil, r.m)
-      PSS:SetMapPin(r.m, r.x, r.y, giver or r.n)
-    end, function(b)
-      if b.vendor then
-        local v = b.vendor
-        local zone = C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, v[4]))
-        zone = type(zone) == "table" and zone.name or "?"
-        local lines = {string.format(L("gearVendorAt"), b.vname or "?"), string.format("%s  %.1f, %.1f", zone, v[2], v[3])}
-        if b.vrep then lines[#lines + 1] = b.vrep end
-        if v.hol then lines[#lines + 1] = L("gearSeasonalTip") end
-        lines[#lines + 1] = L("gearQuestWhereHint")
-        return table.concat(lines, "\n")
-      end
-      local r = b.quest
-      if not (r and r.m and r.x) then return string.format(L("gearQuestUnknown"), b.qname or "?") end
-      local W = PSS.QuestWorth
-      local zone = r.m and C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, r.m))
-      zone = type(zone) == "table" and zone.name or "?"
-      local lines = {string.format(L("gearQuestFrom"), (W and W:NPCName(r.g)) or r.gn or L("qwGiverUnknown"))}
-      lines[#lines + 1] = string.format("%s  %.1f, %.1f", zone, r.x or 0, r.y or 0)
-      if r.l then lines[#lines + 1] = string.format(L("qFrom"), r.l) end
-      if b.chain and b.chain > 1 then lines[#lines + 1] = string.format(L("gearQuestChain"), b.chain) end
-      if r.learned then
-        lines[#lines + 1] = r.confirmed and string.format(L("gearQuestLearned"), r.reporters or 1) or L("gearQuestUnverified")
-      end
-      lines[#lines + 1] = L("gearQuestWhereHint")
-      return table.concat(lines, "\n")
-    end)
-    row.where:SetPoint("RIGHT", row.alt, "LEFT", -4, 0)
-    row:SetScript("OnEnter", GearTooltip)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    row:SetScript("OnClick", function(r)
-      local e = r.entry
-      if e and e.pick and IsShiftKeyDown and IsShiftKeyDown() then
-        local _, link = (C_Item and C_Item.GetItemInfo or GetItemInfo)(e.pick.rec.id)
-        if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
-      end
-    end)
-    row.def = def
-    self.gearRows[i] = row
+  for i = 1, math.floor((BODY_H - GEAR_LIST_TOP - 18) / GEAR_ROW_H) do
+    self.gearRows[i] = GearRow(list, i, LW, COL)
   end
-  self.gearHint = Label(p, "", 10, C.muted, BODY_W - 320, "LEFT", true)
-  self.gearHint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 2, 0)
+  self.gearThumb = Solid(list, "OVERLAY", C.gold, 0.6)
+  self.gearThumb:SetWidth(3)
+  self.gearHint = Label(p, "", 10, C.muted, LW, "LEFT", true)
+  self.gearHint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", LX, 0)
+  p:SetScript("OnShow", function() UI:GearDress() end)
+  self:GearDress()
 end
 
-function UI:UpdateGear()
+-- Slot buttons: your item, its quality, a mark when something better exists.
+local function GearUpdateSlots(lists, st)
+  local G = PSS.Gear
+  local upgrades = 0
+  for _, def in ipairs(G.SLOTS) do
+    local b = UI.gearSlots[def.key]
+    local list = lists[def.key] or {}
+    local tex = PSS.Plain(GetInventoryItemTexture and GetInventoryItemTexture("player", def.inv))
+    local q = PSS.Plain(GetInventoryItemQuality and GetInventoryItemQuality("player", def.inv))
+    if not tex then
+      local ok, _, empty = pcall(GetInventorySlotInfo, GEAR_SLOT_NAMES[def.key])
+      tex = ok and empty or nil
+    end
+    b.icon:SetTexture(tex or "Interface\\Icons\\INV_Misc_QuestionMark")
+    b.icon:SetDesaturated(q == nil)
+    local c = (q and GEAR_QUALITY[q]) or C.border
+    for _, e in ipairs(b.edges) do e:SetVertexColor(c[1], c[2], c[3], q and 1 or 0.6) end
+    local best = list[1]
+    b.better = (best and best.better and (best.gain == nil or best.gain >= G.MIN_UPGRADE * 100)) and true or false
+    if b.better then upgrades = upgrades + 1 end
+    Show(b.badge, b.better)
+    Show(b.sel, st.slot == def.key)
+  end
+  return upgrades
+end
+
+local function GearFillRow(row, e, st, mode)
+  local G = PSS.Gear
+  local rec = e.pick.rec
+  local name, color = G:Name(rec)
+  row.icon:SetTexture(G:Icon(rec.id))
+  row.icon:SetDesaturated(e.upcoming and true or false)
+  row.name:SetText(name)
+  row.name:SetTextColor(color[1], color[2], color[3])
+  local where = G:SourceShort(rec)
+  local sub = e.upcoming and string.format(L("gearFromLevel"), rec.lvl) or string.format(L("gearLvlShort"), rec.lvl)
+  if not st.slot then sub = L("slot_" .. e.slot.key) .. "  ·  " .. sub end
+  if where then sub = sub .. "  ·  " .. where end
+  row.sub:SetText(PSS:Safe(sub))
+  -- Gain over what you wear, in percent (an empty slot: "new").
+  if e.wearing then
+    row.gain:SetText(L("gearWearing")); row.gain:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+  elseif e.gain then
+    row.gain:SetText(string.format("%+.1f%%", e.gain))
+    local cc = e.gain > 0 and C.green or C.red
+    row.gain:SetTextColor(cc[1], cc[2], cc[3])
+  elseif e.upcoming then
+    row.gain:SetText("")
+  else
+    row.gain:SetText(L("gearNewSlot")); row.gain:SetTextColor(C.green[1], C.green[2], C.green[3])
+  end
+  local setID = G:SetOf(rec.id)
+  row.set.itemID = setID and rec.id or nil
+  Show(row.set, setID ~= nil)
+  GearFillWhere(row.where, rec)
+  -- Gold bar: kept on the model; green: an upgrade.
+  local kept = st.pinned[GearInvFor(rec, e)] == rec.id
+  local bc = kept and C.gold or C.green
+  row.bar:SetVertexColor(bc[1], bc[2], bc[3], 1)
+  Show(row.bar, kept or (e.better and mode ~= "max"))
+  row:SetAlpha(e.upcoming and 0.7 or 1)
+  G:Request(rec.id)
+end
+
+-- reuse: only the view changed (scroll, slot, kept items), not the data.
+function UI:UpdateGear(reuse)
   if not self.gearRows then return end
   local G = PSS.Gear
   local st = self.gearState
@@ -2235,159 +2590,98 @@ function UI:UpdateGear()
   local cap = G:MaxLevel()
   self.gearNow:SetText(L("gearModeNow"))
   self.gearMax:SetText(string.format(L("gearModeMax"), cap))
-  SetActive(self.gearNow, st.mode ~= "max" and st.mode ~= "bis")
-  SetActive(self.gearMax, st.mode == "max")
-  SetActive(self.gearBis, st.mode == "bis")
+  local mode = (st.mode == "max" or st.mode == "bis") and st.mode or "now"
+  SetActive(self.gearNow, mode == "now")
+  SetActive(self.gearMax, mode == "max")
+  SetActive(self.gearBis, mode == "bis")
+  Show(self.gearRaids, PSS.RAIDS_OPEN)
   self.gearRaids:SetText(L("gearRaids") .. ": " .. L(G:IncludeRaids() and "gearYes" or "gearNo"))
   SetActive(self.gearRaids, G:IncludeRaids())
   self.gearRare:SetText(L("gearRareDrops") .. ": " .. L(G:IncludeRare() and "gearYes" or "gearNo"))
   SetActive(self.gearRare, G:IncludeRare())
   self.gearPvp:SetText("PvP: " .. L(G:IncludePvp() and "gearYes" or "gearNo"))
   SetActive(self.gearPvp, G:IncludePvp())
-  local plan, level = G:Plan(st.mode == "max" and "max" or st.mode == "bis" and "bis" or "now", spec)
-  local upgrades = 0
-  for i, row in ipairs(self.gearRows) do
-    local e = plan[i]
-    local key = e.slot.key
-    -- Alternative picks (dice): cycle through the next best items.
-    local choices = {}
-    if e.pick then choices[1] = e.pick end
-    for _, a in ipairs(e.alts) do if #choices < 6 then choices[#choices + 1] = a end end
-    local n = #choices
-    local idx = n > 0 and ((st.alt[key] or 0) % n) + 1 or 1
-    if n > 0 and idx > 1 then
-      local c = choices[idx]
-      e = {slot = e.slot, equipped = e.equipped, alts = e.alts, pick = c, locked = e.locked, twoHand = e.twoHand}
-      local eq = e.equipped.score or 0
-      e.wearing = e.equipped.id == c.rec.id
-      if eq > 0 and not e.wearing then e.gain = (c.score - eq) / eq * 100 end
-      e.better = c.score > eq + 0.5 and not e.wearing
-    end
-    row.entry = e
-    row.slot:SetText(L("slot_" .. key))
-    row.alt.key = key
-    row.alt.tip = string.format(L("gearOtherN"), idx, math.max(n, 1))
-    Show(row.alt, n > 1)
-    local eqName
-    if e.equipped.link then eqName = e.equipped.link:match("%[(.-)%]") end
-    local COL = self.gearCols
-    if e.pick then
-      local rec = e.pick.rec
-      local name, color = G:Name(rec)
-      local eq = e.equipped.score or 0
-      -- Your own item is better: show it instead of a weaker suggestion.
-      local keep = st.mode ~= "max" and not e.wearing and eq > 0 and e.pick.score <= eq + 0.5
-      row.icon:SetDesaturated(false)
-      if keep then
-        row.icon:SetTexture(e.equipped.id and G:Icon(e.equipped.id) or G:Icon(rec.id))
-        row.name:SetText(eqName or name)
-        row.name:SetTextColor(C.cream[1], C.cream[2], C.cream[3])
-        row.sub:SetText("")
-      else
-        row.icon:SetTexture(G:Icon(rec.id))
-        row.name:SetText(name)
-        row.name:SetTextColor(color[1], color[2], color[3])
-        local sub = string.format(L("gearLvlShort"), rec.lvl)
-        if not e.equipped.link and not e.wearing then sub = sub .. "  ·  " .. L("gearNone") end
-        row.sub:SetText(sub)
-      end
-      -- What changes: up to three stats, gains green, losses red.
-      if keep then
-        row.diff:SetText(L("gearYoursBestSub"))
-        row.diff:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-      elseif e.wearing then
-        row.diff:SetText("")
-      else
-        local parts = G:DiffParts(G:Stats(rec.id), e.equipped.st, rec.slot, 3)
-        local out = {}
-        for _, part in ipairs(parts) do
-          table.insert(out, (part.up and "|cff7ee0a3" or "|cffff7a7a") .. part.text .. "|r")
-        end
-        row.diff:SetText(table.concat(out, "   "))
-        row.diff:SetTextColor(C.cream[1], C.cream[2], C.cream[3])
-      end
-      -- Where to get it: who / what on top, kind · place · chance below.
-      if keep then
-        row.src:SetText(""); row.src2:SetText("")
-      else
-        local title, detail = G:SourceShort(rec)
-        row.src:SetText(title or "")
-        row.src2:SetText(detail or "")
-      end
-      local qid, qr, qchain
-      if not keep then qid, qr, qchain = G:QuestFor(rec) end
-      row.where.questID, row.where.quest, row.where.chain = qid, qr, qchain
-      row.where.qname = (not keep) and G:QuestSourceName(rec) or nil
-      -- Vendor items: the button points at the vendor (ATT position).
-      local src1 = (not keep) and G:Sources(rec)[1]
-      row.where.vendor = (not keep and not qid and src1 and src1.t == "v" and rec.vendor) or nil
-      row.where.vname = src1 and src1.n
-      row.where.vrep = rec.rep and string.format(L("gearRep"), G:RepName(rec.rep), rec.rr and L("gearRepRank" .. rec.rr) or "") or nil
-      if row.where.vendor then qr = nil end
-      local known = (qr and qr.m and qr.x and true) or (row.where.vendor and true) or false
-      -- Every quest reward gets the button; grey when the giver is not in the database.
-      Show(row.where, known or row.where.qname ~= nil)
-      row.where.icon:SetDesaturated(not known)
-      row.where:SetAlpha((known and not (qr and qr.learned and not qr.confirmed)) and 1 or (known and 0.8 or 0.55))
-      -- Gain in attack power.
-      local delta = math.floor(e.pick.score - eq + 0.5)
-      if e.wearing then
-        row.gain:SetText(L("gearWearing")); row.gain:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-        row.gain:SetFont(FONT, 12, "")
-      elseif keep then
-        row.gain:SetText("—"); row.gain:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-        row.gain:SetFont(FONT, 15, "")
-      else
-        row.gain:SetText(string.format("%+d", delta))
-        row.gain:SetFont(FONT, 15, "")
-        if delta > 0 then row.gain:SetTextColor(C.green[1], C.green[2], C.green[3])
-        else row.gain:SetTextColor(C.red[1], C.red[2], C.red[3]) end
-      end
-      e.better = e.better and not keep
-      if e.better then upgrades = upgrades + 1 end
-      Show(row.bar, e.better and st.mode ~= "max")
-      row:SetAlpha(1)
-      G:Request(rec.id)
+
+  local key = mode .. ":" .. spec
+  if not (reuse and self.gearCache and self.gearCache.key == key) then
+    local l, u = G:Overview(mode, spec)
+    self.gearCache = {key = key, lists = l, ups = u}
+  end
+  local lists, ups = self.gearCache.lists, self.gearCache.ups
+  -- Equipment changed: the model follows (kept items stay on).
+  local sig = {}
+  for _, def in ipairs(G.SLOTS) do
+    local link = PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", def.inv))
+    sig[#sig + 1] = type(link) == "string" and (link:match("item:(%d+)") or "?") or "-"
+  end
+  sig = table.concat(sig, ",")
+  if sig ~= self.gearSig then
+    if self.gearSig then self:GearDress() end
+    self.gearSig = sig
+  end
+  local upgrades = GearUpdateSlots(lists, st)
+  -- The list: one slot, or the upgrades over all slots.
+  local entries
+  SetActive(self.gearAll, st.slot == nil)
+  self.gearAll:SetText(L("gearAllSlots"))
+  if st.slot then
+    entries = lists[st.slot] or {}
+    self.gearTitle:SetText(L("slot_" .. st.slot))
+    local def = G:SlotDef(st.slot)
+    local link = def and PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", def.inv))
+    self.gearSub:SetText(type(link) == "string" and string.format(L("gearEquipped"), link) or L("gearNone"))
+  else
+    entries = ups
+    self.gearTitle:SetText(L("gearUpgradesTitle"))
+    if mode == "max" then
+      self.gearSub:SetText(string.format(L("gearSummaryMax"), cap))
     else
+      self.gearSub:SetText(string.format(L("gearSummaryNow"), G:PlayerLevel(), upgrades))
+    end
+  end
+  self.gearCount = #entries
+  local vis = #self.gearRows
+  st.offset = math.max(0, math.min(st.offset or 0, math.max(0, #entries - vis)))
+  for i, row in ipairs(self.gearRows) do
+    local e = entries[i + st.offset]
+    row.entry = e
+    if e and e.pick then
+      GearFillRow(row, e, st, mode)
+      row:Show()
+    elseif i == 1 then
+      -- Nothing to show.
       row.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
       row.icon:SetDesaturated(true)
-      local text = e.twoHand and L("gearTwoHand") or (e.locked and string.format(L("gearDualAt"), e.locked) or L("gearNothing"))
-      local up = e.upcoming and not e.twoHand and not e.locked and e.upcoming.rec
-      if up then
-        -- Empty slot, nothing at your level yet: the first item that comes later.
-        row.icon:SetTexture(G:Icon(up.id))
-        row.icon:SetDesaturated(true)
-        text = G:Name(up)
+      local text = L("gearNoUpgrades")
+      if st.slot == "offhand" and mode ~= "max" and G:PlayerLevel() < G.DUAL_WIELD_LEVEL then
+        text = string.format(L("gearDualAt"), G.DUAL_WIELD_LEVEL)
+      elseif st.slot then
+        text = L("gearNoItems")
       end
-      row.name:SetText(PSS:Safe(text))
+      row.name:SetText(text)
       row.name:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-      if up then
-        row.sub:SetText(string.format(L("gearFromLevel"), up.lvl))
-      else
-        row.sub:SetText(eqName and string.format(L("gearEquipped"), eqName) or "")
-      end
-      row.src:SetText(""); row.src2:SetText(""); row.gain:SetText(""); row.diff:SetText("")
-      if up then
-        local l1, l2 = G:SourceShort(up)
-        row.src:SetText(PSS:Safe(l1 or "")); row.src2:SetText(PSS:Safe(l2 or ""))
-        G:Request(up.id)
-      end
-      row.where.questID, row.where.quest, row.where.qname, row.where.vendor = nil, nil, nil, nil
-      Show(row.where, false)
-      Show(row.bar, false)
-      row:SetAlpha(0.7)
+      row.sub:SetText(""); row.gain:SetText("")
+      Show(row.set, false); Show(row.where, false); Show(row.bar, false)
+      row:SetAlpha(0.8)
+      row:Show()
+    else
+      row:Hide()
     end
-    TwoLines(row, row.name, row.sub, COL.item)
-    TwoLines(row, row.src, row.src2, COL.src)
+    TwoLines(row, row.name, row.sub, self.gearCols.item)
   end
-  local hd = self.gearHead
-  hd.slot:SetText(L("gearColSlot")); hd.item:SetText(L("gearColItem")); hd.gain:SetText(L("gearColGain"))
-  hd.diff:SetText(L("gearColDiff")); hd.src:SetText(L("gearColSrc"))
-  if st.mode == "max" then
-    self.gearSummary:SetText(string.format(L("gearSummaryMax"), cap))
+  -- Scroll thumb.
+  local n = #entries
+  if n > vis then
+    local h = vis * GEAR_ROW_H
+    local th = math.max(24, h * vis / n)
+    self.gearThumb:ClearAllPoints()
+    self.gearThumb:SetPoint("TOPRIGHT", self.gearList, "TOPRIGHT", 0, -((h - th) * st.offset / (n - vis)))
+    self.gearThumb:SetHeight(th)
+    self.gearThumb:Show()
   else
-    self.gearSummary:SetText(string.format(L("gearSummaryNow"), level, upgrades))
+    self.gearThumb:Hide()
   end
+  self.gearDollHint:SetText(L("gearDollHint"))
   self.gearHint:SetText(L("gearHint"))
 end
 

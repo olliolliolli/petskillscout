@@ -38,7 +38,11 @@ end
 -- Rhok'delar / Lamina: the chain needs Onyxia (bow) and Winterspring sinew (quiver)
 do
   local by = {}
-  for _, e in ipairs(PSS.QuestData) do by[e.key] = e end
+  for _, e in ipairs(PSS.QuestDataRaid or {}) do by[e.key] = e end
+  -- Raids are closed on WoW: Forever: raid chains are kept but not listed.
+  local listed = false
+  for _, e in ipairs(PSS.QuestData) do if e.tag == "raid" then listed = true end end
+  ok(not PSS.RAIDS_OPEN and not listed and by.rhokdelar ~= nil, "raid chains hidden while raids are closed")
   ok(by.rhokdelar and by.rhokdelar.inst:find("Onyxia", 1, true), "rhokdelar inst names Onyxia")
   ok(by.rhokdelar and by.rhokdelar.note == "qNoteRhok", "rhokdelar note")
   ok(by.lamina and by.lamina.note == "qNoteLamina", "lamina note")
@@ -70,8 +74,8 @@ ok(Q:Status(e, 20) == "later", "kraul later at 20")
 MOCK.done[1101] = true
 ok(Q:Status(e, 30) == "done", "kraul done by flag")
 reset()
-MOCK.owned[18714] = 1
-ok(Q:Status(Q:Get("lamina"), 60) == "done", "lamina done by owned item")
+MOCK.owned[16996] = 1
+ok(Q:Status(Q:Get("gorewood"), 60) == "done", "gorewood done by owned item")
 MOCK.inlog[208] = 4
 ok(Q:Status(Q:Get("nesingwary"), 41) == "active", "nesingwary active from log")
 -- Maraudon: either version counts.

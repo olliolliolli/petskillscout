@@ -702,6 +702,7 @@ function W:OnMap(mapID, level)
     local rec = self:Record(id)
     local holidayOff = rec and rec.hol and not (PSS.Holidays and PSS.Holidays:IsActive(rec.hol))
     local pinnable = rec and (rec.g or rec.ob) and not holidayOff and not (rec.n and rec.n:find("%[%u+%+%]"))
+      and not (rec.d == 2 and not PSS.RAIDS_OPEN)
     if pinnable and self:Available(id, level) then
       local rate = self:Rate(id, level)
       out[#out + 1] = {id = id, r = self:Record(id), rate = rate}

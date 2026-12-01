@@ -130,6 +130,19 @@ for _, id in ipairs(ids) do
               items[#items + 1] = sub.itemID
             end
           end
+          -- Set boxes (T0.5 "Pursuer's Helm and Chestpiece Set"): a misc item
+          -- whose contents are all wearable gear; the contents are the rewards.
+          local idb = AllTheThings and AllTheThings.ItemDB or {}
+          local box = type(ch.itemID) == "number" and idb[ch.itemID]
+          if box and box.class == 15 and not rawget(ch, "cost") then
+            local subs = {}
+            for _, sub in ipairs(rawget(ch, "groups") or {}) do
+              local it = type(sub) == "table" and type(sub.itemID) == "number" and idb[sub.itemID]
+              if not (it and (it.class == 2 or it.class == 4) and it.inventoryType) then subs = nil; break end
+              if not removed(sub.timeline) and not sub.u then subs[#subs + 1] = sub.itemID end
+            end
+            for _, v in ipairs(subs or {}) do items[#items + 1] = v end
+          end
         end
       end
     end

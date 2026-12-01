@@ -162,7 +162,50 @@ function G:SetSpec(s)
   if PetSkillScoutDB then PetSkillScoutDB.gearSpec = s end
 end
 -- BiS mode takes every source (raids, rare drops, PvP) regardless of the toggles.
-function G:IncludeRaids() return self.allSources or DB().gearRaids == true end
+-- Raids are closed on WoW: Forever (PSS.RAIDS_OPEN): their items never show.
+function G:IncludeRaids()
+  if not PSS.RAIDS_OPEN then return false end
+  return self.allSources or DB().gearRaids == true
+end
+
+-- Raid items: a raid flag in the data, a drop in a raid instance, a reward of
+-- a raid quest (QuestDB d=2), a craft that needs a raid-only material, or a
+-- raid reputation (Zandalar Tribe, Hydraxian Waterlords).
+G.RAID_ZONES = {["Molten Core"] = true, ["Onyxia's Lair"] = true, ["Zul'Gurub"] = true,
+  ["Ruins of Ahn'Qiraj"] = true, ["Temple of Ahn'Qiraj"] = true, ["Ahn'Qiraj"] = true,
+  ["Blackwing Lair"] = true, ["Naxxramas"] = true}
+-- Fiery Core, Lava Core, Core Leather, Sulfuron Ingot, Scale of Onyxia,
+-- Bloodvine, Souldarite, Primal Bat Leather, Primal Tiger Leather.
+G.RAID_REAGENTS = {[17010] = true, [17011] = true, [17012] = true, [17203] = true, [15410] = true,
+  [19726] = true, [19774] = true, [19767] = true, [19768] = true}
+G.RAID_REPS = {[270] = true, [749] = true}
+local raidQuestNames
+-- Quest names that exist only as raid quests (a name also used outside a
+-- raid is not enough).
+local function RaidQuestNames()
+  if raidQuestNames then return raidQuestNames end
+  raidQuestNames = {}
+  local other = {}
+  for _, r in pairs(PSS.QuestDB or {}) do
+    if type(r) == "table" and r.n then
+      if r.d == 2 then raidQuestNames[r.n] = true else other[r.n] = true end
+    end
+  end
+  for n in pairs(other) do raidQuestNames[n] = nil end
+  return raidQuestNames
+end
+function G:IsRaid(rec)
+  if rec.raid then return true end
+  if rec.rep and self.RAID_REPS[rec.rep] then return true end
+  for _, s in ipairs(rec.src or {}) do
+    if self.RAID_ZONES[s.i or ""] or self.RAID_ZONES[s.z or ""] then return true end
+    if s.t == "c" then
+      for _, r in ipairs(s.r or {}) do if self.RAID_REAGENTS[r[1]] then return true end end
+    end
+    if s.t == "q" and s.n and RaidQuestNames()[s.n] then return true end
+  end
+  return false
+end
 function G:IncludePvp() return self.allSources or DB().gearPvp == true end
 function G:IncludeRare() return self.allSources or DB().gearRare == true end
 
@@ -581,7 +624,7 @@ function G:Allowed(rec, maxLevel, relaxed)
   end
   local fac = Faction()
   if rec.fac and fac and rec.fac ~= fac then return false end
-  if rec.raid and not self:IncludeRaids() then return false end
+  if not self:IncludeRaids() and self:IsRaid(rec) then return false end
   if rec.pvp and not self:IncludePvp() then return false end
   if #self:Sources(rec) == 0 then return false end
   return relaxed or self:IncludeRare() or self:Practical(rec)
@@ -693,6 +736,122 @@ function G:Plan(mode, spec)
     end
   end
   return plan, level
+end
+
+-- Armory view: lists per slot and over all slots ------------------------------
+function G:SlotDef(key)
+  for _, d in ipairs(self.SLOTS) do if d.key == key then return d end end
+end
+-- One candidate against what you wear in the slot.
+function G:Entry(c, def, eqId, eqLink, eqScore, eqSt)
+  local e = {slot = def, pick = c, alts = {}, equipped = {id = eqId, link = eqLink, score = eqScore, st = eqSt}}
+  local eq = eqScore or 0
+  e.wearing = eqId ~= nil and eqId == c.rec.id
+  if eq > 0 and not e.wearing then e.gain = (c.score - eq) / eq * 100 end
+  e.better = not e.wearing and (c.score > eq + 0.5 or not eqId)
+  return e
+end
+-- Every item for one slot at the level of the mode, best first. An empty
+-- slot with nothing practical gets rare drops too; still nothing (and not
+-- "max"): the first item that comes later (e.upcoming).
+function G:SlotList(key, mode, spec, limit)
+  local def = self:SlotDef(key)
+  if not def then return {} end
+  spec = spec or self:Spec()
+  if mode == "bis" then self.allSources = true end
+  local ok, out = pcall(function()
+    local level = mode == "max" and self:MaxLevel() or self:PlayerLevel()
+    local list = {}
+    if key == "offhand" and level < self.DUAL_WIELD_LEVEL then return list end
+    local eqId, eqLink, eqScore, eqSt = self:Equipped(def.inv, spec)
+    local cands = self:Candidates(def, spec, level, limit or 40)
+    if #cands == 0 and not eqId then cands = self:Candidates(def, spec, level, limit or 40, true) end
+    for _, c in ipairs(cands) do list[#list + 1] = self:Entry(c, def, eqId, eqLink, eqScore, eqSt) end
+    if #list == 0 and not eqId and mode ~= "max" then
+      local best
+      for _, c in ipairs(self:Candidates(def, spec, self:MaxLevel(), nil, true)) do
+        if not best or c.rec.lvl < best.rec.lvl or (c.rec.lvl == best.rec.lvl and c.score > best.score) then best = c end
+      end
+      if best then
+        local e = self:Entry(best, def, eqId, eqLink, eqScore, eqSt)
+        e.upcoming, e.better = true, false
+        list[1] = e
+      end
+    end
+    return list
+  end)
+  self.allSources = nil
+  return ok and out or {}
+end
+-- All slots: the lists of every slot, and the upgrades over all of them
+-- (empty slots first, then the biggest gain), at most perSlot per slot.
+function G:Overview(mode, spec, perSlot)
+  local lists, ups, seen = {}, {}, {}
+  for _, def in ipairs(self.SLOTS) do
+    local list = self:SlotList(def.key, mode, spec)
+    lists[def.key] = list
+    local n = 0
+    for _, e in ipairs(list) do
+      local id = e.pick.rec.id
+      if e.better and not seen[id] and n < (perSlot or 3)
+         and (e.gain == nil or e.gain >= self.MIN_UPGRADE * 100) then
+        seen[id], n = true, n + 1
+        ups[#ups + 1] = e
+      end
+    end
+  end
+  table.sort(ups, function(a, b)
+    if (a.gain == nil) ~= (b.gain == nil) then return a.gain == nil end
+    if a.gain and b.gain and a.gain ~= b.gain then return a.gain > b.gain end
+    if a.pick.score ~= b.pick.score then return a.pick.score > b.pick.score end
+    return a.pick.rec.id < b.pick.rec.id
+  end)
+  return lists, ups
+end
+
+-- Item sets ------------------------------------------------------------------
+-- Set of an item (setID from the client, nil until the item is cached).
+function G:SetOf(id)
+  local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local r = fn and Pack(pcall(fn, id))
+  if not (r and r[1]) then return nil end
+  local setID = Plain(r[17])
+  if type(setID) == "number" and setID > 0 then return setID end
+end
+function G:SetName(setID)
+  local fn = (C_Item and C_Item.GetItemSetInfo) or GetItemSetInfo
+  local name = fn and Plain(Call(fn, setID))
+  return type(name) == "string" and name ~= "" and name or nil
+end
+-- Pieces of a set: the game's list when it has one, else the items of our
+-- data with the same set (same armour kind, levels close to the item's).
+local setCache = {}
+function G:SetItems(setID, around)
+  if setCache[setID] then return setCache[setID] end
+  local ids, have = {}, {}
+  local lj = C_LootJournal and C_LootJournal.GetItemSetItems
+  local items = lj and Call(lj, setID)
+  if type(items) == "table" then
+    for _, it in ipairs(items) do
+      local id = type(it) == "table" and Plain(it.itemID)
+      if type(id) == "number" and not have[id] then have[id] = true; ids[#ids + 1] = id end
+    end
+  end
+  local complete = #ids > 0
+  if not complete then
+    Index()
+    local base = around and byId[around]
+    for id, rec in pairs(byId) do
+      if (not base or (rec.kind == base.kind and math.abs((rec.lvl or 0) - (base.lvl or 0)) <= 15))
+         and self:SetOf(id) == setID and not have[id] then
+        have[id] = true; ids[#ids + 1] = id
+      end
+    end
+  end
+  table.sort(ids)
+  -- The game's list is final; ours may still grow while items load.
+  if complete then setCache[setID] = ids end
+  return ids
 end
 
 -- Stat changes against the equipped item, most important first:

@@ -95,3 +95,11 @@ PSS.QuestZoneMaps = {
   ["Stormwind City"] = 1453, ["Undercity"] = 1458, ["Thunder Bluff"] = 1456,
   ["Ironforge"] = 1455, ["Orgrimmar"] = 1454, ["Darnassus"] = 1457,
 }
+
+-- Raid chains stay in the data (PSS.QuestDataRaid) but are not listed while
+-- raids are closed on WoW: Forever (PSS.RAIDS_OPEN).
+if not PSS.RAIDS_OPEN then
+  local keep, raid = {}, {}
+  for _, e in ipairs(PSS.QuestData) do table.insert(e.tag == "raid" and raid or keep, e) end
+  PSS.QuestData, PSS.QuestDataRaid = keep, raid
+end
