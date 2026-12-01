@@ -351,7 +351,7 @@ def main():
     save(ribbon(), out, "Ribbon")
     save(sparkle(), out, "Sparkle")
     save(comet(), out, "Comet")
-    save(bg_classic(), out, "ClassicArt")
+    # ClassicArt: theme_tavern.py (the tavern, third generation)
     for t, n in (("moonglade", "Moonglade"), ("classic", "Classic"), ("blizzard", "Blizzard")):
         top = edge_top(t)
         save(top, out, n + "EdgeT")

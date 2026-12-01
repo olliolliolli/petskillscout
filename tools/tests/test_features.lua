@@ -869,6 +869,7 @@ try("theme details", function()
     ok(not UI.ribbon.shown, theme .. ": no bookmark ribbon (the journal is a forest now)")
     ok((UI.forest[2].shown and true or false) == (theme == "journal"), theme .. ": fireflies and leaves only in the journal forest")
     ok((UI.lake[2].shown and true or false) == (theme == "moonglade"), theme .. ": wisps over the lake only in Moonglade")
+    ok((UI.tavern[3].shown and true or false) == (theme == "classic"), theme .. ": tavern lanterns only in the WoW theme")
     ok((UI.sky[1].shown and true or false) == (theme == "moonglade"), theme .. ": twinkling stars only over Moonglade")
     ok((UI.embers[2].shown and true or false) == (theme == "campfire"), theme .. ": sparks of the fire only at the camp")
     local slot = UI.gearSlots.head

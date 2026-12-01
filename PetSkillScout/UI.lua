@@ -86,7 +86,8 @@ local DECO = {
     glow = 0.6, header = 0.78, glass = 0.9, forest = true},
   moonglade = {key = "Moonglade", art = "MoongladeArt", corner = 96, top = "MoongladeCornerTop", sheen = 0.12, btn = 0.10,
     glow = 0.75, sky = true, header = 0.62, glass = 0.88, lake = true},
-  classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8},
+  classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8,
+    glass = 0.93, tavern = true},
   blizzard = {key = "Blizzard", corner = 80, noTopLeft = true, sheen = 0, btn = 0, glow = 0.45, native = true},
   campfire = {key = "Camp", art = "CampArt", corner = 84, sheen = 0.06, btn = 0.08, glow = 0.7, header = 0.72,
     glass = 0.9, embers = true},
@@ -1034,6 +1035,79 @@ local function PlayAll(list, on)
     end
   end
 end
+-- "WoW" theme, a warm tavern: two forged lanterns hang from the window's
+-- top corners and swing, their light flickers; dust drifts in the warm rays.
+function UI:BuildTavern()
+  self.tavern = {}
+  local rnd = 31
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  local rays = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  rays:SetTexture(THEME_TEX .. "LightRays")
+  rays:SetBlendMode("ADD")
+  rays:SetVertexColor(1, 0.72, 0.42)
+  rays:SetSize(WIDTH * 0.85, HEIGHT * 0.75)
+  rays:SetPoint("TOP", frame, "TOP", 0, 0)
+  local ok, g = pcall(rays.CreateAnimationGroup, rays)
+  if ok and g then
+    g:SetLooping("REPEAT")
+    Anim(g, "Alpha", 1, 5, 0.08, 0.24)
+    Anim(g, "Alpha", 2, 6, 0.24, 0.08)
+    rays.anim = g
+  end
+  self.tavern[#self.tavern + 1] = rays
+  for _, side in ipairs({-1, 1}) do
+    local point = side < 0 and "TOPLEFT" or "TOPRIGHT"
+    local x = side * 16
+    local glow = self.decoCorners:CreateTexture(nil, "BACKGROUND")
+    glow:SetTexture(THEME_TEX .. "LanternGlow")
+    glow:SetBlendMode("ADD")
+    glow:SetSize(230, 230)
+    glow:SetPoint("CENTER", frame, point, x, -64)
+    local okg, gg = pcall(glow.CreateAnimationGroup, glow)
+    if okg and gg then
+      gg:SetLooping("REPEAT")
+      -- fire: uneven steps
+      local a0 = 0.55
+      for i, step in ipairs({{0.35, 0.8}, {0.25, 0.6}, {0.5, 0.9}, {0.2, 0.65}, {0.45, 0.85}, {0.3, 0.55}}) do
+        Anim(gg, "Alpha", i, step[1] + nextRand() * 0.2, a0, step[2])
+        a0 = step[2]
+      end
+      glow.anim = gg
+    end
+    self.tavern[#self.tavern + 1] = glow
+    local l = self.decoCorners:CreateTexture(nil, "OVERLAY", nil, 2)
+    l:SetTexture(THEME_TEX .. "Lantern")
+    l:SetSize(44, 88)
+    l:SetPoint("TOP", frame, point, x, 6)
+    local okl, lg = pcall(l.CreateAnimationGroup, l)
+    if okl and lg then
+      lg:SetLooping("REPEAT")
+      for i, deg in ipairs({5, -10, 5}) do
+        local r = lg:CreateAnimation("Rotation")
+        if r then
+          r:SetOrder(i); r:SetDuration(math.abs(deg) * 0.32 + nextRand() * 0.3); r:SetDegrees(deg)
+          if r.SetOrigin then r:SetOrigin("TOP", 0, 0) end
+          if r.SetSmoothing then r:SetSmoothing("IN_OUT") end
+        end
+      end
+      l.anim = lg
+    end
+    self.tavern[#self.tavern + 1] = l
+  end
+  for i = 1, 22 do
+    local over = i > 18
+    local t = (over and self.decoCorners or frame):CreateTexture(nil, over and "ARTWORK" or "BACKGROUND", nil, over and 0 or 6)
+    t:SetTexture(THEME_TEX .. "Mote")
+    t:SetBlendMode("ADD")
+    local size = 4 + math.floor(nextRand() * 4)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 40 + nextRand() * (WIDTH - 80), -(60 + nextRand() * (HEIGHT * 0.7)))
+    Drift(t, nextRand, 4, 50, 40, true)
+    if over then t:SetAlpha(0.4) end
+    self.tavern[#self.tavern + 1] = t
+  end
+end
+function UI:TavernOn(on) PlayAll(self.tavern, on) end
 function UI:ForestOn(on) PlayAll(self.forest, on) end
 function UI:LakeOn(on) PlayAll(self.lake, on) end
 function UI:SkyOn(on)
@@ -1181,6 +1255,7 @@ function UI:Create()
   end
   self:BuildForest()
   self:BuildLake()
+  self:BuildTavern()
   self.title = Label(header, "PetSkillScout", 19, C.cream, 170, "LEFT", true)
   self.title:SetPoint("LEFT", header, "LEFT", 58, 1)
   if self.title.SetShadowOffset then self.title:SetShadowOffset(1, -1) end
@@ -1307,6 +1382,7 @@ function UI:ApplyTheme()
     self:EmbersOn(d.embers and true or false)
     self:ForestOn(d.forest and true or false)
     self:LakeOn(d.lake and true or false)
+    self:TavernOn(d.tavern and true or false)
     self:GearNative()
     self.headerSheen:SetVertexColor(1, 1, 1, d.sheen)
     Show(self.headerSheen, d.sheen > 0)
