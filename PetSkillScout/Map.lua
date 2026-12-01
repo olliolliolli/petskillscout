@@ -55,6 +55,23 @@ function PSS:OpenWorldMap(mapID)
     elseif WorldMapFrame.Show then pcall(WorldMapFrame.Show, WorldMapFrame) end
     if mapID and type(WorldMapFrame.SetMapID) == "function" then pcall(WorldMapFrame.SetMapID, WorldMapFrame, mapID) end
   end
+  -- Our window is on the DIALOG strata, the world map lower (its border is
+  -- HIGH, Blizzard_WorldMap.xml): opened from our window, the map was hidden
+  -- under it. Our window steps aside and comes back when the map closes.
+  local own = _G.PetSkillScoutFrame
+  if own and own.IsShown and own:IsShown() then
+    own:Hide()
+    PSS.hiddenForMap = true
+    if not PSS.mapCloseHooked and WorldMapFrame.HookScript then
+      PSS.mapCloseHooked = true
+      WorldMapFrame:HookScript("OnHide", function()
+        if not PSS.hiddenForMap then return end
+        PSS.hiddenForMap = false
+        local f = _G.PetSkillScoutFrame
+        if f and not (InCombatLockdown and InCombatLockdown()) then f:Show() end
+      end)
+    end
+  end
   return true
 end
 

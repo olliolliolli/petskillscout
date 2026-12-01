@@ -712,5 +712,25 @@ try("gear attack power", function()
   C_Item.GetItemStats, C_TooltipInfo = oldStats, oldTip
 end)
 
+-- 21. Map buttons in our window: the map must not open under it -----------------
+try("map over our window", function()
+  local oldWM, oldOpen, oldGP = WorldMapFrame, OpenWorldMap, PSS.GamepadUI
+  WorldMapFrame = CreateFrame("Frame", "WorldMapFrame", UIParent); WorldMapFrame:Hide()
+  local opened
+  OpenWorldMap = function(m) opened = m; WorldMapFrame:Show() end
+  PSS.GamepadUI = function() return false end
+  PSS.mapCloseHooked = nil
+  local own = _G.PetSkillScoutFrame or CreateFrame("Frame", "PetSkillScoutFrame", UIParent)
+  own:Show()
+  ok(PSS:OpenWorldMap(1446) == true and opened == 1446, "map opened on the zone")
+  ok(not own:IsShown(), "our window steps aside while the map is open")
+  WorldMapFrame:Hide(); WorldMapFrame.scripts.OnHide()
+  ok(own:IsShown(), "our window comes back when the map closes")
+  -- Opened while our window is closed: it stays closed.
+  own:Hide(); PSS:OpenWorldMap(1446); WorldMapFrame.scripts.OnHide()
+  ok(not own:IsShown(), "our window not opened when it was closed")
+  WorldMapFrame, OpenWorldMap, PSS.GamepadUI = oldWM, oldOpen, oldGP
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
