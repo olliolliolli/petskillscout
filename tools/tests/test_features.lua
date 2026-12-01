@@ -869,6 +869,7 @@ try("theme details", function()
     ok(not UI.ribbon.shown, theme .. ": no bookmark ribbon (the journal is a forest now)")
     ok((UI.forest[2].shown and true or false) == (theme == "journal"), theme .. ": fireflies and leaves only in the journal forest")
     ok((UI.lake[2].shown and true or false) == (theme == "moonglade"), theme .. ": wisps over the lake only in Moonglade")
+    ok((UI.lake[#UI.lake].shown and true or false) == (theme == "moonglade"), theme .. ": elven lamps and petals only in Moonglade")
     ok((UI.tavern[3].shown and true or false) == (theme == "classic"), theme .. ": tavern lanterns only in the WoW theme")
     ok((UI.sky[1].shown and true or false) == (theme == "moonglade"), theme .. ": twinkling stars only over Moonglade")
     ok((UI.embers[2].shown and true or false) == (theme == "campfire"), theme .. ": sparks of the fire only at the camp")
@@ -946,6 +947,23 @@ try("gear duplicates and sets", function()
   ok(ids:find("226886", 1, true) and ids:find("226887", 1, true) and not ids:find("999", 1, true),
     "set pieces are our own items (got " .. ids .. ")")
   G.SetOf, C_LootJournal = oldSetOf, oldLJ
+end)
+
+-- 28. Header: the chips never push over the tabs --------------------------------
+try("header chips fit", function()
+  local UI = PSS.UI
+  UI:RefreshHeader()
+  ok(UI.chip.shown ~= false, "room enough: the level / zone chip is shown")
+  local oldL = PSS.L
+  PSS.L = function(self, k)
+    if k:find("^tab") or k == "rarePets" or k == "myPet" then return string.rep("W", 26) end
+    return oldL(self, k)
+  end
+  UI:RefreshHeader()
+  ok(UI.chip.shown == false, "tabs take the room: the chip steps aside instead of covering them")
+  PSS.L = oldL
+  UI:RefreshHeader()
+  ok(UI.chip.shown ~= false, "back to normal tabs: the chip is back")
 end)
 
 -- 23. Addon button bar: buttons never jump back onto the minimap -------------------

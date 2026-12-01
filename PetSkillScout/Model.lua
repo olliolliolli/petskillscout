@@ -36,17 +36,17 @@ local function ModelTheme()
   local t = themeParts
   local moon = theme == "moonglade"
   local camp = theme == "campfire"
-  local bg = camp and {0.045,0.050,0.070} or moon and {0.047,0.051,0.110} or journal and {0.050,0.092,0.074} or {0.095,0.073,0.050}
-  local panel = camp and {0.100,0.090,0.085} or moon and {0.098,0.106,0.208} or journal and {0.102,0.160,0.125} or {0.185,0.143,0.092}
-  local rim = camp and {0.42,0.27,0.16} or moon and {0.26,0.29,0.50} or journal and {0.27,0.34,0.27} or {0.51,0.37,0.19}
-  local ink = camp and {0.96,0.91,0.84} or moon and {0.90,0.92,1.0} or journal and {0.96,0.87,0.68} or {1.0,0.88,0.62}
-  local secondary = camp and {0.73,0.69,0.63} or moon and {0.62,0.66,0.82} or journal and {0.61,0.70,0.62} or {0.80,0.71,0.54}
+  local bg = camp and {0.045,0.050,0.070} or moon and {0.050,0.035,0.100} or journal and {0.050,0.092,0.074} or {0.095,0.073,0.050}
+  local panel = camp and {0.100,0.090,0.085} or moon and {0.110,0.088,0.200} or journal and {0.102,0.160,0.125} or {0.185,0.143,0.092}
+  local rim = camp and {0.42,0.27,0.16} or moon and {0.36,0.27,0.56} or journal and {0.27,0.34,0.27} or {0.51,0.37,0.19}
+  local ink = camp and {0.96,0.91,0.84} or moon and {0.94,0.91,1.0} or journal and {0.96,0.87,0.68} or {1.0,0.88,0.62}
+  local secondary = camp and {0.73,0.69,0.63} or moon and {0.70,0.66,0.86} or journal and {0.61,0.70,0.62} or {0.80,0.71,0.54}
   Color(t.bg,bg)
   Color(t.header,panel)
   Color(t.footer,panel)
   Color(t.closeBg,panel)
-  Color(t.viewportBg,camp and {0.030,0.030,0.040} or moon and {0.030,0.034,0.075} or journal and {0.035,0.065,0.053} or {0.045,0.032,0.020})
-  Color(t.line,camp and {0.98,0.66,0.33} or moon and {0.63,0.78,0.98} or journal and {0.86,0.70,0.43} or {0.91,0.72,0.34})
+  Color(t.viewportBg,camp and {0.030,0.030,0.040} or moon and {0.032,0.022,0.068} or journal and {0.035,0.065,0.053} or {0.045,0.032,0.020})
+  Color(t.line,camp and {0.98,0.66,0.33} or moon and {0.80,0.72,1.0} or journal and {0.86,0.70,0.43} or {0.91,0.72,0.34})
   for _,tx in ipairs(t.rims) do tx:SetVertexColor(rim[1],rim[2],rim[3],1) end
   for _,tx in ipairs(t.titles) do tx:SetTextColor(ink[1],ink[2],ink[3]) end
   for _,tx in ipairs(t.secondary) do tx:SetTextColor(secondary[1],secondary[2],secondary[3]) end

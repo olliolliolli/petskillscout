@@ -38,10 +38,10 @@ local PALETTES = {
   blizzard = BROWN,
   -- Moonglade: Night Elf moonlight, deep indigo with silver-blue accents.
   moonglade = {
-    background={0.047,0.051,0.110}, surface={0.075,0.082,0.165}, surfaceAlt={0.098,0.106,0.208},
-    selected={0.133,0.141,0.278}, deep={0.035,0.039,0.086}, gold={0.63,0.78,0.98},
-    cream={0.90,0.92,1.0}, muted={0.62,0.66,0.82}, green={0.56,0.90,0.78}, red={1.0,0.50,0.55},
-    border={0.20,0.22,0.40}, dim={0.14,0.15,0.30}, ink={0.04,0.05,0.12},
+    background={0.050,0.035,0.100}, surface={0.085,0.068,0.160}, surfaceAlt={0.110,0.088,0.200},
+    selected={0.200,0.130,0.320}, deep={0.035,0.025,0.070}, gold={0.80,0.72,1.0},
+    cream={0.94,0.91,1.0}, muted={0.70,0.66,0.86}, green={0.56,0.92,0.82}, red={1.0,0.50,0.60},
+    border={0.30,0.22,0.48}, dim={0.16,0.12,0.28}, ink={0.06,0.03,0.12},
   },
   -- Hunter's Camp: a night in the woods, warm firelight on dark wood and iron.
   campfire = {
@@ -993,7 +993,7 @@ function UI:BuildLake()
   sh:SetTexture(THEME_TEX .. "Shimmer")
   sh:SetBlendMode("ADD")
   sh:SetSize(110, HEIGHT * 0.34)
-  sh:SetPoint("TOP", frame, "TOPLEFT", WIDTH * 0.66, -HEIGHT * 0.66)
+  sh:SetPoint("TOP", frame, "TOPLEFT", WIDTH * 0.72, -HEIGHT * 0.64)
   local ok, g = pcall(sh.CreateAnimationGroup, sh)
   if ok and g then
     g:SetLooping("REPEAT")
@@ -1108,6 +1108,93 @@ function UI:BuildTavern()
   end
 end
 function UI:TavernOn(on) PlayAll(self.tavern, on) end
+
+-- Moonglade, night elf style: a pillar of moonlight over the moonwell (bottom
+-- middle of the picture), two elven lamps swinging on the window's top
+-- corners, violet petals drifting down across the window.
+local function Swing(t, rnd, deg)
+  local ok, g = pcall(t.CreateAnimationGroup, t)
+  if not (ok and g) then return end
+  g:SetLooping("REPEAT")
+  for i, d in ipairs({deg, -2 * deg, deg}) do
+    local r = g:CreateAnimation("Rotation")
+    if r then
+      r:SetOrder(i); r:SetDuration(math.abs(d) * 0.4 + rnd() * 0.4); r:SetDegrees(d)
+      if r.SetOrigin then r:SetOrigin("TOP", 0, 0) end
+      if r.SetSmoothing then r:SetSmoothing("IN_OUT") end
+    end
+  end
+  t.anim = g
+end
+local function Breathe(t, a0, a1, d0, d1)
+  local ok, g = pcall(t.CreateAnimationGroup, t)
+  if not (ok and g) then return end
+  g:SetLooping("REPEAT")
+  Anim(g, "Alpha", 1, d0, a0, a1)
+  Anim(g, "Alpha", 2, d1 or d0, a1, a0)
+  t.anim = g
+end
+function UI:BuildElves()
+  local list = self.lake
+  local rnd = 41
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  local well = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  well:SetTexture(THEME_TEX .. "SoftGlow")
+  well:SetBlendMode("ADD")
+  well:SetVertexColor(0.35, 0.85, 0.95)
+  well:SetSize(420, 150)
+  well:SetPoint("CENTER", frame, "BOTTOM", 0, 34)
+  Breathe(well, 0.35, 0.8, 2.2, 2.8)
+  list[#list + 1] = well
+  local beam = frame:CreateTexture(nil, "BACKGROUND", nil, 5)
+  beam:SetTexture(THEME_TEX .. "MoonBeam")
+  beam:SetBlendMode("ADD")
+  beam:SetVertexColor(0.55, 0.88, 1.0)
+  beam:SetSize(150, HEIGHT * 0.62)
+  beam:SetPoint("BOTTOM", frame, "BOTTOM", 0, 30)
+  Breathe(beam, 0.2, 0.6, 3, 3.6)
+  list[#list + 1] = beam
+  for _, side in ipairs({-1, 1}) do
+    local point = side < 0 and "TOPLEFT" or "TOPRIGHT"
+    local x = side * 15
+    local glow = self.decoCorners:CreateTexture(nil, "BACKGROUND")
+    glow:SetTexture(THEME_TEX .. "SoftGlow")
+    glow:SetBlendMode("ADD")
+    glow:SetVertexColor(0.45, 0.75, 1.0)
+    glow:SetSize(200, 200)
+    glow:SetPoint("CENTER", frame, point, x, -72)
+    Breathe(glow, 0.35, 0.75, 1.8 + nextRand(), 2.2 + nextRand())
+    list[#list + 1] = glow
+    local l = self.decoCorners:CreateTexture(nil, "OVERLAY", nil, 2)
+    l:SetTexture(THEME_TEX .. "ElfLantern")
+    l:SetSize(36, 96)
+    l:SetPoint("TOP", frame, point, x, 8)
+    Swing(l, nextRand, 4)
+    list[#list + 1] = l
+  end
+  for _ = 1, 7 do
+    local t = self.decoCorners:CreateTexture(nil, "ARTWORK", nil, 1)
+    t:SetTexture(THEME_TEX .. "Petal")
+    t:SetVertexColor(0.78, 0.55, 1.0)
+    local size = 12 + math.floor(nextRand() * 8)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 60 + nextRand() * (WIDTH - 120), 10)
+    local ok, a = pcall(t.CreateAnimationGroup, t)
+    if ok and a then
+      a:SetLooping("REPEAT")
+      Anim(a, "Alpha", 1, 4 + nextRand() * 12, 0, 0)
+      local dur = 8 + nextRand() * 5
+      local mv = a:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 300, -(HEIGHT - 40)) end
+      local rot = a:CreateAnimation("Rotation")
+      if rot then rot:SetOrder(2); rot:SetDuration(dur); rot:SetDegrees((nextRand() > 0.5 and 1 or -1) * (300 + nextRand() * 300)) end
+      Anim(a, "Alpha", 2, 1.2, 0, 0.8)
+      Anim(a, "Alpha", 2, 1.6, 0.8, 0, dur - 1.6)
+      t.anim = a
+    end
+    list[#list + 1] = t
+  end
+end
 function UI:ForestOn(on) PlayAll(self.forest, on) end
 function UI:LakeOn(on) PlayAll(self.lake, on) end
 function UI:SkyOn(on)
@@ -1255,6 +1342,7 @@ function UI:Create()
   end
   self:BuildForest()
   self:BuildLake()
+  self:BuildElves()
   self:BuildTavern()
   self.title = Label(header, "PetSkillScout", 19, C.cream, 170, "LEFT", true)
   self.title:SetPoint("LEFT", header, "LEFT", 58, 1)
@@ -1456,15 +1544,28 @@ function UI:RefreshHeader()
   local p = PSS.player
   local where = p.zone or "?"
   if p.x and p.y then where = where .. string.format("  %.1f, %.1f", p.x * 100, p.y * 100) end
-  local room = math.max(120, CHIP_RIGHT - x - 10 - 24 - netRoom)
+  -- The chips take only the room the tabs leave (they used to keep at least
+  -- 120 px and pushed the network chip over the last tab): level and zone,
+  -- else the level alone, else no chip; the network chip then moves right.
+  local room = CHIP_RIGHT - x - 12 - 24 - netRoom
+  local lvl = string.format("%s %d", L("level"), math.floor(p.level or 1))
   self.chipText:SetWidth(0)
-  self.chipText:SetText(string.format("%s %d  ·  %s", L("level"), math.floor(p.level or 1), where))
-  if (self.chipText:GetStringWidth() or 0) > room and p.zone then
-    self.chipText:SetText(string.format("%s %d  ·  %s", L("level"), math.floor(p.level or 1), p.zone))
+  self.chipText:SetText(lvl .. "  ·  " .. where)
+  if (self.chipText:GetStringWidth() or 0) > room and p.zone then self.chipText:SetText(lvl .. "  ·  " .. p.zone) end
+  if (self.chipText:GetStringWidth() or 0) > room then self.chipText:SetText(lvl) end
+  local need = math.floor(self.chipText:GetStringWidth() or 60)
+  local showChip = need <= room
+  Show(self.chip, showChip)
+  if showChip then
+    self.chipText:SetWidth(need)
+    self.chip:SetWidth(need + 24)
   end
-  local width = math.min(room, math.floor(self.chipText:GetStringWidth() or 200))
-  self.chipText:SetWidth(width)
-  self.chip:SetWidth(width + 24)
+  self.netChip:ClearAllPoints()
+  if showChip then
+    self.netChip:SetPoint("RIGHT", self.chip, "LEFT", -6, 0)
+  else
+    self.netChip:SetPoint("RIGHT", self.reportButton, "LEFT", -10, 0)
+  end
 end
 
 -- Header network chip: green dot + online count, or a gold "Connect".
