@@ -91,9 +91,9 @@ local DECO = {
     -- night elves of Warcraft III: a frame of twisted branches, an emblem in
     -- every corner (texture, size, x, y of its corner), the crescent instead
     -- of the logo
-    branch = "MoongladeBranch", branchW = BRANCH_W, titleX = 104, noLogo = true,
-    emblems = {TOPLEFT = {"MoongladeMoon", 120, -24, 22}, TOPRIGHT = {"MoongladeKnot", 60, 14, 14},
-      BOTTOMLEFT = {"MoongladeRune", 96, -26, -24}, BOTTOMRIGHT = {"MoongladeSkull", 130, 26, -24}}},
+    branch = "MoongladeBranch", branchW = BRANCH_W, titleX = 90, titleSize = 16, noLogo = true,
+    emblems = {TOPLEFT = {"MoongladeMoon", 108, -22, 20}, TOPRIGHT = {"MoongladeKnot", 60, 14, 14},
+      BOTTOMLEFT = {"MoongladeRune", 88, -24, -22}, BOTTOMRIGHT = {"MoongladeRune", 88, 24, -22}}},
   classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8,
     glass = 0.84, tavern = true},
   blizzard = {key = "Blizzard", corner = 80, noTopLeft = true, sheen = 0, btn = 0, glow = 0.45, native = true},
@@ -1585,6 +1585,9 @@ function UI:ApplyTheme()
     Show(self.logo, not tex and not d0.noLogo)
     self.title:ClearAllPoints()
     self.title:SetPoint("LEFT", self.header, "LEFT", d0.titleX or 58, 1)
+    -- a smaller title beside the crescent: it must end before the first tab
+    self.title:SetFont(FONT, d0.titleSize or 19, "")
+    self.title:SetWidth(d0.titleSize and 140 or 170)
     for side, t in pairs(self.branches) do
       local horiz = side == "T" or side == "B"
       if d0.branch then

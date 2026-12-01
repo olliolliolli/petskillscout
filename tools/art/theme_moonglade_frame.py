@@ -7,8 +7,7 @@
 #                     violet leaves (512x64, repeated along the top and bottom)
 #   MoongladeBranchV  the same, upright (64x512, left and right)
 #   MoongladeMoon     the silver crescent with a violet gem (top left corner)
-#   MoongladeSkull    the stone skull on a corner of branches (bottom right)
-#   MoongladeRune     the glowing blue moon rune (bottom left)
+#   MoongladeRune     the glowing blue moon rune (both bottom corners)
 #   MoongladeKnot     a sprig with violet leaves (top right)
 import os, sys
 import numpy as np
@@ -18,13 +17,15 @@ from scipy.ndimage import gaussian_filter
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "moonglade", "frame")
 
 
-def key(path):
-    """RGBA with the green screen keyed out and the green spill removed."""
+def key(path, lo=1.1, hi=1.55):
+    """RGBA with the green screen keyed out and the green spill removed.
+    lo/hi: green over the other channels where it is solid / gone (a dark
+    teal screen needs them low)."""
     a = np.asarray(Image.open(os.path.join(HERE, path)).convert("RGB"), np.float32)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     # green over the other channels: the screen (dark in its corners too)
     ratio = g / (np.maximum(r, b) + 8)
-    alpha = np.clip((1.55 - ratio) / 0.45, 0, 1)
+    alpha = np.clip((hi - ratio) / (hi - lo), 0, 1)
     alpha = np.clip(gaussian_filter(alpha, 0.6) * 1.08, 0, 1)
     g2 = np.minimum(g, np.maximum(r, b) + 6)
     rgb = np.dstack([r, g2, b])
@@ -36,8 +37,8 @@ def bbox(rgba, pad=4):
     return max(0, xs.min() - pad), max(0, ys.min() - pad), min(rgba.shape[1], xs.max() + pad + 1), min(rgba.shape[0], ys.max() + pad + 1)
 
 
-def emblem(path, size, flip=False):
-    a = key(path)
+def emblem(path, size, flip=False, lo=1.1, hi=1.55):
+    a = key(path, lo, hi)
     x0, y0, x1, y1 = bbox(a)
     a = a[y0:y1, x0:x1]
     h, w = a.shape[:2]
@@ -70,8 +71,7 @@ def main():
     save(tile("branch_h.png"), "MoongladeBranchH")
     save(tile("branch_v.png").transpose(Image.ROTATE_90), "MoongladeBranchV")
     save(emblem("moon.png", 256), "MoongladeMoon")
-    save(emblem("skull.png", 256, flip=True), "MoongladeSkull")
-    save(emblem("rune.png", 256), "MoongladeRune")
+    save(emblem("rune.png", 256, lo=0.9, hi=1.02), "MoongladeRune")
     save(emblem("knot.png", 128), "MoongladeKnot")
     print("ok")
 
