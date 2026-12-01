@@ -2724,8 +2724,8 @@ function UI:UpdateGear(reuse)
   else
     self.gearThumb:Hide()
   end
-  self.gearDollHint:SetText(L("gearDollHint"))
-  self.gearHint:SetText(L("gearHint"))
+  self.gearDollHint:SetText("")
+  self.gearHint:SetText("")
   -- The item's data came in while its tooltip is open: show it again.
   for _, row in ipairs(self.gearRows) do
     if row.entry and GameTooltip.IsOwned and GameTooltip:IsOwned(row) then GearTooltip(row) end
