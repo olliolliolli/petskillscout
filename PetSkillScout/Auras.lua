@@ -234,9 +234,7 @@ function A:Arrange()
   -- The first row stands right on top of the XP bar (anchored to the bar
   -- itself), right aligned; debuffs above the buffs.
   local xp = LY.xpBar
-  -- LY:AuraAnchor(): a layout may put the auras elsewhere (WC3 Forever does;
-  -- PetSkillScout and RevUI do not define it).
-  local anchor = (LY.AuraAnchor and LY:AuraAnchor()) or ((xp and xp:IsShown() and xp:IsVisible()) and xp or player)
+  local anchor = (xp and xp:IsShown() and xp:IsVisible()) and xp or player
   -- Buffs and debuffs (the Ghost / spirit one too) in the same rows, all
   -- the same size: debuffs continue to the left of the buffs.
   local list = Collect(G("BuffFrame"), "BuffButton")
@@ -250,7 +248,6 @@ function A:Place()
   local LY = PSS.Layout
   local player = LY and LY.units and LY.units.player
   if not player then return end
-  player = (LY.AuraAnchor and LY:AuraAnchor()) or player
   local buffs, debuffs = G("BuffFrame"), G("DebuffFrame")
   if buffs then
     pcall(buffs.ClearAllPoints, buffs)

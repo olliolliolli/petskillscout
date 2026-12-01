@@ -1042,22 +1042,6 @@ try("button bar keeps its buttons", function()
   LY.applied.minimap, LY.bar, LibStub, PetSkillScoutDB.skinMinimapBar = oldApplied, oldBar, oldLib, oldBarOpt
 end)
 
-try("auras follow the layout's own anchor (WC3 Forever) or the player frame", function()
-  local A, LY = PSS.Auras, PSS.Layout
-  local oldOn, oldUnits, oldBuff = A.on, LY.units, _G.BuffFrame
-  local player, other = CreateFrame("Frame"), CreateFrame("Frame")
-  A.on, LY.units, _G.BuffFrame = true, {player = player}, CreateFrame("Frame")
-  A:Place()
-  local p = BuffFrame.points[#BuffFrame.points]
-  ok(p and p[2] == player, "without LY.AuraAnchor the buffs sit on the player frame (PSS, RevUI)")
-  LY.AuraAnchor = function() return other end
-  A:Place()
-  p = BuffFrame.points[#BuffFrame.points]
-  ok(p and p[2] == other, "LY:AuraAnchor() moves the buffs")
-  LY.AuraAnchor = nil
-  A.on, LY.units, _G.BuffFrame = oldOn, oldUnits, oldBuff
-end)
-
 try("RevUI or WC3 Forever switch PSS's own theme off", function()
   local old, oldSkin = C_AddOns.IsAddOnLoaded, PetSkillScoutDB.skinGame
   PetSkillScoutDB.skinGame = true
