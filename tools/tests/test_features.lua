@@ -855,8 +855,17 @@ try("theme details", function()
     local row = UI.gearRows and UI.gearRows[1]
     local pc = row and row.pssPanel and row.pssPanel.corners[1]
     ok(pc and tostring(pc.texture):find(UI.Deco().key .. "PanelCorner", 1, true), theme .. ": panel corners follow")
+    local edge = row and row.pssPanel and row.pssPanel.edges.T
+    ok(edge and tostring(edge.texture):find(key .. "EdgeT", 1, true) and exists(edge.texture), theme .. ": panel edges are the theme's")
+    ok((UI.ribbon.shown and true or false) == (theme == "journal"), theme .. ": bookmark ribbon only in the journal")
+    ok((UI.sky[1].shown and true or false) == (theme == "moonglade"), theme .. ": twinkling stars only over Moonglade")
+    local slot = UI.gearSlots.head
+    ok((slot.nNormal.shown and true or false) == (theme == "blizzard") and (slot.bg.shown and true or false) == (theme ~= "blizzard"),
+      theme .. ": the game's own slot frames only in the classic theme")
     if theme == "blizzard" then
       ok(not tl.shown and not UI.decoBg.shown, "classic theme: medallion corner and its stone stay")
+      ok(UI.gearRaceBg.TL.shown and tostring(UI.gearRaceBg.TL.texture):find("DressUpBackground-", 1, true),
+        "classic theme: the race background of the character window")
     else
       ok(tl.shown and UI.decoBg.shown, theme .. ": all corners and the background shown")
     end

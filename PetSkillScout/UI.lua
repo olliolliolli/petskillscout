@@ -72,11 +72,15 @@ UI.ThemeKey = ThemeKey
 --   classic   - dark wood, bronze brackets with rivets
 --   blizzard  - stone (its own art), gold corners with a ruby
 local THEME_TEX = TEX .. "Theme\\"
+-- art: one picture for the whole window (tools/art/theme_art2.py); ribbon:
+-- the journal's silk bookmark; sky: twinkling stars and a shooting star.
 local DECO = {
-  journal = {key = "Journal", bg = "JournalBg", corner = 96, top = "JournalCornerTop", sheen = 0.10, btn = 0.07, glow = 0.55},
-  moonglade = {key = "Moonglade", bg = "MoongladeBg", corner = 96, top = "MoongladeCornerTop", sheen = 0.14, btn = 0.10, glow = 0.75},
-  classic = {key = "Classic", bg = "ClassicBg", corner = 80, sheen = 0.08, btn = 0.06, glow = 0.5},
-  blizzard = {key = "Blizzard", corner = 80, noTopLeft = true, sheen = 0, btn = 0, glow = 0.45},
+  journal = {key = "Journal", art = "JournalArt", corner = 96, top = "JournalCornerTop", sheen = 0.08, btn = 0.07,
+    glow = 0.55, ribbon = true, header = 0.82},
+  moonglade = {key = "Moonglade", art = "MoongladeArt", corner = 96, top = "MoongladeCornerTop", sheen = 0.12, btn = 0.10,
+    glow = 0.75, sky = true, header = 0.62, glass = 0.88},
+  classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8},
+  blizzard = {key = "Blizzard", corner = 80, noTopLeft = true, sheen = 0, btn = 0, glow = 0.45, native = true},
 }
 local function Deco() return DECO[ThemeKey()] or DECO.journal end
 UI.Deco = Deco
@@ -141,6 +145,17 @@ local function ApplyPanel(item)
   item.sheen:SetVertexColor(1, 1, 1, d.sheen)
   Show(item.sheen, d.sheen > 0)
   for _, t in ipairs(item.corners) do t:SetTexture(THEME_TEX .. d.key .. "PanelCorner") end
+  -- The theme's panel edge: stitches, moonlight, bronze lines.
+  for side, t in pairs(item.edges) do
+    local horiz = side == "T" or side == "B"
+    t:SetTexture(THEME_TEX .. d.key .. "Edge" .. side, horiz and "REPEAT" or "CLAMP", horiz and "CLAMP" or "REPEAT")
+    if horiz and t.SetHorizTile then t:SetHorizTile(true) elseif t.SetVertTile then t:SetVertTile(true) end
+  end
+  -- Moonglade: glass panels, the sky shows through a little.
+  if not tex and d.glass then
+    local c = item.color
+    item.fill:SetVertexColor(c[1], c[2], c[3], d.glass)
+  end
 end
 
 -- Texture coordinates that mirror a top-left corner piece into each corner.
@@ -157,6 +172,15 @@ local function Panel(parent, color, noBorder)
   item.sheen:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
   item.sheen:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
   item.sheen:SetHeight(48)
+  item.edges = {}
+  for side, def in pairs({T = {"TOPLEFT", "TOPRIGHT"}, B = {"BOTTOMLEFT", "BOTTOMRIGHT"},
+      L = {"TOPLEFT", "BOTTOMLEFT"}, R = {"TOPRIGHT", "BOTTOMRIGHT"}}) do
+    local t = parent:CreateTexture(nil, "BORDER", nil, 3)
+    t:SetPoint(def[1], parent, def[1], 0, 0)
+    t:SetPoint(def[2], parent, def[2], 0, 0)
+    if side == "T" or side == "B" then t:SetHeight(8) else t:SetWidth(8) end
+    item.edges[side] = t
+  end
   for pt, tc in pairs(CORNER_COORDS) do
     local t = parent:CreateTexture(nil, "OVERLAY", nil, 6)
     t:SetSize(14, 14)
@@ -767,6 +791,70 @@ function UI:ApplyScale()
   self:PlaceFeedOverlay()
 end
 
+-- Moonglade sky: stars that twinkle and now and then a shooting star, on
+-- the window background (seen around the panels and through the header).
+-- Animations only, no OnUpdate; stopped in the other themes.
+local SKY_STARS = {{0.30, 0.03}, {0.47, 0.05}, {0.62, 0.02}, {0.71, 0.06}, {0.86, 0.04}, {0.04, 0.30}, {0.02, 0.58},
+  {0.98, 0.22}, {0.985, 0.52}, {0.20, 0.985}, {0.52, 0.99}, {0.77, 0.985}, {0.40, 0.075}, {0.93, 0.08}}
+local function Anim(group, kind, order, dur, from, to, delay)
+  local a = group:CreateAnimation(kind)
+  if not a then return end
+  a:SetOrder(order)
+  a:SetDuration(dur)
+  if from and a.SetFromAlpha then a:SetFromAlpha(from); a:SetToAlpha(to) end
+  if delay and a.SetStartDelay then a:SetStartDelay(delay) end
+  if a.SetSmoothing then a:SetSmoothing("IN_OUT") end
+  return a
+end
+function UI:BuildSky()
+  self.sky = {}
+  local rnd = 0
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  for i, p in ipairs(SKY_STARS) do
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, 5)
+    t:SetTexture(THEME_TEX .. "Sparkle")
+    t:SetBlendMode("ADD")
+    local size = 10 + math.floor(nextRand() * 12)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "TOPLEFT", p[1] * WIDTH, -p[2] * HEIGHT)
+    local ok, g = pcall(t.CreateAnimationGroup, t)
+    if ok and g then
+      g:SetLooping("REPEAT")
+      local d = 1.2 + nextRand() * 2.4
+      Anim(g, "Alpha", 1, d, 0.1, 1, nextRand() * 2)
+      Anim(g, "Alpha", 2, d, 1, 0.1)
+      t.anim = g
+    end
+    self.sky[#self.sky + 1] = t
+  end
+  -- A shooting star across the upper part every half a minute or so.
+  local c = frame:CreateTexture(nil, "BACKGROUND", nil, 6)
+  c:SetTexture(THEME_TEX .. "Comet")
+  c:SetBlendMode("ADD")
+  c:SetSize(180, 12)
+  c:SetPoint("CENTER", frame, "TOPLEFT", 160, -30)
+  if c.SetRotation then c:SetRotation(-0.3) end
+  local ok, g = pcall(c.CreateAnimationGroup, c)
+  if ok and g then
+    g:SetLooping("REPEAT")
+    Anim(g, "Alpha", 1, 0.01, 0, 0, 24)
+    local mv = g:CreateAnimation("Translation")
+    if mv then mv:SetOrder(2); mv:SetDuration(1.3); mv:SetOffset(760, -240); if mv.SetSmoothing then mv:SetSmoothing("IN") end end
+    Anim(g, "Alpha", 2, 0.25, 0, 1)
+    Anim(g, "Alpha", 2, 0.5, 1, 0, 0.8)
+    c.anim = g
+  end
+  self.sky[#self.sky + 1] = c
+end
+function UI:SkyOn(on)
+  for _, t in ipairs(self.sky or {}) do
+    Show(t, on)
+    if t.anim then
+      if on and not t.anim:IsPlaying() then t.anim:Play() elseif not on then t.anim:Stop() end
+    end
+  end
+end
+
 function UI:Create()
   if frame then return end
   SetPalette()
@@ -829,6 +917,7 @@ function UI:Create()
   self.decoVignette = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
   self.decoVignette:SetTexture(THEME_TEX .. "Vignette")
   self.decoVignette:SetAllPoints(frame)
+  self:BuildSky()
   -- Textured theme: stone backdrop and a heavy rim.
   self.stone = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
   self.stone:SetTexture(TEX .. "ClassicStone")
@@ -887,6 +976,11 @@ function UI:Create()
   self.decoCorners:SetAllPoints(frame)
   self.decoCorners:SetFrameLevel(frame:GetFrameLevel() + 40)
   self.decoCorners:EnableMouse(false)
+  -- The journal's red silk bookmark, hanging out under the bottom edge.
+  self.ribbon = self.decoCorners:CreateTexture(nil, "ARTWORK")
+  self.ribbon:SetTexture(THEME_TEX .. "Ribbon")
+  self.ribbon:SetSize(24, 96)
+  self.ribbon:SetPoint("TOP", frame, "BOTTOMLEFT", 132, 16)
   self.corners = {}
   for pt, tc in pairs(CORNER_COORDS) do
     local t = self.decoCorners:CreateTexture(nil, "OVERLAY")
@@ -1009,14 +1103,15 @@ function UI:ApplyTheme()
     Show(self.crest, tex)
     SetEdgeColor(self.frameEdges, C.gold, tex and 0 or 0.8)
     local d = Deco()
-    if d.bg then
-      self.decoBg:SetTexture(THEME_TEX .. d.bg, "REPEAT", "REPEAT")
-      if self.decoBg.SetHorizTile then self.decoBg:SetHorizTile(true); self.decoBg:SetVertTile(true) end
-    end
-    Show(self.decoBg, d.bg ~= nil)
-    self.decoVignette:SetVertexColor(1, 1, 1, tex and 0.6 or 0.85)
-    -- The header lets the background through a little.
-    if not tex then self.headerFill:SetAlpha(d.bg and 0.78 or 1) end
+    if d.art then self.decoBg:SetTexture(THEME_TEX .. d.art) end
+    Show(self.decoBg, d.art ~= nil)
+    -- The pictures have their own light; the vignette only for the stone.
+    self.decoVignette:SetVertexColor(1, 1, 1, tex and 0.6 or 0.3)
+    -- The header lets the picture through (the moon over Moonglade).
+    if not tex then self.headerFill:SetAlpha(d.header or 1) end
+    Show(self.ribbon, d.ribbon and true or false)
+    self:SkyOn(d.sky and true or false)
+    self:GearNative()
     self.headerSheen:SetVertexColor(1, 1, 1, d.sheen)
     Show(self.headerSheen, d.sheen > 0)
     self.headerTrim:SetTexture(THEME_TEX .. d.key .. "Trim", "REPEAT", "CLAMP")
@@ -2438,10 +2533,23 @@ local function GearSlotButton(doll, key, x, y, point)
   b:SetPoint(point or "TOPLEFT", doll, point or "TOPLEFT", x, y)
   local bg = Solid(b, "BACKGROUND", C.surface, 1)
   bg:SetAllPoints(b)
+  b.bg = bg
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
   b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
   b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  -- The game's own slot look (the character window), for the classic theme:
+  -- slot socket, item button frame, quality border.
+  b.nSlot = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+  if not pcall(b.nSlot.SetAtlas, b.nSlot, "UI-Character-Info-GearSlot", true) then b.nSlot:SetSize(GEAR_SLOT + 14, GEAR_SLOT + 14) end
+  b.nSlot:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.nNormal = b:CreateTexture(nil, "ARTWORK", nil, 2)
+  b.nNormal:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+  b.nNormal:SetSize(GEAR_SLOT * 64 / 37, GEAR_SLOT * 64 / 37)
+  b.nNormal:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.nQuality = b:CreateTexture(nil, "OVERLAY", nil, 1)
+  b.nQuality:SetTexture("Interface\\Common\\WhiteIconFrame")
+  b.nQuality:SetAllPoints(b)
   -- Quality frame.
   b.edges = {}
   for _, e in ipairs({{"TOPLEFT", "TOPRIGHT", true}, {"BOTTOMLEFT", "BOTTOMRIGHT", true},
@@ -2453,10 +2561,12 @@ local function GearSlotButton(doll, key, x, y, point)
     if e[3] then t:SetHeight(2) else t:SetWidth(2) end
     b.edges[#b.edges + 1] = t
   end
-  -- An upgrade is waiting for this slot.
-  b.badge = Solid(b, "OVERLAY", C.green, 1, 2)
-  b.badge:SetSize(9, 9)
-  b.badge:SetPoint("TOPRIGHT", b, "TOPRIGHT", -3, -3)
+  -- An upgrade is waiting for this slot: a green arrow.
+  b.badge = b:CreateTexture(nil, "OVERLAY", nil, 3)
+  b.badge:SetTexture(TEX .. "UpgradeArrow")
+  b.badge:SetVertexColor(0.35, 1, 0.45, 1)
+  b.badge:SetSize(14, 14)
+  b.badge:SetPoint("TOPRIGHT", b, "TOPRIGHT", 1, 1)
   b.sel = Solid(b, "OVERLAY", C.gold, 0.3, 1)
   b.sel:SetAllPoints(b)
   local hl = Solid(b, "HIGHLIGHT", C.gold, 0.2)
@@ -2607,6 +2717,28 @@ function UI:BuildGear()
   stage:SetPoint("BOTTOMRIGHT", doll, "BOTTOMRIGHT", -(GEAR_SLOT + 18), GEAR_SLOT + 52)
   local shade = Solid(stage, "BACKGROUND", C.surface, 0.55)
   shade:SetAllPoints(stage)
+  self.gearShade = shade
+  -- Classic theme: the race background of the character window behind the
+  -- model, four parts as the game lays them out, with its dark overlay.
+  self.gearRaceBg = {}
+  for _, def in ipairs({{"TL", {0.171875, 1, 0.0392, 1}}, {"TR", {0, 0.296875, 0.0392, 1}},
+      {"BL", {0.171875, 1, 0, 0.62}}, {"BR", {0, 0.296875, 0, 0.62}}}) do
+    local t = stage:CreateTexture(nil, "BACKGROUND", nil, 1)
+    t:SetTexCoord(unpack(def[2]))
+    self.gearRaceBg[def[1]] = t
+  end
+  local rb = self.gearRaceBg
+  rb.TL:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, 0)
+  rb.TL:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -80, 170)
+  rb.TR:SetPoint("TOPLEFT", rb.TL, "TOPRIGHT", 0, 0)
+  rb.TR:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 170)
+  rb.BL:SetPoint("TOPLEFT", rb.TL, "BOTTOMLEFT", 0, 0)
+  rb.BL:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -80, 0)
+  rb.BR:SetPoint("TOPLEFT", rb.TL, "BOTTOMRIGHT", 0, 0)
+  rb.BR:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 0)
+  self.gearRaceOverlay = stage:CreateTexture(nil, "BACKGROUND", nil, 2)
+  pcall(self.gearRaceOverlay.SetAtlas, self.gearRaceOverlay, "UI-Character-Info-RaceBG-Overlay")
+  self.gearRaceOverlay:SetAllPoints(stage)
   self.gearModel = NewGearModel(stage)
   self.gearModel:SetAllPoints(stage)
   self.gearSlots = {}
@@ -2674,6 +2806,29 @@ function UI:BuildGear()
   p:SetScript("OnShow", function() UI:GearDress() end)
 end
 
+-- Classic theme: the gear tab looks like the game's character window.
+local RACE_OVERLAY = {HUMAN = 1, DWARF = 0.93, NIGHTELF = 0.5, TROLL = 0.85, ORC = 0.75, SCOURGE = 0.2}
+function UI:GearNative()
+  if not self.gearSlots then return end
+  local native = Deco().native and true or false
+  self.gearNativeOn = native
+  for _, b in pairs(self.gearSlots) do
+    Show(b.nSlot, native); Show(b.nNormal, native); Show(b.nQuality, native)
+    Show(b.bg, not native)
+    for _, e in ipairs(b.edges) do Show(e, not native) end
+  end
+  local ok, _, raceFile = pcall(UnitRace, "player")
+  raceFile = (ok and type(PSS.Plain(raceFile)) == "string") and raceFile or "Orc"
+  for n, t in pairs(self.gearRaceBg) do
+    local idx = ({TL = 1, TR = 2, BL = 3, BR = 4})[n]
+    t:SetTexture("Interface\\DressUpFrame\\DressUpBackground-" .. raceFile .. idx)
+    Show(t, native)
+  end
+  self.gearRaceOverlay:SetAlpha(RACE_OVERLAY[raceFile:upper()] or 0.85)
+  Show(self.gearRaceOverlay, native)
+  Show(self.gearShade, not native)
+end
+
 -- Slot buttons: your item, its quality, a mark when something better exists.
 local function GearUpdateSlots(lists, st)
   local G = PSS.Gear
@@ -2691,6 +2846,7 @@ local function GearUpdateSlots(lists, st)
     b.icon:SetDesaturated(q == nil)
     local c = (q and GEAR_QUALITY[q]) or C.border
     for _, e in ipairs(b.edges) do e:SetVertexColor(c[1], c[2], c[3], q and 1 or 0.6) end
+    b.nQuality:SetVertexColor(c[1], c[2], c[3], (q and q >= 2) and 1 or 0)
     local best = list[1]
     b.better = (best and best.better and (best.gain == nil or best.gain >= G.MIN_UPGRADE * 100)) and true or false
     if b.better then upgrades = upgrades + 1 end
@@ -2780,6 +2936,7 @@ function UI:UpdateGear(reuse)
     if self.gearSig then self:GearDress() end
     self.gearSig = sig
   end
+  if self.gearNativeOn ~= (Deco().native and true or false) then self:GearNative() end
   local upgrades = GearUpdateSlots(lists, st)
   -- The list: one slot, or the upgrades over all slots.
   local entries

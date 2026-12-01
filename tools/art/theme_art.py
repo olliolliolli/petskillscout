@@ -418,9 +418,6 @@ def main():
     for t, n in (("journal", "Journal"), ("moonglade", "Moonglade"), ("classic", "Classic"), ("blizzard", "Blizzard")):
         save(pcorner(t), out, n + "PanelCorner")
         save(trim(t), out, n + "Trim")
-    save(bg_journal(), out, "JournalBg")
-    save(bg_moonglade(), out, "MoongladeBg")
-    save(bg_classic(), out, "ClassicBg")
     save(gradient(), out, "Gradient")
     save(vignette(), out, "Vignette")
     save(tabglow(), out, "TabGlow")
