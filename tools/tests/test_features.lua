@@ -1058,6 +1058,34 @@ try("auras follow the layout's own anchor (WC3 Forever) or the player frame", fu
   A.on, LY.units, _G.BuffFrame = oldOn, oldUnits, oldBuff
 end)
 
+try("cooldown manager rows: one line, or wrapped by LY.CDM_COLS (WC3 Forever)", function()
+  local LY = PSS.Layout
+  ok(LY.CDM_SIZE and LY.CDM_SIZE.EssentialCooldownViewer == 40, "LY.CDM_SIZE is the shared size table")
+  local function viewer()
+    local v = CreateFrame("Frame")
+    v.name = "TestCooldownViewer"
+    local kids = {}
+    for i = 1, 5 do local c = CreateFrame("Frame"); c.layoutIndex = i; kids[i] = c end
+    v.GetChildren = function() return unpack(kids) end
+    return v, kids
+  end
+  local v, kids = viewer()
+  ok(LY.RowOf ~= nil, "RowOf reachable for the test")
+  if not LY.RowOf then return end
+  LY.CDM_COLS = nil
+  LY.RowOf(v, 40)
+  local p = kids[3].points[#kids[3].points]
+  ok(v.pssRowW == 216 and v.pssRowH == 40, "one line: 5 icons of 40 + gaps of 4 = 216 x 40 (" .. tostring(v.pssRowW) .. " x " .. tostring(v.pssRowH) .. ")")
+  ok(p and p[1] == "TOPLEFT" and p[2] == v and p[4] == 88 and p[5] == 0, "third icon 88 px from the left, on the top line")
+  v, kids = viewer()
+  LY.CDM_COLS = {TestCooldownViewer = 2}
+  LY.RowOf(v, 40)
+  p = kids[4].points[#kids[4].points]
+  ok(v.pssRowW == 84 and v.pssRowH == 128, "2 per line: 3 lines, 84 x 128 (" .. tostring(v.pssRowW) .. " x " .. tostring(v.pssRowH) .. ")")
+  ok(p and p[4] == 44 and p[5] == -44, "fourth icon: second column, second line")
+  LY.CDM_COLS = nil
+end)
+
 try("RevUI or WC3 Forever switch PSS's own theme off", function()
   local old, oldSkin = C_AddOns.IsAddOnLoaded, PetSkillScoutDB.skinGame
   PetSkillScoutDB.skinGame = true
