@@ -658,5 +658,43 @@ try("spell bar helper", function()
   PetSkillScoutDB.spellBarAuto = nil
 end)
 
+-- 20. Attack power from Strength is not the item's (Warbear Woolies) -------------
+try("gear attack power", function()
+  local G = PSS.Gear
+  local stats, tips = {}, {}
+  local oldStats, oldTip = C_Item.GetItemStats, C_TooltipInfo
+  C_Item.GetItemStats = function(link) return stats[link] end
+  C_TooltipInfo = {GetHyperlink = function(link)
+    local lines = {}
+    for _, t in ipairs(tips[link] or {}) do lines[#lines + 1] = {leftText = t} end
+    return {lines = lines}
+  end}
+  -- Warbear Woolies: the client says 56 AP for +28 Strength; only the enchant has AP.
+  stats["item:15065:1"] = {ITEM_MOD_STRENGTH_SHORT = 28, ITEM_MOD_AGILITY_SHORT = 18, ITEM_MOD_STAMINA_SHORT = 12, ITEM_MOD_ATTACK_POWER_SHORT = 56}
+  tips["item:15065:1"] = {"Warbear Woolies", "+28 Strength", "+18 Agility", "+12 Stamina", "Enchanted: +6 Attack Power and +24 Armor"}
+  local w = G.RuntimeStats("item:15065:1")
+  ok(w and w.str == 28 and w.agi == 18 and w.ap == nil, "Warbear Woolies: no attack power from Strength (ap " .. tostring(w and w.ap) .. ")")
+  -- An item with real attack power keeps it; ranged attack power too.
+  stats["item:1:1"] = {ITEM_MOD_ATTACK_POWER_SHORT = 24}
+  tips["item:1:1"] = {"Belt", "Equip: +24 Attack Power."}
+  ok(G.RuntimeStats("item:1:1").ap == 24, "real attack power kept")
+  stats["item:2:1"] = {ITEM_MOD_RANGED_ATTACK_POWER_SHORT = 18}
+  tips["item:2:1"] = {"Ring", "Equip: Increases ranged attack power by 18."}
+  ok(G.RuntimeStats("item:2:1").rap == 18, "ranged attack power kept")
+  -- Another client language: real AP stays, AP equal to 2 x Strength goes.
+  stats["item:3:1"] = {ITEM_MOD_ATTACK_POWER_SHORT = 30}
+  tips["item:3:1"] = {"Gürtel", "Anlegen: +30 Angriffskraft."}
+  ok(G.RuntimeStats("item:3:1").ap == 30, "other language: real attack power kept")
+  stats["item:4:1"] = {ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_ATTACK_POWER_SHORT = 20}
+  tips["item:4:1"] = {"Hose", "+10 Stärke"}
+  ok(G.RuntimeStats("item:4:1").ap == nil, "other language: attack power from Strength dropped")
+  -- So for a hunter Warbear Woolies are worse than Shadowcraft Pants.
+  local sc = {agi = 25, sta = 14, spi = 14, armor = 150}
+  for _, spec in ipairs({"BM", "MM", "SV"}) do
+    ok(G:Score(w, "other", spec) < G:Score(sc, "other", spec), "Warbear Woolies below Shadowcraft Pants (" .. spec .. ")")
+  end
+  C_Item.GetItemStats, C_TooltipInfo = oldStats, oldTip
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
