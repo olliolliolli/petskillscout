@@ -2513,10 +2513,25 @@ function UI:BuildGear()
   -- Right: the list.
   local LX = GEAR_DOLL_W + 12
   local LW = BODY_W - LX
-  self.gearAll = MakeButton(p, "", 120, 26, function() st.slot = nil; st.offset = 0; UI:UpdateGear(true) end, {size = 11})
-  self.gearAll:SetPoint("TOPLEFT", p, "TOPLEFT", LX, -40)
-  self.gearTitle = Label(p, "", 14, C.gold, LW - 140, "LEFT", true)
-  self.gearTitle:SetPoint("LEFT", self.gearAll, "RIGHT", 12, 0)
+  -- Slot picker: all slots (the upgrades) or one slot; a green "+" marks a
+  -- slot with an upgrade.
+  local slotValues = {"all"}
+  for _, def in ipairs(PSS.Gear.SLOTS) do slotValues[#slotValues + 1] = def.key end
+  function UI:GearPickSlot(v)
+    st.slot = (v ~= "all") and v or nil
+    st.offset = 0
+    UI:UpdateGear(true)
+  end
+  self.gearSlotDD = MakeDropdown(p, slotValues, function() return st.slot or "all" end, 210, function(v)
+    UI:GearPickSlot(v)
+  end, function(v)
+    if v == "all" then return L("gearAllSlots") end
+    local b = UI.gearSlots and UI.gearSlots[v]
+    return L("slot_" .. v) .. ((b and b.better) and "  |cff7ee0a3+|r" or "")
+  end)
+  self.gearSlotDD:SetPoint("TOPLEFT", p, "TOPLEFT", LX - 16, -38)
+  self.gearTitle = Label(p, "", 14, C.gold, LW - 230, "LEFT", true)
+  self.gearTitle:SetPoint("TOPLEFT", p, "TOPLEFT", LX + 222, -46)
   self.gearSub = Label(p, "", 11, C.muted, LW, "LEFT", true)
   self.gearSub:SetPoint("TOPLEFT", p, "TOPLEFT", LX, -GEAR_LIST_TOP + 18)
   local list = CreateFrame("Frame", nil, p)
@@ -2651,8 +2666,7 @@ function UI:UpdateGear(reuse)
   local upgrades = GearUpdateSlots(lists, st)
   -- The list: one slot, or the upgrades over all slots.
   local entries
-  SetActive(self.gearAll, st.slot == nil)
-  self.gearAll:SetText(L("gearAllSlots"))
+  if self.gearSlotDD.Sync then self.gearSlotDD:Sync() end
   if st.slot then
     entries = lists[st.slot] or {}
     self.gearTitle:SetText(L("slot_" .. st.slot))

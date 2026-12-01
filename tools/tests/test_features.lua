@@ -771,6 +771,11 @@ try("gear armory", function()
   for _ in pairs(UI.gearSlots or {}) do n = n + 1 end
   ok(n == 17 and #UI.gearRows > 5, "17 slots on the character and a list (" .. n .. ")")
   ok(UI.gearRows[1].entry and UI.gearRows[1].entry.pick.rec.id == 3, "all slots: the upgrades are listed")
+  UI:GearPickSlot("legs")
+  ok(UI.gearState.slot == "legs" and UI.gearRows[1].entry and UI.gearRows[1].entry.pick.rec.id == 3,
+    "slot picked from the list: the items of that slot")
+  UI:GearPickSlot("all")
+  ok(UI.gearState.slot == nil and UI.gearRows[1].entry.pick.rec.id == 3, "all slots picked again: the upgrades")
   local m, tried = UI.gearModel, {}
   m.TryOn = function(_, link) tried[#tried + 1] = link; return 0 end
   UI.gearState.slot = "head"; UI:UpdateGear()
