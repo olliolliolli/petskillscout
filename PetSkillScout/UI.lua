@@ -63,6 +63,23 @@ local function ThemeKey()
 end
 local function Textured() return ThemeKey() == "blizzard" end
 UI.ThemeKey = ThemeKey
+
+-- Each theme's own details (Textures/Theme, made by tools/art/theme_art.py):
+-- background, window corners, header trim, small panel corners, the sheen
+-- on panels and buttons, the glow under the active tab.
+--   journal   - green leather with map contour lines, gold vine corners
+--   moonglade - night sky with stars, silver crescent corners
+--   classic   - dark wood, bronze brackets with rivets
+--   blizzard  - stone (its own art), gold corners with a ruby
+local THEME_TEX = TEX .. "Theme\\"
+local DECO = {
+  journal = {key = "Journal", bg = "JournalBg", corner = 96, top = "JournalCornerTop", sheen = 0.10, btn = 0.07, glow = 0.55},
+  moonglade = {key = "Moonglade", bg = "MoongladeBg", corner = 96, top = "MoongladeCornerTop", sheen = 0.14, btn = 0.10, glow = 0.75},
+  classic = {key = "Classic", bg = "ClassicBg", corner = 80, sheen = 0.08, btn = 0.06, glow = 0.5},
+  blizzard = {key = "Blizzard", corner = 80, noTopLeft = true, sheen = 0, btn = 0, glow = 0.45},
+}
+local function Deco() return DECO[ThemeKey()] or DECO.journal end
+UI.Deco = Deco
 function UI:Palette() return PALETTES[ThemeKey()] end
 local function SetPalette()
   for k, rgb in pairs(PALETTES[ThemeKey()]) do
@@ -120,12 +137,33 @@ local function ApplyPanel(item)
     item.fill:SetVertexColor(c[1], c[2], c[3], 1)
   end
   for _, e in ipairs(item.metal) do Show(e, tex) end
+  local d = Deco()
+  item.sheen:SetVertexColor(1, 1, 1, d.sheen)
+  Show(item.sheen, d.sheen > 0)
+  for _, t in ipairs(item.corners) do t:SetTexture(THEME_TEX .. d.key .. "PanelCorner") end
 end
 
+-- Texture coordinates that mirror a top-left corner piece into each corner.
+local CORNER_COORDS = {TOPLEFT = {0, 1, 0, 1}, TOPRIGHT = {1, 0, 0, 1}, BOTTOMLEFT = {0, 1, 1, 0}, BOTTOMRIGHT = {1, 0, 1, 0}}
+local CORNER_OUT = {TOPLEFT = {-1, 1}, TOPRIGHT = {1, 1}, BOTTOMLEFT = {-1, -1}, BOTTOMRIGHT = {1, -1}}
+
 local function Panel(parent, color, noBorder)
-  local item = {color = color or C.surface, metal = {}}
+  local item = {color = color or C.surface, metal = {}, corners = {}}
   item.fill = parent:CreateTexture(nil, "BACKGROUND")
   item.fill:SetAllPoints(parent)
+  -- Soft light from the top, and the theme's small corner pieces.
+  item.sheen = parent:CreateTexture(nil, "BACKGROUND", nil, 2)
+  item.sheen:SetTexture(THEME_TEX .. "Gradient")
+  item.sheen:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+  item.sheen:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
+  item.sheen:SetHeight(48)
+  for pt, tc in pairs(CORNER_COORDS) do
+    local t = parent:CreateTexture(nil, "OVERLAY", nil, 6)
+    t:SetSize(14, 14)
+    t:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+    t:SetPoint(pt, parent, pt, CORNER_OUT[pt][1] * 2, CORNER_OUT[pt][2] * 2)
+    table.insert(item.corners, t)
+  end
   local function metal(a, b, horizontal)
     local e = parent:CreateTexture(nil, "BORDER", nil, 1)
     e:SetTexture(TEX .. "ClassicMetal")
@@ -175,6 +213,16 @@ local function StyleButton(b)
   for _, e in ipairs(b.pssBorders) do e:SetAlpha((tex or b.pssGhost) and 0 or 1) end
   b.pssGlow:SetAlpha((tex and active) and 0.35 or 0)
   if b.pssUnderline then Show(b.pssUnderline, active) end
+  -- Theme details: light on the top half, a glow under the active tab.
+  local d = Deco()
+  if b.pssSheen then
+    local a = (b.pssGhost or tex) and 0 or (active and 0.2 or d.btn)
+    b.pssSheen:SetVertexColor(1, 1, 1, a)
+  end
+  if b.pssTabGlow then
+    b.pssTabGlow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], d.glow)
+    Show(b.pssTabGlow, active and true or false)
+  end
   local fs = b:GetFontString()
   if fs then
     local c
@@ -208,8 +256,19 @@ local function MakeButton(parent, text, width, height, onClick, opts)
   b.pssGlow:SetAllPoints(b)
   local hover = Solid(b, "HIGHLIGHT", C.gold, 0.14)
   hover:SetAllPoints(b)
+  b.pssSheen = b:CreateTexture(nil, "ARTWORK", nil, 1)
+  b.pssSheen:SetTexture(THEME_TEX .. "Gradient")
+  b.pssSheen:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+  b.pssSheen:SetPoint("TOPRIGHT", b, "TOPRIGHT", -1, -1)
+  b.pssSheen:SetHeight(math.max(6, (height or 30) / 2 + 2))
   b.pssGhost = opts.ghost
   if opts.ghost then
+    b.pssTabGlow = b:CreateTexture(nil, "ARTWORK", nil, 2)
+    b.pssTabGlow:SetTexture(THEME_TEX .. "TabGlow")
+    b.pssTabGlow:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, 0)
+    b.pssTabGlow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 0)
+    b.pssTabGlow:SetHeight(math.min(30, height or 30))
+    b.pssTabGlow:SetBlendMode("ADD")
     b.pssUnderline = Solid(b, "OVERLAY", C.gold, 1)
     b.pssUnderline:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6, 0)
     b.pssUnderline:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -6, 0)
@@ -763,6 +822,13 @@ function UI:Create()
   local bg = Solid(frame, "BACKGROUND", C.background)
   bg:SetAllPoints(frame)
   self.frameEdges = Border(frame, C.gold, 0.8)
+  -- Theme background (tiled) and a dark vignette over it.
+  self.decoBg = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+  self.decoBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+  self.decoBg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+  self.decoVignette = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
+  self.decoVignette:SetTexture(THEME_TEX .. "Vignette")
+  self.decoVignette:SetAllPoints(frame)
   -- Textured theme: stone backdrop and a heavy rim.
   self.stone = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
   self.stone:SetTexture(TEX .. "ClassicStone")
@@ -795,6 +861,15 @@ function UI:Create()
   line:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
   line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
   line:SetHeight(1)
+  self.headerLine = line
+  -- Light from the top of the header, and the theme's trim along its bottom.
+  self.headerSheen = header:CreateTexture(nil, "BACKGROUND", nil, 2)
+  self.headerSheen:SetTexture(THEME_TEX .. "Gradient")
+  self.headerSheen:SetAllPoints(header)
+  self.headerTrim = header:CreateTexture(nil, "ARTWORK", nil, 3)
+  self.headerTrim:SetPoint("LEFT", header, "BOTTOMLEFT", 0, 0)
+  self.headerTrim:SetPoint("RIGHT", header, "BOTTOMRIGHT", 0, 0)
+  self.headerTrim:SetHeight(16)
   self.logo = header:CreateTexture(nil, "ARTWORK")
   self.logo:SetTexture(TEX .. "PetSkillScoutLogo")
   self.logo:SetSize(42, 42)
@@ -807,6 +882,18 @@ function UI:Create()
   self.medallion:SetTexture(TEX .. "ClassicMedallion")
   self.medallion:SetSize(70, 70)
   self.medallion:SetPoint("TOPLEFT", frame, "TOPLEFT", -18, 14)
+  -- Window corners: above everything, reaching a little past the edge.
+  self.decoCorners = CreateFrame("Frame", nil, frame)
+  self.decoCorners:SetAllPoints(frame)
+  self.decoCorners:SetFrameLevel(frame:GetFrameLevel() + 40)
+  self.decoCorners:EnableMouse(false)
+  self.corners = {}
+  for pt, tc in pairs(CORNER_COORDS) do
+    local t = self.decoCorners:CreateTexture(nil, "OVERLAY")
+    t:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+    t:SetPoint(pt, frame, pt, CORNER_OUT[pt][1] * 6, CORNER_OUT[pt][2] * 6)
+    self.corners[pt] = t
+  end
   self.title = Label(header, "PetSkillScout", 19, C.cream, 170, "LEFT", true)
   self.title:SetPoint("LEFT", header, "LEFT", 58, 1)
   if self.title.SetShadowOffset then self.title:SetShadowOffset(1, -1) end
@@ -921,6 +1008,27 @@ function UI:ApplyTheme()
     Show(self.logo, not tex)
     Show(self.crest, tex)
     SetEdgeColor(self.frameEdges, C.gold, tex and 0 or 0.8)
+    local d = Deco()
+    if d.bg then
+      self.decoBg:SetTexture(THEME_TEX .. d.bg, "REPEAT", "REPEAT")
+      if self.decoBg.SetHorizTile then self.decoBg:SetHorizTile(true); self.decoBg:SetVertTile(true) end
+    end
+    Show(self.decoBg, d.bg ~= nil)
+    self.decoVignette:SetVertexColor(1, 1, 1, tex and 0.6 or 0.85)
+    -- The header lets the background through a little.
+    if not tex then self.headerFill:SetAlpha(d.bg and 0.78 or 1) end
+    self.headerSheen:SetVertexColor(1, 1, 1, d.sheen)
+    Show(self.headerSheen, d.sheen > 0)
+    self.headerTrim:SetTexture(THEME_TEX .. d.key .. "Trim", "REPEAT", "CLAMP")
+    if self.headerTrim.SetHorizTile then self.headerTrim:SetHorizTile(true) end
+    Show(self.headerLine, false)
+    for pt, t in pairs(self.corners) do
+      local top = pt == "TOPLEFT" or pt == "TOPRIGHT"
+      t:SetTexture(THEME_TEX .. ((top and d.top) or (d.key .. "Corner")))
+      t:SetSize(d.corner, d.corner)
+      -- The classic theme's medallion sits in the top left corner.
+      Show(t, not (pt == "TOPLEFT" and d.noTopLeft))
+    end
   end
   if self.feedButton then self:StyleFeedOverlay() end
   if PSS.ModelPreview and PSS.ModelPreview.ApplyTheme then PSS.ModelPreview:ApplyTheme() end

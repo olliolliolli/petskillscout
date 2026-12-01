@@ -827,6 +827,44 @@ try("gear items missing on the server", function()
   PetSkillScoutDB.gearMissing = nil
 end)
 
+-- 25. Every theme has its own details, not only colours --------------------------
+try("theme details", function()
+  local UI = PSS.UI
+  local old = PetSkillScoutDB.theme
+  local seen = {}
+  local dir = (arg[1] or "PetSkillScout") .. "/Textures/Theme/"
+  local function exists(path)
+    local name = path:match("Theme\\(.+)$")
+    local f = name and io.open(dir .. name .. ".tga", "rb")
+    if f then f:close() end
+    return f ~= nil
+  end
+  for _, theme in ipairs({"journal", "moonglade", "classic", "blizzard"}) do
+    PetSkillScoutDB.theme = theme
+    UI:ApplyTheme()
+    local tr, tl, br = UI.corners.TOPRIGHT, UI.corners.TOPLEFT, UI.corners.BOTTOMRIGHT
+    local sig = tostring(UI.headerTrim.texture) .. "|" .. tostring(br.texture)
+    ok(not seen[sig], theme .. ": own trim and corners")
+    local key = UI.Deco().key
+    ok(tostring(br.texture):find(key, 1, true) and tostring(tr.texture):find(key, 1, true)
+      and tostring(UI.headerTrim.texture):find(key, 1, true), theme .. ": corners and trim are the theme's")
+    seen[sig] = true
+    ok(exists(UI.headerTrim.texture) and exists(br.texture) and exists(tr.texture), theme .. ": textures exist")
+    if UI.decoBg.shown then ok(exists(UI.decoBg.texture), theme .. ": background exists") end
+    -- Panels and rows follow: their small corners are the theme's own.
+    local row = UI.gearRows and UI.gearRows[1]
+    local pc = row and row.pssPanel and row.pssPanel.corners[1]
+    ok(pc and tostring(pc.texture):find(UI.Deco().key .. "PanelCorner", 1, true), theme .. ": panel corners follow")
+    if theme == "blizzard" then
+      ok(not tl.shown and not UI.decoBg.shown, "classic theme: medallion corner and its stone stay")
+    else
+      ok(tl.shown and UI.decoBg.shown, theme .. ": all corners and the background shown")
+    end
+  end
+  PetSkillScoutDB.theme = old
+  UI:ApplyTheme()
+end)
+
 -- 23. Addon button bar: buttons never jump back onto the minimap -------------------
 try("button bar keeps its buttons", function()
   local LY = PSS.Layout
