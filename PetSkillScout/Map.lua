@@ -43,13 +43,81 @@ function PSS:GamepadUI()
   return PSS.Gamepad and PSS.Gamepad.Enabled and PSS.Gamepad:Enabled() or false
 end
 
+-- Gamepad mode: opening the map from addon code is forbidden there (the
+-- gamepad action bars call SetPreferredGamepadInteractTarget on a tainted
+-- path). A secure button laid over our map button clicks the game's own
+-- quest log / map micro button instead - your click, the game's code - and
+-- our button's own click then runs on the open map (PostClick).
+local clicker
+local function GameMapButton()
+  return _G.QuestLogMicroButton or _G.WorldMapMicroButton
+end
+local function Clicker()
+  if clicker or not CreateFrame then return clicker end
+  local ok, b = pcall(CreateFrame, "Button", "PetSkillScoutMapClicker", UIParent, "SecureActionButtonTemplate")
+  if not ok or not b then return nil end
+  clicker = b
+  b:SetFrameStrata("TOOLTIP")
+  b:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+  b:SetAttribute("type", "click")
+  b:Hide()
+  b:SetScript("OnEnter", function(self)
+    local o = self.owner
+    local f = o and o.GetScript and o:GetScript("OnEnter")
+    if f then pcall(f, o) end
+  end)
+  b:SetScript("OnLeave", function(self)
+    local o = self.owner
+    local f = o and o.GetScript and o:GetScript("OnLeave")
+    if f then pcall(f, o) end
+    if not (InCombatLockdown and InCombatLockdown()) then self:Hide() end
+  end)
+  b:SetScript("PostClick", function(self, button, down)
+    if not PSS:ClickRan(down) then return end
+    -- Done: it must not stay over the spot once our window steps aside.
+    if not (InCombatLockdown and InCombatLockdown()) then self:Hide() end
+    local o = self.owner
+    local f = o and o.GetScript and o:GetScript("OnClick")
+    if not f then return end
+    -- The map opens with the secure click; our button's work follows on it.
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() pcall(f, o, "LeftButton", false) end)
+    else pcall(f, o, "LeftButton", false) end
+  end)
+  return b
+end
+PSS.MapClicker = Clicker
+-- A button that opens the map: in gamepad mode the secure clicker covers it
+-- while the mouse is over it (out of combat only).
+function PSS:SecureMapButton(btn)
+  if not (btn and btn.HookScript) or btn.pssMapSecure then return end
+  btn.pssMapSecure = true
+  btn:HookScript("OnEnter", function(self)
+    if not PSS:GamepadUI() or (InCombatLockdown and InCombatLockdown()) then return end
+    local c, target = Clicker(), GameMapButton()
+    if not (c and target) then return end
+    if WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown() then return end
+    c.owner = self
+    c:SetAttribute("clickbutton", target)
+    c:ClearAllPoints()
+    c:SetAllPoints(self)
+    c:Show()
+  end)
+end
+
 function PSS:OpenWorldMap(mapID)
   if PSS:GamepadUI() then
-    PSS:Print(PSS:L("mapOpenYourself"))
-    return false
+    -- Opened by the secure clicker a moment ago: show the zone on it.
+    local shown = WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()
+    if not shown then
+      PSS:Print(PSS:L("mapOpenYourself"))
+      return false
+    end
+    if mapID and type(WorldMapFrame.SetMapID) == "function" then pcall(WorldMapFrame.SetMapID, WorldMapFrame, mapID) end
   end
   if not WorldMapFrame then return false end
-  if OpenWorldMap and mapID then pcall(OpenWorldMap, mapID)
+  if PSS:GamepadUI() then
+    -- already open (secure click)
+  elseif OpenWorldMap and mapID then pcall(OpenWorldMap, mapID)
   else
     if type(ShowUIPanel) == "function" then pcall(ShowUIPanel, WorldMapFrame)
     elseif WorldMapFrame.Show then pcall(WorldMapFrame.Show, WorldMapFrame) end

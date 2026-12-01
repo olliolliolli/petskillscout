@@ -83,7 +83,13 @@ local function AddQuestRewards()
   if not (items and quests) then return end
   local GC = PSS.GearCompare
   for qid, r in pairs(quests) do
-    if type(r.i) == "table" then
+    -- Class quests of other classes (the T0.5 sets of rogues, druids...): no.
+    local forUs = true
+    if type(r.cl) == "table" then
+      forUs = false
+      for _, c in ipairs(r.cl) do if c == 3 then forUs = true end end
+    end
+    if forUs and type(r.i) == "table" then
       for _, id in ipairs(r.i) do
         local it = items[id]
         local inv = it and INV[it.inv]
@@ -120,6 +126,16 @@ local function Index()
     end
   end
   pcall(AddQuestRewards)
+  -- WoW Forever replaced some classic rewards with its own items of the same
+  -- name (the T0.5 sets: Beastmaster's Cap 22013 -> 226887): the classic item
+  -- is no longer given.
+  local foreverNames = {}
+  for _, rec in pairs(byId) do
+    if rec.forever then foreverNames[rec.slot .. ":" .. rec.n] = true end
+  end
+  for _, rec in pairs(byId) do
+    if not rec.forever and foreverNames[rec.slot .. ":" .. rec.n] then rec.replaced = true end
+  end
   -- Vendors from ATT (VendorDB): where the vendor stands, and the reputation
   -- the item needs (Revered with League of Arathor...), for every item.
   local V = PSS.VendorDB or {}
@@ -194,8 +210,18 @@ local function RaidQuestNames()
   for n in pairs(other) do raidQuestNames[n] = nil end
   return raidQuestNames
 end
+local raidChainItems
 function G:IsRaid(rec)
   if rec.raid then return true end
+  -- Rewards of the hunter quest chains that need a raid (The Perfect Poison:
+  -- Zul'Gurub and Ruins of Ahn'Qiraj drops).
+  if not raidChainItems then
+    raidChainItems = {}
+    for _, e in ipairs(PSS.QuestDataRaid or {}) do
+      for _, id in ipairs(e.items or {}) do raidChainItems[id] = true end
+    end
+  end
+  if raidChainItems[rec.id] then return true end
   if rec.rep and self.RAID_REPS[rec.rep] then return true end
   for _, s in ipairs(rec.src or {}) do
     if self.RAID_ZONES[s.i or ""] or self.RAID_ZONES[s.z or ""] then return true end
@@ -638,6 +664,7 @@ function G:Allowed(rec, maxLevel, relaxed)
   -- the client database without a server query.
   if not self:Exists(rec.id) then return false end
   if self:Missing(rec.id) then return false end
+  if rec.replaced then return false end
   -- Forever quest rewards only once the game has told us their stats.
   if rec.forever then
     local st = self:Stats(rec.id)
@@ -847,34 +874,31 @@ function G:SetName(setID)
   local name = fn and Plain(Call(fn, setID))
   return type(name) == "string" and name ~= "" and name or nil
 end
--- Pieces of a set: the game's list when it has one, else the items of our
--- data with the same set (same armour kind, levels close to the item's).
-local setCache = {}
+-- Pieces of a set: the items of our data with the same set (same armour
+-- kind, levels close to the item's), else the game's list.
 function G:SetItems(setID, around)
-  if setCache[setID] then return setCache[setID] end
+  -- Our own items of the set first (real items you can get: the game's
+  -- list held other versions of the pieces that did not show on the model).
+  Index()
   local ids, have = {}, {}
-  local lj = C_LootJournal and C_LootJournal.GetItemSetItems
-  local items = lj and Call(lj, setID)
-  if type(items) == "table" then
-    for _, it in ipairs(items) do
-      local id = type(it) == "table" and Plain(it.itemID)
-      if type(id) == "number" and not have[id] then have[id] = true; ids[#ids + 1] = id end
+  local base = around and byId[around]
+  for id, rec in pairs(byId) do
+    if (not base or (rec.kind == base.kind and math.abs((rec.lvl or 0) - (base.lvl or 0)) <= 15))
+       and not rec.replaced and self:SetOf(id) == setID and not have[id] then
+      have[id] = true; ids[#ids + 1] = id
     end
   end
-  local complete = #ids > 0
-  if not complete then
-    Index()
-    local base = around and byId[around]
-    for id, rec in pairs(byId) do
-      if (not base or (rec.kind == base.kind and math.abs((rec.lvl or 0) - (base.lvl or 0)) <= 15))
-         and self:SetOf(id) == setID and not have[id] then
-        have[id] = true; ids[#ids + 1] = id
+  if #ids < 2 then
+    local lj = C_LootJournal and C_LootJournal.GetItemSetItems
+    local items = lj and Call(lj, setID)
+    if type(items) == "table" then
+      for _, it in ipairs(items) do
+        local id = type(it) == "table" and Plain(it.itemID)
+        if type(id) == "number" and not have[id] then have[id] = true; ids[#ids + 1] = id end
       end
     end
   end
   table.sort(ids)
-  -- The game's list is final; ours may still grow while items load.
-  if complete then setCache[setID] = ids end
   return ids
 end
 

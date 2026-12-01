@@ -865,6 +865,56 @@ try("theme details", function()
   UI:ApplyTheme()
 end)
 
+-- 26. Gamepad mode: the map opens through a secure click on the game's button ---
+try("map button in gamepad mode", function()
+  local oldGP, oldWM, oldQL = PSS.GamepadUI, WorldMapFrame, QuestLogMicroButton
+  PSS.GamepadUI = function() return true end
+  WorldMapFrame = CreateFrame("Frame", "WorldMapFrame", UIParent); WorldMapFrame:Hide()
+  local mapSet
+  WorldMapFrame.SetMapID = function(_, id) mapSet = id end
+  QuestLogMicroButton = CreateFrame("Button", "QuestLogMicroButton", UIParent)
+  local opened = 0
+  local btn = CreateFrame("Button", nil, UIParent)
+  btn:SetScript("OnClick", function() if PSS:OpenWorldMap(1451) then opened = opened + 1 end end)
+  PSS:SecureMapButton(btn)
+  btn.scripts.OnEnter(btn)
+  local c = PSS.MapClicker()
+  ok(c and c.shown and c.attr.clickbutton == QuestLogMicroButton and c.attr.type == "click",
+    "the secure clicker covers the map button and clicks the game's quest log button")
+  -- The secure click opened the map; our button's work runs on it.
+  WorldMapFrame:Show()
+  MOCK.timers = {}
+  c.scripts.PostClick(c, "LeftButton", true)
+  c.scripts.PostClick(c, "LeftButton", false)
+  MOCK.RunTimers()
+  ok(opened == 1 and mapSet == 1451, "map shows the zone once (got " .. opened .. ", " .. tostring(mapSet) .. ")")
+  ok(not c.shown, "the clicker is gone after the click")
+  -- Map not opened (no secure click): a hint, no forbidden call.
+  WorldMapFrame:Hide()
+  ok(PSS:OpenWorldMap(1451) == false, "gamepad mode without the secure click: not opened from addon code")
+  PSS.GamepadUI, WorldMapFrame, QuestLogMicroButton = oldGP, oldWM, oldQL
+end)
+
+-- 27. Gear list: no other classes' sets, no replaced classic items, real set pieces
+try("gear duplicates and sets", function()
+  local G = PSS.Gear
+  ok(G:Get(226772) == nil and G:Get(226789) == nil, "druid T0.5 pieces (class quests) are not offered to a hunter")
+  local cap = G:Get(226887)
+  ok(cap ~= nil, "Beastmaster's Cap (Forever T0.5) is offered")
+  local old = G:Get(22013)
+  ok(old and old.replaced and not G:Allowed(old, 60, true), "classic Beastmaster's Cap replaced by the Forever one")
+  ok(not G:Get(888).replaced, "items without a Forever twin stay")
+  ok(G:IsRaid(G:Get(22347) or {id = 22347, src = {}}), "Fahrad's Reloading Repeater (The Perfect Poison, raid drops) is a raid item")
+  -- Set pieces: our items of the set, not the game's other versions.
+  local oldSetOf, oldLJ = G.SetOf, C_LootJournal
+  G.SetOf = function(_, id) if id == 226887 or id == 226886 or id == 22013 then return 500 end end
+  C_LootJournal = {GetItemSetItems = function() return {{itemID = 999}} end}
+  local ids = table.concat(G:SetItems(500, 226887), ",")
+  ok(ids:find("226886", 1, true) and ids:find("226887", 1, true) and not ids:find("999", 1, true)
+    and not ids:find("22013", 1, true), "set pieces are our own items (got " .. ids .. ")")
+  G.SetOf, C_LootJournal = oldSetOf, oldLJ
+end)
+
 -- 23. Addon button bar: buttons never jump back onto the minimap -------------------
 try("button bar keeps its buttons", function()
   local LY = PSS.Layout

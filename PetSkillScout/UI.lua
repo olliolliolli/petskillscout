@@ -1341,6 +1341,7 @@ function UI:BuildBeastDetail(p)
   d.arrow:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 14, 14)
   d.map = MakeButton(d, "", 130, 34, function() if UI.bRec and PSS.Map then PSS.Map:Show(UI.bRec) end end)
   d.map:SetPoint("LEFT", d.arrow, "RIGHT", 8, 0)
+  PSS:SecureMapButton(d.map)
   d.model = MakeButton(d, "", 110, 34, function() if UI.bRec and PSS.ModelPreview then PSS.ModelPreview:Show(UI.bRec) end end)
   d.model:SetPoint("LEFT", d.map, "RIGHT", 8, 0)
   d.track = MakeButton(d, "", 120, 34, function(b)
@@ -2016,6 +2017,7 @@ function UI:BuildRoute()
       if b.stop and b.stop.beast and PSS.Map then PSS.Map:Show(b.stop.beast) end
     end, function() return L("map") end)
     row.map:SetPoint("RIGHT", row.arrow, "LEFT", -6, 0)
+    PSS:SecureMapButton(row.map)
     ForwardWheel(row, self.rtScroll, ROUTE_ROW_H)
     self.rtRows[i] = row
   end
@@ -2363,12 +2365,15 @@ local function GearInvForID(id)
   local ok, _, _, _, equipLoc = pcall(GetItemInfoInstant, id)
   return ok and GEAR_EQUIP_INV[equipLoc] or nil
 end
--- Every piece of the item's set on the model, kept.
-function UI:GearWearSet(id)
+-- Every piece of the item's set on the model, kept. Pieces the client has
+-- not loaded yet are found on a second pass a moment later.
+function UI:GearWearSet(id, again)
   local G = PSS.Gear
   local setID = G:SetOf(id)
   if not setID then return end
-  for _, pid in ipairs(G:SetItems(setID, id)) do
+  local pieces = G:SetItems(setID, id)
+  for _, pid in ipairs(pieces) do
+    G:Request(pid)
     local inv = GearInvForID(pid)
     if inv then
       self.gearState.pinned[inv] = pid
@@ -2376,6 +2381,9 @@ function UI:GearWearSet(id)
     end
   end
   self:UpdateGear(true)
+  if not again and C_Timer and C_Timer.After then
+    C_Timer.After(0.8, function() UI:GearWearSet(id, true) end)
+  end
 end
 local function GearSetTip(b)
   local G = PSS.Gear
@@ -2506,6 +2514,7 @@ local function GearRow(list, i, LW, COL)
   SetTip(row.set, GearSetTip)
   row.where = IconButton(row, "Interface\\Icons\\INV_Misc_Map_01", 24, GearWhereClick, GearWhereTip)
   row.where:SetPoint("LEFT", row, "LEFT", COL.where, 0)
+  PSS:SecureMapButton(row.where)
   row:RegisterForClicks("LeftButtonUp")
   -- Hover: the item on the model; leave: back to what is kept.
   row:SetScript("OnEnter", function(r)
@@ -3182,6 +3191,7 @@ function UI:BuildQuests()
       else UI:OpenQuestMap(nil, r.r and r.r.m, r.target or (r.r and r.r.x and {name = r.r.n, mapID = r.r.m, points = {{r.r.x, r.r.y}}})) end
     end, function() return L("qMap") end)
     row.map:SetPoint("RIGHT", row.hide, "LEFT", -6, 0)
+    PSS:SecureMapButton(row.map)
     row.arrow = IconButton(row, "Interface\\Minimap\\MinimapArrow", 28, function(b)
       local r = b:GetParent().data
       if not (r and PSS.Nav) then return end
