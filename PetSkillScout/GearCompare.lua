@@ -81,9 +81,7 @@ function GC:Compare(link, spec)
   local rec = Gr:Get(itemID)
   if rec then
     st = st or {}
-    for _, k in ipairs({"crit", "hit", "ap", "rap", "map", "mp5"}) do
-      if st[k] == nil and rec.st[k] then st[k] = rec.st[k] end
-    end
+    Gr:FillFromData(st, rec, link)
   end
   local new = Gr:Score(st, isRanged and "ranged" or "other", spec)
   -- What it would replace: the weaker of two rings / trinkets; a two-hander

@@ -678,7 +678,7 @@ try("gear attack power", function()
   tips["item:15065:2"] = tips["item:15065:1"]
   ok(G.RuntimeStats("item:15065:2").ap == nil, "attack power not printed on the item is dropped even without Strength")
   local np = #MOCK.prints; G:Why("item:15065:2")
-  ok(#MOCK.prints == np + 3 and MOCK.prints[np + 1]:find("ATTACK_POWER=56", 1, true), "/pss gearwhy shows what the game gives")
+  ok(#MOCK.prints >= np + 3 and MOCK.prints[np + 1]:find("ATTACK_POWER=56", 1, true), "/pss gearwhy shows what the game gives")
   ok(w and w.str == 28 and w.agi == 18 and w.ap == nil, "Warbear Woolies: no attack power from Strength (ap " .. tostring(w and w.ap) .. ")")
   -- An item with real attack power keeps it; ranged attack power too.
   stats["item:1:1"] = {ITEM_MOD_ATTACK_POWER_SHORT = 24}
@@ -694,6 +694,16 @@ try("gear attack power", function()
   stats["item:4:1"] = {ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_ATTACK_POWER_SHORT = 20}
   tips["item:4:1"] = {"Hose", "+10 Stärke"}
   ok(G.RuntimeStats("item:4:1").ap == nil, "other language: attack power from Strength dropped")
+  -- Our item data says "ap 56" for Warbear Woolies (wrong): not filled in,
+  -- since no line of the item shows 56 (G:FillFromData, used by the tooltip).
+  local rec = G:Get(15065)
+  ok(rec and rec.st and rec.st.ap == 56, "test premise: item data has ap 56 for Warbear Woolies")
+  local filled = G:FillFromData(G.RuntimeStats("item:15065:2"), rec, "item:15065:2")
+  ok(filled.ap == nil, "wrong attack power from item data not filled in (ap " .. tostring(filled.ap) .. ")")
+  local beltRec = {st = {ap = 24}}
+  stats["item:5:1"] = {ITEM_MOD_STAMINA_SHORT = 5}
+  tips["item:5:1"] = {"Belt", "+5 Stamina", "Equip: +24 Attack Power."}
+  ok(G:FillFromData(G.RuntimeStats("item:5:1"), beltRec, "item:5:1").ap == 24, "attack power from item data filled in when the item shows it")
   -- So for a hunter Warbear Woolies are worse than Shadowcraft Pants.
   local sc = {agi = 25, sta = 14, spi = 14, armor = 150}
   for _, spec in ipairs({"BM", "MM", "SV"}) do

@@ -252,6 +252,26 @@ local function TooltipNumbers(link)
 end
 G.TooltipNumbers = TooltipNumbers
 
+-- Stats the client does not give are taken from our item data (crit / hit
+-- equip effects...). Attack power only when its number is on the item's
+-- tooltip: the data can be wrong (Warbear Woolies: "ap 56" for +28 Strength).
+function G:FillFromData(st, rec, link)
+  if not (st and rec and rec.st) then return st end
+  local nums
+  for _, k in ipairs({"crit", "hit", "ap", "rap", "map", "mp5"}) do
+    local v = rec.st[k]
+    if st[k] == nil and v then
+      if k == "ap" or k == "rap" or k == "map" then
+        if nums == nil then nums = (link and TooltipNumbers(link)) or false end
+        if nums == false or nums[math.floor(v + 0.5)] then st[k] = v end
+      else
+        st[k] = v
+      end
+    end
+  end
+  return st
+end
+
 -- An item's stats do not change: read once per link (the Gear tab asked
 -- thousands of times per redraw, each with a tooltip scan).
 local statCache = {}
@@ -318,7 +338,11 @@ function G:Why(link)
   for k, v in pairs(type(raw) == "table" and raw or {}) do parts[#parts + 1] = tostring(k):gsub("^ITEM_MOD_", ""):gsub("_SHORT$", "") .. "=" .. tostring(Plain(v)) end
   table.sort(parts)
   PSS:Print("gearwhy " .. link .. " raw: " .. table.concat(parts, " "))
+  -- The same stats the comparison uses: the client's, completed from our data.
+  local id = tonumber(link:match("item:(%d+)"))
   local st = RuntimeStatsRaw(link) or {}
+  local rec = id and self:Get(id)
+  if rec then self:FillFromData(st, rec, link); PSS:Print("gearwhy data: " .. (rec.n or "?")) end
   local mine = {}
   for k, v in pairs(st) do mine[#mine + 1] = k .. "=" .. tostring(v) end
   table.sort(mine)
@@ -363,9 +387,7 @@ function G:Stats(id, link)
   local st = RuntimeStats(link)
   if st then
     if rec then
-      for _, k in ipairs({"crit", "hit", "ap", "rap", "map", "mp5"}) do
-        if st[k] == nil and rec.st[k] then st[k] = rec.st[k] end
-      end
+      self:FillFromData(st, rec, link)
     end
     st.live = true
     return st
