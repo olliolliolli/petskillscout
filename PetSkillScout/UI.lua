@@ -1035,111 +1035,136 @@ local function PlayAll(list, on)
     end
   end
 end
--- "WoW" theme, a warm tavern: two forged lanterns hang from the window's
--- top corners and swing, their light flickers; dust drifts in the warm rays.
+-- "WoW" theme: the tavern painting (ClassicArt, tools/art/theme_tavern_art.py)
+-- with its lights alive. The hearth's painted flames wave (TavernFire, 16
+-- frames played by a FlipBook right over the hearth), its glow flickers on
+-- the room and sparks fly up; the candles of the chandeliers, of the lamp by
+-- the bar and on the mantel flicker; dust floats in the window light. The
+-- patrons stay still.
+-- The picture is 1100x720, the window's size; points below are in it.
+local TAVERN_FIRE = {960, 335, 1090, 505} -- the hearth (theme_tavern_art.py FIRE)
+local TAVERN_FIRE_FRAMES, TAVERN_FIRE_FRAME_TIME = 16, 0.075
+UI.TAVERN_FIRE_FRAMES = TAVERN_FIRE_FRAMES
+-- the candle flames: x, y, size of the glow
+local TAVERN_CANDLES = {
+  {462, 40, 46}, {494, 17, 46}, {562, 8, 46}, {614, 30, 46}, {520, 70, 38}, {580, 72, 38}, -- the big chandelier
+  {478, 142, 30}, {498, 132, 30}, {533, 129, 30}, {558, 138, 30}, -- the small one
+  {107, 273, 32}, {134, 268, 32}, {147, 273, 32}, -- the lamp by the bar
+  {939, 247, 42}, {1092, 207, 42}, -- the mantel
+}
+UI.TAVERN_CANDLES = TAVERN_CANDLES
 function UI:BuildTavern()
   self.tavern = {}
+  self.tavernCandles = {}
+  local list = self.tavern
   local rnd = 31
   local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
-  local rays = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
-  rays:SetTexture(THEME_TEX .. "LightRays")
-  rays:SetBlendMode("ADD")
-  rays:SetVertexColor(1, 0.72, 0.42)
-  rays:SetSize(WIDTH * 0.85, HEIGHT * 0.75)
-  rays:SetPoint("TOP", frame, "TOP", 0, 0)
-  local ok, g = pcall(rays.CreateAnimationGroup, rays)
-  if ok and g then
+  local kx, ky = (WIDTH - 2) / 1100, (HEIGHT - 2) / 720
+  local function At(t, x, y, w, h)
+    t:SetSize(w * kx, h * ky)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 1 + x * kx, -(1 + y * ky))
+  end
+  local function Flicker(t, steps, lo, hi, fast)
+    local ok, g = pcall(t.CreateAnimationGroup, t)
+    if not (ok and g) then return end
     g:SetLooping("REPEAT")
-    Anim(g, "Alpha", 1, 5, 0.08, 0.24)
-    Anim(g, "Alpha", 2, 6, 0.24, 0.08)
-    rays.anim = g
-  end
-  self.tavern[#self.tavern + 1] = rays
-  for _, side in ipairs({-1, 1}) do
-    local point = side < 0 and "TOPLEFT" or "TOPRIGHT"
-    local x = side * 16
-    local glow = self.decoCorners:CreateTexture(nil, "BACKGROUND")
-    glow:SetTexture(THEME_TEX .. "LanternGlow")
-    glow:SetBlendMode("ADD")
-    glow:SetSize(230, 230)
-    glow:SetPoint("CENTER", frame, point, x, -64)
-    local okg, gg = pcall(glow.CreateAnimationGroup, glow)
-    if okg and gg then
-      gg:SetLooping("REPEAT")
-      -- fire: uneven steps
-      local a0 = 0.55
-      for i, step in ipairs({{0.35, 0.8}, {0.25, 0.6}, {0.5, 0.9}, {0.2, 0.65}, {0.45, 0.85}, {0.3, 0.55}}) do
-        Anim(gg, "Alpha", i, step[1] + nextRand() * 0.2, a0, step[2])
-        a0 = step[2]
-      end
-      glow.anim = gg
+    local a0 = (lo + hi) / 2
+    for k = 1, steps do
+      local to = lo + nextRand() * (hi - lo)
+      Anim(g, "Alpha", k, fast + nextRand() * fast * 1.5, a0, to)
+      a0 = to
     end
-    self.tavern[#self.tavern + 1] = glow
-    local l = self.decoCorners:CreateTexture(nil, "OVERLAY", nil, 2)
-    l:SetTexture(THEME_TEX .. "Lantern")
-    l:SetSize(44, 88)
-    l:SetPoint("TOP", frame, point, x, 6)
-    local okl, lg = pcall(l.CreateAnimationGroup, l)
-    if okl and lg then
-      lg:SetLooping("REPEAT")
-      for i, deg in ipairs({5, -10, 5}) do
-        local r = lg:CreateAnimation("Rotation")
-        if r then
-          r:SetOrder(i); r:SetDuration(math.abs(deg) * 0.32 + nextRand() * 0.3); r:SetDegrees(deg)
-          if r.SetOrigin then r:SetOrigin("TOP", 0, 0) end
-          if r.SetSmoothing then r:SetSmoothing("IN_OUT") end
-        end
-      end
-      l.anim = lg
-    end
-    self.tavern[#self.tavern + 1] = l
+    Anim(g, "Alpha", steps + 1, fast, a0, (lo + hi) / 2)
+    t.anim = g
   end
-  for i = 1, 22 do
-    local over = i > 18
-    local t = (over and self.decoCorners or frame):CreateTexture(nil, over and "ARTWORK" or "BACKGROUND", nil, over and 0 or 6)
+  -- the hearth's flames
+  local F = TAVERN_FIRE
+  local fire = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
+  fire:SetTexture(THEME_TEX .. "TavernFire")
+  fire:SetTexCoord(0, 0.25, 0, 0.25)
+  At(fire, (F[1] + F[3]) / 2, (F[2] + F[4]) / 2, F[3] - F[1], F[4] - F[2])
+  local ok, g = pcall(fire.CreateAnimationGroup, fire)
+  local fb = ok and g and g:CreateAnimation("FlipBook")
+  if fb and fb.SetFlipBookRows then
+    g:SetLooping("REPEAT")
+    fb:SetFlipBookRows(4)
+    fb:SetFlipBookColumns(4)
+    fb:SetFlipBookFrames(TAVERN_FIRE_FRAMES)
+    fb:SetFlipBookFrameWidth(0)
+    fb:SetFlipBookFrameHeight(0)
+    fb:SetDuration(TAVERN_FIRE_FRAMES * TAVERN_FIRE_FRAME_TIME)
+    fire.anim = g
+    fire.flipbook = fb
+    list[#list + 1] = fire
+    self.tavernFire = fire
+  else
+    fire:Hide() -- no FlipBook: the painted fire stays still, the glow still flickers
+  end
+  -- its glow: on the hearth and, softer, on the room around it
+  local fx, fy = (F[1] + F[3]) / 2 + 8, (F[2] + F[4]) / 2 + 15
+  local hearth = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  hearth:SetTexture(THEME_TEX .. "LanternGlow")
+  hearth:SetBlendMode("ADD")
+  hearth:SetVertexColor(1, 0.6, 0.25)
+  At(hearth, fx, fy, 230, 210)
+  Flicker(hearth, 8, 0.25, 0.6, 0.09)
+  list[#list + 1] = hearth
+  self.tavernHearth = hearth
+  local room = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  room:SetTexture(THEME_TEX .. "LanternGlow")
+  room:SetBlendMode("ADD")
+  room:SetVertexColor(1, 0.5, 0.2)
+  At(room, fx - 70, fy + 40, 560, 440)
+  Flicker(room, 6, 0.06, 0.16, 0.25)
+  list[#list + 1] = room
+  -- sparks out of the fire, up into the chimney
+  for _ = 1, 10 do
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
     t:SetTexture(THEME_TEX .. "Mote")
     t:SetBlendMode("ADD")
-    local size = 4 + math.floor(nextRand() * 4)
+    t:SetVertexColor(1, 0.6, 0.2)
+    local sz = 3 + math.floor(nextRand() * 3)
+    t:SetSize(sz, sz)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 1 + (1000 + nextRand() * 70) * kx, -(1 + 470 * ky))
+    local okr, rg = pcall(t.CreateAnimationGroup, t)
+    if okr and rg then
+      rg:SetLooping("REPEAT")
+      local dur = 1.2 + nextRand() * 0.9
+      Anim(rg, "Alpha", 1, nextRand() * 2.5, 0, 0)
+      local mv = rg:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 40, 85 + nextRand() * 40) end
+      Anim(rg, "Alpha", 2, dur * 0.2, 0, 1)
+      Anim(rg, "Alpha", 2, dur * 0.8, 1, 0, dur * 0.2)
+      t.anim = rg
+    end
+    list[#list + 1] = t
+  end
+  -- the candles
+  for _, c in ipairs(TAVERN_CANDLES) do
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+    t:SetTexture(THEME_TEX .. "LanternGlow")
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(1, 0.8, 0.5)
+    At(t, c[1], c[2] + 3, c[3], c[3])
+    Flicker(t, 6, 0.25, 0.75, 0.12)
+    list[#list + 1] = t
+    self.tavernCandles[#self.tavernCandles + 1] = t
+  end
+  -- dust in the light of the windows
+  for _ = 1, 14 do
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+    t:SetTexture(THEME_TEX .. "Mote")
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(1, 0.9, 0.75)
+    local size = 3 + math.floor(nextRand() * 3)
     t:SetSize(size, size)
-    t:SetPoint("CENTER", frame, "TOPLEFT", 40 + nextRand() * (WIDTH - 80), -(60 + nextRand() * (HEIGHT * 0.7)))
-    Drift(t, nextRand, 4, 50, 40, true)
-    if over then t:SetAlpha(0.4) end
-    self.tavern[#self.tavern + 1] = t
+    t:SetPoint("CENTER", frame, "TOPLEFT", 1 + (300 + nextRand() * 600) * kx, -(1 + (120 + nextRand() * 300) * ky))
+    Drift(t, nextRand, 4, 40, 30, true)
+    t:SetAlpha(0.5)
+    list[#list + 1] = t
   end
 end
 function UI:TavernOn(on) PlayAll(self.tavern, on) end
-
--- The tavern is a pixel-art animation (tools/art/theme_tavern_pixel.py):
--- 9 frames in a 3x3 sheet played by a FlipBook, NEAREST filtering keeps the
--- pixels sharp. ClassicArt (the first frame) lies under it.
-local TAVERN_FRAMES, TAVERN_FRAME_TIME = 9, 0.7
-UI.TAVERN_FRAMES = TAVERN_FRAMES
-function UI:BuildTavernFlip()
-  local t = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
-  t:SetTexture(THEME_TEX .. "TavernFlip", nil, nil, "NEAREST")
-  t:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
-  t:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
-  local ok, g = pcall(t.CreateAnimationGroup, t)
-  if ok and g then
-    local fb = g:CreateAnimation("FlipBook")
-    if fb and fb.SetFlipBookRows then
-      g:SetLooping("REPEAT")
-      fb:SetFlipBookRows(3)
-      fb:SetFlipBookColumns(3)
-      fb:SetFlipBookFrames(TAVERN_FRAMES)
-      fb:SetFlipBookFrameWidth(0)
-      fb:SetFlipBookFrameHeight(0)
-      fb:SetDuration(TAVERN_FRAMES * TAVERN_FRAME_TIME)
-      t.anim = g
-      t.flipbook = fb
-    else
-      t:Hide() -- no FlipBook: the still ClassicArt stays
-      t = nil
-    end
-  end
-  if t then self.tavern[#self.tavern + 1] = t end
-  self.tavernFlip = t
-end
 
 -- Moonglade, night elf style: a pillar of moonlight over the moonwell (bottom
 -- middle of the picture), two elven lamps swinging on the window's top
@@ -1376,7 +1401,6 @@ function UI:Create()
   self:BuildLake()
   self:BuildElves()
   self:BuildTavern()
-  self:BuildTavernFlip()
   self.title = Label(header, "PetSkillScout", 19, C.cream, 170, "LEFT", true)
   self.title:SetPoint("LEFT", header, "LEFT", 58, 1)
   if self.title.SetShadowOffset then self.title:SetShadowOffset(1, -1) end

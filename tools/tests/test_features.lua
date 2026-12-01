@@ -870,13 +870,17 @@ try("theme details", function()
     ok((UI.forest[2].shown and true or false) == (theme == "journal"), theme .. ": fireflies and leaves only in the journal forest")
     ok((UI.lake[2].shown and true or false) == (theme == "moonglade"), theme .. ": wisps over the lake only in Moonglade")
     ok((UI.lake[#UI.lake].shown and true or false) == (theme == "moonglade"), theme .. ": elven lamps and petals only in Moonglade")
-    ok(UI.tavernFlip ~= nil and UI.tavernFlip.anim ~= nil, theme .. ": the tavern animation is built")
-    ok((UI.tavernFlip and UI.tavernFlip.shown and true or false) == (theme == "classic"), theme .. ": the tavern animation only in the WoW theme")
-    do
-      local f = io.open(dir .. "TavernFlip.tga", "rb")
-      ok(f ~= nil, "tavern animation sheet exists"); if f then f:close() end
+    ok(UI.tavernFire ~= nil and UI.tavernFire.flipbook ~= nil and UI.tavernFire.anim ~= nil, theme .. ": the hearth's flames are animated")
+    ok((UI.tavernFire and UI.tavernFire.shown and true or false) == (theme == "classic"), theme .. ": the hearth's flames only in the WoW theme")
+    ok((UI.tavernHearth and UI.tavernHearth.anim and UI.tavernHearth.shown and true or false) == (theme == "classic"), theme .. ": the hearth's glow flickers only in the WoW theme")
+    ok(#(UI.tavernCandles or {}) == #UI.TAVERN_CANDLES and #UI.TAVERN_CANDLES >= 10, theme .. ": a glow for every candle of the painting")
+    for n, t in ipairs(UI.tavernCandles or {}) do
+      if not t.anim or (t.shown and true or false) ~= (theme == "classic") then ok(false, theme .. ": candle " .. n .. " flickers only in the WoW theme") end
     end
-    ok((UI.tavern[3].shown and true or false) == (theme == "classic"), theme .. ": tavern lanterns only in the WoW theme")
+    for _, name in ipairs({"TavernFire", "ClassicArt"}) do
+      local f = io.open(dir .. name .. ".tga", "rb")
+      ok(f ~= nil, name .. ".tga exists"); if f then f:close() end
+    end
     ok((UI.sky[1].shown and true or false) == (theme == "moonglade"), theme .. ": twinkling stars only over Moonglade")
     ok((UI.embers[2].shown and true or false) == (theme == "campfire"), theme .. ": sparks of the fire only at the camp")
     local slot = UI.gearSlots.head
