@@ -54,9 +54,43 @@ def fire_frames(src):
     return out
 
 
+def fix_label(src):
+    """The map on the table says a made-up "WORLD WARROTH": the inside of its
+    cartouche is painted over with the parchment around it, and AZEROTH is
+    written there between two thin ink rules."""
+    from PIL import ImageDraw, ImageFont
+    a = np.asarray(src, np.float32).copy()
+    x0, y0, x1, y1 = 1880, 1985, 2150, 2112
+    bx0, by0, bx1, by1 = 1904, 2002, 2114, 2097  # the old text
+    reg = a[y0:y1, x0:x1]
+    box = np.zeros(reg.shape[:2], np.float32)
+    box[by0 - y0:by1 - y0, bx0 - x0:bx1 - x0] = 1
+    m = np.clip(gaussian_filter(box, 1.5) * 2, 0, 1)
+    # the parchment: the light pixels inside, smoothed over the ink
+    lum = reg.mean(2)
+    paper = (lum > np.percentile(lum[box > 0], 55)).astype(np.float32) * np.clip(gaussian_filter(box, 3) * 3, 0, 1)
+    mean = reg[(paper > 0.5)].mean(0)  # where no paper is near (the corners)
+    wsum = gaussian_filter(paper, 9) + 0.02
+    fill = np.stack([(gaussian_filter(reg[..., c] * paper, 9) + 0.02 * mean[c]) / wsum for c in range(3)], 2)
+    grain = gaussian_filter(np.random.default_rng(3).standard_normal(box.shape), 1.2)[..., None] * 6
+    reg = reg * (1 - m[..., None]) + (fill + grain) * m[..., None]
+    ink = Image.new("L", (x1 - x0, y1 - y0), 0)
+    d = ImageDraw.Draw(ink)
+    for y in (2011, 2067):
+        d.line([(bx0 + 6 - x0, y - y0), (bx1 - 6 - x0, y - y0)], fill=150, width=2)
+    font = ImageFont.truetype("C:/Windows/Fonts/georgiab.ttf", 36)
+    w = d.textlength("AZEROTH", font=font)
+    l, t, r, b = d.textbbox((0, 0), "AZEROTH", font=font)
+    d.text(((bx0 + bx1) / 2 - x0 - w / 2, (2011 + 2067) / 2 - y0 - (t + b) / 2), "AZEROTH", fill=235, font=font)
+    t = np.asarray(ink.filter(ImageFilter.GaussianBlur(0.6)), np.float32)[..., None] / 255 * 0.9
+    reg = reg * (1 - t) + np.array([70, 40, 20], np.float32) * t
+    a[y0:y1, x0:x1] = reg
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
 def main():
     out = sys.argv[1]
-    src = Image.open(SRC).convert("RGB")
+    src = fix_label(Image.open(SRC).convert("RGB"))
     art = src.crop(CROP).resize((W, H), Image.LANCZOS)
     art = Image.fromarray((np.asarray(art, np.float32) * DIM).astype(np.uint8))
     art.save(os.path.join(out, "ClassicArt.tga"))
