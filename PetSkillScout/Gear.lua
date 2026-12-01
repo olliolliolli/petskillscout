@@ -82,8 +82,22 @@ local function AddQuestRewards()
   local items, quests = PSS.QuestItems, PSS.QuestDB
   if not (items and quests) then return end
   local GC = PSS.GearCompare
+  -- Class rewards: an item given by a class quest of another class (the T0.5
+  -- sets of shamans, rogues, druids...) is that class's, even where the same
+  -- item is also listed under a quest without a class (the Alliance versions
+  -- of the T0.5 quests have none in the data).
+  local hunterItem, otherItem = {}, {}
+  for _, r in pairs(quests) do
+    if type(r.cl) == "table" and type(r.i) == "table" then
+      local hunter = false
+      for _, c in ipairs(r.cl) do if c == 3 then hunter = true end end
+      for _, id in ipairs(r.i) do
+        if hunter then hunterItem[id] = true else otherItem[id] = true end
+      end
+    end
+  end
   for qid, r in pairs(quests) do
-    -- Class quests of other classes (the T0.5 sets of rogues, druids...): no.
+    -- Class quests of other classes: no.
     local forUs = true
     if type(r.cl) == "table" then
       forUs = false
@@ -95,7 +109,7 @@ local function AddQuestRewards()
         local inv = it and INV[it.inv]
         -- Only items ATT describes (name, item level) and that are not
         -- encrypted in the game; they arrive with the data updates.
-        if inv and not byId[id] and (it.q or 0) >= 2 and type(it.n) == "string" and it.n ~= "" and it.il then
+        if inv and not byId[id] and not (otherItem[id] and not hunterItem[id]) and (it.q or 0) >= 2 and type(it.n) == "string" and it.n ~= "" and it.il then
           local ok, from = true, nil
           if GC and GC.Usable then ok, from = GC:Usable(it.c, it.sc, inv[2]) end
           if ok then
@@ -654,6 +668,33 @@ function G:Practical(rec)
   return false
 end
 
+-- "Classes: Shaman" on the item (class sets, class quest rewards): only
+-- items your class may wear. Read once per item from the game's tooltip
+-- when the item is loaded; until then the item counts as allowed.
+local classOK = {}
+function G:ClassAllowed(id)
+  local v = classOK[id]
+  if v ~= nil then return v end
+  local fmt = Plain(_G.ITEM_CLASSES_ALLOWED)
+  local get = C_TooltipInfo and C_TooltipInfo.GetItemByID
+  if type(fmt) ~= "string" or not get then return true end
+  local cached = C_Item and C_Item.IsItemDataCachedByID and Plain(Call(C_Item.IsItemDataCachedByID, id))
+  if cached == false then return true end
+  local data = Call(get, id)
+  if not (type(data) == "table" and type(data.lines) == "table" and #data.lines > 1) then return true end
+  local prefix = fmt:gsub("%%s.*$", "")
+  local mine = Plain(Call(UnitClass, "player"))
+  v = true
+  for _, line in ipairs(data.lines) do
+    local t = type(line) == "table" and Plain(line.leftText)
+    if type(t) == "string" and prefix ~= "" and t:sub(1, #prefix) == prefix then
+      v = type(mine) == "string" and t:find(mine, #prefix + 1, true) ~= nil
+    end
+  end
+  classOK[id] = v
+  return v
+end
+
 -- relaxed: also rare drops (used when the slot is empty and nothing practical exists).
 function G:Allowed(rec, maxLevel, relaxed)
   if rec.lvl > maxLevel then return false end
@@ -665,6 +706,7 @@ function G:Allowed(rec, maxLevel, relaxed)
   if not self:Exists(rec.id) then return false end
   if self:Missing(rec.id) then return false end
   if rec.replaced then return false end
+  if not self:ClassAllowed(rec.id) then return false end
   -- Forever quest rewards only once the game has told us their stats.
   if rec.forever then
     local st = self:Stats(rec.id)

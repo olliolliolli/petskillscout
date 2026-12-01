@@ -804,6 +804,15 @@ try("gear armory", function()
   ok(#tried == 1 and tried[1] == "item:16846", "your equipped item goes on once the model is loaded")
   m.onLoaded()
   ok(#tried == 1, "loaded twice (event and timer): the gear goes on once")
+  -- An item still loading (data pending) is put on again until it is there.
+  tried = {}
+  local answers = {3, 3, 0}
+  m.TryOn = function(_, link) tried[#tried + 1] = link; return table.remove(answers, 1) or 0 end
+  MOCK.timers = {}
+  m.unitSet = nil
+  UI:GearDress(); m.onLoaded()
+  for _ = 1, 4 do MOCK.RunTimers() end
+  ok(#tried >= 3 and tried[3] == "item:16846", "a piece still loading is tried again (" .. #tried .. " tries)")
   MOCK.equipped[1] = nil
   G.SetOf, G.SetItems, G.SlotList = oldSetOf, oldSetItems, oldList
   UI.gearState.slot = nil
@@ -910,17 +919,28 @@ try("gear duplicates and sets", function()
   ok(G:Get(226772) == nil and G:Get(226789) == nil, "druid T0.5 pieces (class quests) are not offered to a hunter")
   local cap = G:Get(226887)
   ok(cap ~= nil, "Beastmaster's Cap (Forever T0.5) is offered")
-  local old = G:Get(22013)
-  ok(old and old.replaced and not G:Allowed(old, 60, true), "classic Beastmaster's Cap replaced by the Forever one")
+  ok(G:Get(22013) == nil, "classic Beastmaster's Cap (not in Forever) is gone from the data")
+  ok(G:Get(227002) == nil and G:Get(227013) == nil and G:Get(227021) == nil,
+    "shaman T0.5 (Alliance quests without a class in the data) is not offered")
   ok(not G:Get(888).replaced, "items without a Forever twin stay")
+  -- "Classes: Shaman" in the tooltip: not for a hunter.
+  local oldTI, oldFmt, oldUC = C_TooltipInfo, ITEM_CLASSES_ALLOWED, UnitClass
+  ITEM_CLASSES_ALLOWED = "Classes: %s"
+  UnitClass = function() return "Hunter", "HUNTER" end
+  C_TooltipInfo = {GetItemByID = function(id)
+    return {lines = {{leftText = "Item " .. id}, {leftText = id == 888 and "Classes: Shaman" or "Classes: Hunter, Rogue"}}}
+  end}
+  ok(not G:ClassAllowed(888) and G:ClassAllowed(756), "class-locked items: only the hunter's")
+  ok(not G:Allowed(G:Get(888), 60, true), "a shaman-only item is never offered")
+  C_TooltipInfo, ITEM_CLASSES_ALLOWED, UnitClass = oldTI, oldFmt, oldUC
   ok(G:IsRaid(G:Get(22347) or {id = 22347, src = {}}), "Fahrad's Reloading Repeater (The Perfect Poison, raid drops) is a raid item")
   -- Set pieces: our items of the set, not the game's other versions.
   local oldSetOf, oldLJ = G.SetOf, C_LootJournal
-  G.SetOf = function(_, id) if id == 226887 or id == 226886 or id == 22013 then return 500 end end
+  G.SetOf = function(_, id) if id == 226887 or id == 226886 then return 500 end end
   C_LootJournal = {GetItemSetItems = function() return {{itemID = 999}} end}
   local ids = table.concat(G:SetItems(500, 226887), ",")
-  ok(ids:find("226886", 1, true) and ids:find("226887", 1, true) and not ids:find("999", 1, true)
-    and not ids:find("22013", 1, true), "set pieces are our own items (got " .. ids .. ")")
+  ok(ids:find("226886", 1, true) and ids:find("226887", 1, true) and not ids:find("999", 1, true),
+    "set pieces are our own items (got " .. ids .. ")")
   G.SetOf, C_LootJournal = oldSetOf, oldLJ
 end)
 

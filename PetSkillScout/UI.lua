@@ -2414,15 +2414,29 @@ function UI:GearDress()
   m.token = (m.token or 0) + 1
   local token = m.token
   m.want = {}
+  -- Your item in a slot; still loading (3 = data pending): tried again.
+  local function wear(inv, link, tries)
+    if m.token ~= token or self.gearState.pinned[inv] or (m.want and m.want[inv]) then return end
+    local ok, res = pcall(m.TryOn, m, link, GearHand(inv))
+    if ok and res == 3 and tries < 8 and C_Timer then
+      C_Timer.After(0.4, function() wear(inv, link, tries + 1) end)
+    end
+  end
+  local function equipped()
+    for _, inv in ipairs(GEAR_DRESS) do
+      local link = PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", inv))
+      if type(link) == "string" then wear(inv, link, 0) end
+    end
+  end
   local function apply()
     if m.token ~= token or m.applied == token then return end
     m.applied = token
     pcall(m.Undress, m)
-    for _, inv in ipairs(GEAR_DRESS) do
-      local link = PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", inv))
-      if type(link) == "string" then pcall(m.TryOn, m, link, GearHand(inv)) end
-    end
+    equipped()
     for inv, id in pairs(self.gearState.pinned) do self:GearPreview(id, inv) end
+    -- Once more a moment later: pieces the model was still loading when they
+    -- were put on (legs and boots came out bare) go on now.
+    if C_Timer then C_Timer.After(1.5, function() if m.token == token then equipped() end end) end
     pcall(m.SetFacing, m, m.facing or 0)
     if C_Timer then
       C_Timer.After(0.15, function() if m.token == token then m:SetAlpha(1) end end)
