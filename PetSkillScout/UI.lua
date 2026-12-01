@@ -92,7 +92,7 @@ local DECO = {
     -- every corner (texture, size, x, y of its corner), the crescent instead
     -- of the logo
     branch = "MoongladeBranch", branchW = BRANCH_W, titleX = 90, titleSize = 16, noLogo = true,
-    emblems = {TOPLEFT = {"MoongladeMoon", 108, -22, 20}, TOPRIGHT = {"MoongladeKnot", 60, 14, 14},
+    emblems = {TOPLEFT = {"MoongladeMoon", 100, -20, 30}, TOPRIGHT = {"MoongladeKnot", 60, 14, 14},
       BOTTOMLEFT = {"MoongladeRune", 88, -24, -22}, BOTTOMRIGHT = {"MoongladeRune", 88, 24, -22}}},
   classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8,
     glass = 0.84, tavern = true},
