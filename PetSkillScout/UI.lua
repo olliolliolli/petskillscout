@@ -87,7 +87,7 @@ local DECO = {
   journal = {key = "Journal", art = "JournalArt", corner = 96, top = "JournalCornerTop", sheen = 0.08, btn = 0.07,
     glow = 0.6, header = 0.78, glass = 0.9, forest = true},
   moonglade = {key = "Moonglade", art = "MoongladeArt", corner = 96, top = "MoongladeCornerTop", sheen = 0.12, btn = 0.10,
-    glow = 0.75, sky = true, header = 0.62, glass = 0.88, lake = true,
+    glow = 0.75, sky = true, header = 0.62, glass = 0.88, lake = true, textShadow = true,
     -- night elves of Warcraft III: a frame of twisted branches, an emblem in
     -- every corner (texture, size, x, y of its corner), the crescent instead
     -- of the logo
@@ -1211,7 +1211,7 @@ function UI:BuildLake()
   end
   rays:SetAlpha(0.22)
   local halo = Glow("SoftGlow", 4, 0.62, 0.72, 1, MOON[1], MOON[2], 300, 300)
-  Breathe(halo, 0.3, 0.65, 3.2, 3.8)
+  Breathe(halo, 0.2, 0.45, 3.2, 3.8) -- softer: texts sit over the moon
   self.moonHalo = halo
   Breathe(Glow("SoftGlow", 4, 0.4, 0.45, 0.9, MOON[1], MOON[2] + 40, 700, 520), 0.08, 0.2, 5, 6)
   -- the portal, the windows, the rune
@@ -1568,10 +1568,25 @@ end
 
 function UI:ApplyTheme()
   SetPalette()
+  -- Moonglade's painting is bright in places (the moon, the falls): a dark
+  -- shadow under every text keeps it readable there; the other themes keep
+  -- each text's own shadow.
+  local shadow = Deco().textShadow
   for _, it in ipairs(themed) do
     local c = it.color
     if it.kind == "tex" then it.obj:SetVertexColor(c[1], c[2], c[3], it.alpha)
-    else it.obj:SetTextColor(c[1], c[2], c[3]) end
+    else
+      it.obj:SetTextColor(c[1], c[2], c[3])
+      if it.obj.SetShadowOffset and it.obj.GetShadowOffset then
+        if not it.shadow0 then it.shadow0 = {it.obj:GetShadowOffset()} end
+        if shadow then
+          it.obj:SetShadowColor(0, 0, 0, 1)
+          it.obj:SetShadowOffset(1.5, -1.5)
+        else
+          it.obj:SetShadowOffset(it.shadow0[1] or 0, it.shadow0[2] or 0)
+        end
+      end
+    end
   end
   for _, p in ipairs(panels) do ApplyPanel(p) end
   for _, b in ipairs(buttons) do StyleButton(b) end

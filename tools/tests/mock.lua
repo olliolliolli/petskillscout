@@ -29,6 +29,9 @@ local function newObj(kind)
   mt.m_GetAttribute = function(self, k) return self.attr and self.attr[k] end
   mt.m_GetStringWidth = function(self) local n = select(2, (self.text or ""):gsub("[^\128-\191]", "")); return n * ((self.fontSize or 13) * 0.55) end
   mt.m_SetFont = function(self, f, s) self.fontSize = s end
+  mt.m_SetShadowOffset = function(self, x, y) self.shadowX, self.shadowY = x, y end
+  mt.m_GetShadowOffset = function(self) return self.shadowX or 0, self.shadowY or 0 end
+  mt.m_SetShadowColor = function(self, r, g, b, a) self.shadow = {r, g, b, a} end
   mt.m_Show = function(self) self.shown = true end
   mt.m_Hide = function(self) self.shown = false end
   mt.m_IsShown = function(self) return self.shown end

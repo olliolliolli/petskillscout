@@ -877,6 +877,10 @@ try("theme details", function()
     end
     ok((UI.logo.shown and true or false) == (theme ~= "moonglade" and theme ~= "blizzard"), theme .. ": the crescent replaces the logo only in Moonglade")
     ok(tostring(tl.texture):find(theme == "moonglade" and "MoongladeMoon" or "Corner", 1, true) and exists(tl.texture), theme .. ": the top left corner")
+    do -- texts over the bright painting get a dark shadow, only in Moonglade
+      local sx = UI.title:GetShadowOffset()
+      ok((sx > 1.2) == (theme == "moonglade") and (theme == "moonglade" or sx == 1), theme .. ": text shadow (title " .. tostring(sx) .. ")")
+    end
     ok(UI.moonFalls ~= nil and UI.moonFalls.flipbook ~= nil and UI.moonFalls.anim ~= nil, theme .. ": the waterfalls of Moonglade flow")
     ok((UI.moonFalls and UI.moonFalls.shown and true or false) == (theme == "moonglade"), theme .. ": the waterfalls flow only in Moonglade")
     ok((UI.moonHalo and UI.moonHalo.anim and UI.moonHalo.shown and true or false) == (theme == "moonglade"), theme .. ": the moon glows only in Moonglade")
