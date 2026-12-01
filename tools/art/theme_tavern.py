@@ -141,7 +141,15 @@ def rays():
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
-    save(tavern_art(), out, "ClassicArt")
+    # the background is a painting (tavern_painting.webp, generated with
+    # FLUX.1-schnell); the drawn plank wall is the fallback
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tavern_painting.webp")
+    if os.path.exists(src):
+        art = Image.open(src).convert("RGB").resize((W, H), Image.LANCZOS)
+        a = np.array(art, float) * 0.92
+        save(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGB"), out, "ClassicArt")
+    else:
+        save(tavern_art(), out, "ClassicArt")
     save(lantern(), out, "Lantern")
     save(glow(128, (255, 170, 80)), out, "LanternGlow")
     save(glow(16, (255, 220, 160), 1.2), out, "Mote")
