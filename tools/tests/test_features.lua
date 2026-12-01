@@ -877,6 +877,20 @@ try("theme details", function()
     end
     ok((UI.logo.shown and true or false) == (theme ~= "moonglade" and theme ~= "blizzard"), theme .. ": the crescent replaces the logo only in Moonglade")
     ok(tostring(tl.texture):find(theme == "moonglade" and "MoongladeMoon" or "Corner", 1, true) and exists(tl.texture), theme .. ": the top left corner")
+    do -- Warcraft III plates on the buttons (gold on the active tab) and the title in its letters
+      local plates, gold = 0, 0
+      for _, tab in ipairs(UI.tabs) do
+        local p = tab.pssPlate
+        if p and p.shown then
+          plates = plates + 1
+          if not exists(p.texture) then ok(false, "plate texture exists: " .. tostring(p.texture)) end
+          if tostring(p.texture):find("On$") then gold = gold + 1 end
+          if (tostring(p.texture):find("On$") ~= nil) ~= (tab.pssActive and true or false) then ok(false, theme .. ": the gold plate is the active tab's") end
+        end
+      end
+      ok(plates == (theme == "moonglade" and #UI.tabs or 0) and gold <= 1, theme .. ": plates on the tabs only in Moonglade (" .. plates .. ")")
+      ok((UI.title.font == "Fonts\\FRIZQT__.TTF") == (theme == "moonglade"), theme .. ": the Warcraft III letters of the title only in Moonglade")
+    end
     do -- texts over the bright painting get a dark shadow, only in Moonglade
       local sx = UI.title:GetShadowOffset()
       ok((sx > 1.2) == (theme == "moonglade") and (theme == "moonglade" or sx == 1), theme .. ": text shadow (title " .. tostring(sx) .. ")")

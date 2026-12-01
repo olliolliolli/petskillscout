@@ -87,7 +87,7 @@ local DECO = {
   journal = {key = "Journal", art = "JournalArt", corner = 96, top = "JournalCornerTop", sheen = 0.08, btn = 0.07,
     glow = 0.6, header = 0.78, glass = 0.9, forest = true},
   moonglade = {key = "Moonglade", art = "MoongladeArt", corner = 96, top = "MoongladeCornerTop", sheen = 0.12, btn = 0.10,
-    glow = 0.75, sky = true, header = 0.62, glass = 0.88, lake = true, textShadow = true,
+    glow = 0.75, sky = true, header = 0.62, glass = 0.88, lake = true, textShadow = true, plate = "MoongladeButton", titleFont = "Fonts\\FRIZQT__.TTF",
     -- night elves of Warcraft III: a frame of twisted branches, an emblem in
     -- every corner (texture, size, x, y of its corner), the crescent instead
     -- of the logo
@@ -242,33 +242,57 @@ end
 local function StyleButton(b)
   local tex = Textured()
   local active = b.pssActive
+  local d = Deco()
   if not b.pssClassic then
     b.pssClassic = b:CreateTexture(nil, "BACKGROUND", nil, 2)
     b.pssClassic:SetTexture(TEX .. "ClassicButton")
     b.pssClassic:SetAllPoints(b)
   end
   Show(b.pssClassic, tex)
-  local flatAlpha = (tex or b.pssGhost) and 0 or 1
+  -- Moonglade: Warcraft III plates (a nine-slice texture), gold when active;
+  -- the header tabs get a lower plate, under the frame's branches.
+  local plate = d.plate and not tex
+  if plate and not b.pssPlate then
+    b.pssPlate = b:CreateTexture(nil, "BACKGROUND", nil, 3)
+    if b.pssGhost then
+      b.pssPlate:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -14)
+      b.pssPlate:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 2)
+    else
+      b.pssPlate:SetAllPoints(b)
+    end
+  end
+  if b.pssPlate then
+    if plate then
+      b.pssPlate:SetTexture(THEME_TEX .. d.plate .. (active and "On" or ""))
+      if b.pssPlate.SetTextureSliceMargins then b.pssPlate:SetTextureSliceMargins(12, 12, 12, 12) end
+    end
+    Show(b.pssPlate, plate)
+  end
+  local flatAlpha = (tex or b.pssGhost or plate) and 0 or 1
   b.pssFlat:SetAlpha(flatAlpha)
   local fill = active and not b.pssGhost and C.gold or C.surface
   b.pssFlat:SetVertexColor(fill[1], fill[2], fill[3], 1)
-  for _, e in ipairs(b.pssBorders) do e:SetAlpha((tex or b.pssGhost) and 0 or 1) end
+  for _, e in ipairs(b.pssBorders) do e:SetAlpha((tex or b.pssGhost or plate) and 0 or 1) end
   b.pssGlow:SetAlpha((tex and active) and 0.35 or 0)
-  if b.pssUnderline then Show(b.pssUnderline, active) end
+  if b.pssUnderline then Show(b.pssUnderline, active and not plate) end
   -- Theme details: light on the top half, a glow under the active tab.
-  local d = Deco()
   if b.pssSheen then
-    local a = (b.pssGhost or tex) and 0 or (active and 0.2 or d.btn)
+    local a = (b.pssGhost or tex or plate) and 0 or (active and 0.2 or d.btn)
     b.pssSheen:SetVertexColor(1, 1, 1, a)
   end
   if b.pssTabGlow then
     b.pssTabGlow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], d.glow)
-    Show(b.pssTabGlow, active and true or false)
+    Show(b.pssTabGlow, active and not plate and true or false)
   end
   local fs = b:GetFontString()
+  if fs and b.pssGhost then -- the tab's text in the middle of its plate
+    fs:ClearAllPoints()
+    fs:SetPoint("CENTER", b, "CENTER", b.pssTextX or 0, plate and -6 or 0)
+  end
   if fs then
     local c
-    if tex then c = active and {1, 1, 1} or {1, 0.82, 0.15}
+    if plate then c = active and {1, 0.84, 0.4} or C.cream
+    elseif tex then c = active and {1, 1, 1} or {1, 0.82, 0.15}
     elseif b.pssGhost then c = active and C.cream or C.muted
     elseif active then c = C.ink
     else c = C.cream end
@@ -304,6 +328,7 @@ local function MakeButton(parent, text, width, height, onClick, opts)
   b.pssSheen:SetPoint("TOPRIGHT", b, "TOPRIGHT", -1, -1)
   b.pssSheen:SetHeight(math.max(6, (height or 30) / 2 + 2))
   b.pssGhost = opts.ghost
+  b.pssTextX = opts.textX
   if opts.ghost then
     b.pssTabGlow = b:CreateTexture(nil, "ARTWORK", nil, 2)
     b.pssTabGlow:SetTexture(THEME_TEX .. "TabGlow")
@@ -1600,9 +1625,20 @@ function UI:ApplyTheme()
     Show(self.logo, not tex and not d0.noLogo)
     self.title:ClearAllPoints()
     self.title:SetPoint("LEFT", self.header, "LEFT", d0.titleX or 58, 1)
-    -- a smaller title beside the crescent: it must end before the first tab
-    self.title:SetFont(FONT, d0.titleSize or 19, "")
+    -- a smaller title beside the crescent: it must end before the first tab.
+    -- Moonglade writes it in the Warcraft III letters, silver, on a violet glow.
+    self.title:SetFont(d0.titleFont or FONT, d0.titleSize or 19, "")
     self.title:SetWidth(d0.titleSize and 140 or 170)
+    if d0.titleFont then self.title:SetTextColor(0.84, 0.88, 1) end
+    if d0.titleFont and not self.titleGlow then
+      self.titleGlow = self.header:CreateTexture(nil, "ARTWORK")
+      self.titleGlow:SetTexture(THEME_TEX .. "SoftGlow")
+      self.titleGlow:SetBlendMode("ADD")
+      self.titleGlow:SetVertexColor(0.55, 0.35, 1, 0.5)
+      self.titleGlow:SetSize(190, 44)
+      self.titleGlow:SetPoint("LEFT", self.header, "LEFT", (d0.titleX or 58) - 25, 0)
+    end
+    if self.titleGlow then Show(self.titleGlow, d0.titleFont ~= nil) end
     for side, t in pairs(self.branches) do
       local horiz = side == "T" or side == "B"
       if d0.branch then

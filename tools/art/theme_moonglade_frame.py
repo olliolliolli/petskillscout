@@ -9,6 +9,10 @@
 #   MoongladeMoon     the silver crescent with a violet gem (top left corner)
 #   MoongladeRune     the glowing blue moon rune (both bottom corners)
 #   MoongladeKnot     a sprig with violet leaves (top right)
+#   MoongladeButton(On) a Warcraft III button plate (drawn here, not
+#                     generated): dark violet glass in a bevelled silver-violet
+#                     rim with cut corners; On = the active one, a gold rim.
+#                     128x64, drawn as a nine-slice with 12 px margins.
 import os, sys
 import numpy as np
 from PIL import Image
@@ -64,6 +68,28 @@ def tile(path, tw=512, th=64, blend=220):
     return Image.fromarray(np.clip(t, 0, 255).astype(np.uint8), "RGBA").resize((tw, th), Image.LANCZOS)
 
 
+def plate(rim_hi, rim_lo, top, bottom, glow):
+    w, h, cut = 128, 64, 5
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    # distance inside the plate with its corners cut at 45 degrees
+    d = np.minimum.reduce([xx, yy, w - 1 - xx, h - 1 - yy,
+                           (xx + yy - cut) / 1.414, (w - 1 - xx + yy - cut) / 1.414,
+                           (xx + h - 1 - yy - cut) / 1.414, (w - 1 - xx + h - 1 - yy - cut) / 1.414])
+    alpha = np.clip(d + 1, 0, 1)
+    t = (yy / (h - 1))[..., None]
+    fill = np.array(top) * (1 - t) + np.array(bottom) * t
+    rim = np.array(rim_hi) * (1 - t) + np.array(rim_lo) * t
+    rgb = fill.copy()
+    inner = np.clip(1 - np.abs(d - 4.5) / 1.2, 0, 1)[..., None]  # a thin glow line inside
+    rgb = rgb * (1 - inner * 0.6) + np.array(glow) * inner * 0.6
+    ring = ((d >= 1) & (d < 3.5))[..., None]
+    rgb = np.where(ring, rim, rgb)
+    edge = (d < 1)[..., None]
+    rgb = np.where(edge, np.array([12, 6, 24]), rgb)
+    a = np.where(d < 3.5, alpha, 0.93 * alpha)
+    return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), a * 255]).astype(np.uint8), "RGBA")
+
+
 def main():
     out = sys.argv[1]
     def save(img, name):
@@ -73,6 +99,8 @@ def main():
     save(emblem("moon.png", 256), "MoongladeMoon")
     save(emblem("rune.png", 256, lo=0.9, hi=1.02), "MoongladeRune")
     save(emblem("knot.png", 128), "MoongladeKnot")
+    save(plate((206, 196, 240), (104, 90, 160), (54, 36, 94), (20, 13, 42), (150, 100, 235)), "MoongladeButton")
+    save(plate((255, 220, 130), (170, 118, 40), (78, 48, 132), (30, 18, 60), (255, 200, 110)), "MoongladeButtonOn")
     print("ok")
 
 
