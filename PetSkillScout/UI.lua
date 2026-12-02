@@ -3007,6 +3007,24 @@ end
 local function GearHand(inv)
   return (inv == 16 and "MAINHANDSLOT") or (inv == 17 and "SECONDARYHANDSLOT") or nil
 end
+-- Diagnostic log of the gear model (PetSkillScoutDB.gearModelLog, 300
+-- lines): what happens when the Gear tab opens - SetUnit, the model's
+-- loaded events, dressing, TryOn answers, showing. /pss gearlog clears it.
+local function GLog(fmt, ...)
+  local db = PetSkillScoutDB
+  if not db then return end
+  db.gearModelLog = db.gearModelLog or {}
+  local log = db.gearModelLog
+  local ok, line = pcall(string.format, "%.2f " .. fmt, (GetTime and GetTime()) or 0, ...)
+  log[#log + 1] = ok and line or fmt
+  while #log > 300 do table.remove(log, 1) end
+end
+UI.GLog = GLog
+local function ModelInfo(m)
+  local fid = m.GetModelFileID and select(2, pcall(m.GetModelFileID, m))
+  local a = m.GetAlpha and m:GetAlpha() or -1
+  return string.format("file=%s alpha=%.2f vis=%s", tostring(fid), a or -1, tostring(m:IsVisible() and true or false))
+end
 -- Try an item on the model; the client may still be loading the item
 -- (reason 3 = data pending): a few retries while it is still wanted.
 function UI:GearTryOn(id, inv, tries)
@@ -3055,10 +3073,12 @@ function UI:GearDress()
   m.token = (m.token or 0) + 1
   local token = m.token
   m.want = {}
+  GLog("dress token=%d unitSet=%s %s", token, tostring(m.unitSet and true or false), ModelInfo(m))
   -- Your item in a slot; still loading (3 = data pending): tried again.
   local function wear(inv, link, tries)
     if m.token ~= token or self.gearState.pinned[inv] or (m.want and m.want[inv]) then return end
     local ok, res = pcall(m.TryOn, m, link, GearHand(inv))
+    GLog("  wear inv=%d try=%d ok=%s res=%s", inv, tries, tostring(ok), tostring(res))
     if ok and res == 3 and tries < 8 and C_Timer then
       C_Timer.After(0.4, function() wear(inv, link, tries + 1) end)
     end
@@ -3073,6 +3093,8 @@ function UI:GearDress()
   -- fallback may have dressed a model still loading: it came out in the
   -- player's transmog, our items only a moment later, with a hitch).
   local function apply(loaded)
+    GLog("apply token=%d now=%d loaded=%s applied=%s %s", token, m.token or 0, tostring(loaded and true or false),
+      tostring(m.applied == token), ModelInfo(m))
     if m.token ~= token or (m.applied == token and not loaded) then return end
     m.applied = token
     pcall(m.Undress, m)
@@ -3080,10 +3102,10 @@ function UI:GearDress()
     for inv, id in pairs(self.gearState.pinned) do self:GearPreview(id, inv) end
     -- Once more a moment later: pieces the model was still loading when they
     -- were put on (legs and boots came out bare) go on now.
-    if C_Timer then C_Timer.After(1.5, function() if m.token == token then equipped() end end) end
+    if C_Timer then C_Timer.After(1.5, function() if m.token == token then GLog("second pass token=%d %s", token, ModelInfo(m)); equipped() end end) end
     pcall(m.SetFacing, m, m.facing or 0)
     if C_Timer then
-      C_Timer.After(0.15, function() if m.token == token then m:SetAlpha(1) end end)
+      C_Timer.After(0.15, function() if m.token == token then m:SetAlpha(1); GLog("shown token=%d %s", token, ModelInfo(m)) end end)
     else
       m:SetAlpha(1)
     end
@@ -3099,6 +3121,7 @@ function UI:GearDress()
     apply(true)
   end
   m.unitSet = true
+  GLog("SetUnit token=%d", token)
   pcall(m.SetUnit, m, "player")
   -- the model never told it has loaded: dress it anyway, a while later
   if C_Timer then C_Timer.After(3, apply) end
@@ -3185,8 +3208,9 @@ local function NewGearModel(parent)
   m:SetScript("OnMouseUp", stop)
   -- The unit stays set while hidden: opening the tab again only dresses the
   -- model again, it does not load the whole character anew (a hitch).
-  m:SetScript("OnHide", function(self) stop(self) end)
-  m:SetScript("OnModelLoaded", function(self) if self.onLoaded then self.onLoaded() end end)
+  m:SetScript("OnHide", function(self) stop(self); UI.GLog("model hidden") end)
+  m:SetScript("OnShow", function(self) UI.GLog("model shown (frame) alpha=%.2f", self:GetAlpha() or -1) end)
+  m:SetScript("OnModelLoaded", function(self) UI.GLog("OnModelLoaded token=%s", tostring(self.token)); if self.onLoaded then self.onLoaded() end end)
   return m
 end
 

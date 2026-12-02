@@ -368,6 +368,11 @@ SlashCmdList.PETSKILLSCOUT = function(msg)
         if PSS.Gear and PSS.Gear.Why then PSS.Gear:Why(rawMsg:match("(|c.-|r)") or rawMsg:match("(|H.-|h)")) end
         return
     end
+    if msg == "gearlog" then
+        if PetSkillScoutDB then PetSkillScoutDB.gearModelLog = {} end
+        PSS:Print("gear model log cleared: open the Gear tab, then /reload")
+        return
+    end
     if msg == "spellbar" then
         if PSS.SpellBar then PSS.SpellBar:Print() end
         return

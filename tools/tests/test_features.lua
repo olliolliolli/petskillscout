@@ -823,6 +823,10 @@ try("gear armory", function()
   m.scripts.OnHide(m)
   UI:GearDress()
   ok(units == 0 and #tried >= 3, "opening the tab again does not load the character anew")
+  local log = PetSkillScoutDB.gearModelLog or {}
+  local seen = {}
+  for _, l in ipairs(log) do for _, k in ipairs({"dress", "SetUnit", "apply", "wear"}) do if l:find(k, 1, true) then seen[k] = true end end end
+  ok(seen.dress and seen.SetUnit and seen.apply and seen.wear, "the gear model log records dress, SetUnit, apply and wear")
   m.SetUnit = nil
   -- An item still loading (data pending) is put on again until it is there.
   tried = {}
