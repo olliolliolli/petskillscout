@@ -3045,7 +3045,9 @@ function UI:GearPreview(id, inv)
   m.want[inv] = id
   self:GearTryOn(id, inv)
 end
--- A slot back to what is kept there: the kept item, else your own one.
+-- A slot back to what is kept there: the kept item, else your own look
+-- (with your transmog): the model is dressed as you look again and every
+-- other kept item goes back on.
 function UI:GearRevert(inv)
   local m = self.gearModel
   if not (m and inv) then return end
@@ -3053,20 +3055,13 @@ function UI:GearRevert(inv)
   if keep then self:GearPreview(keep, inv) return end
   m.want = m.want or {}
   m.want[inv] = nil
-  local link = PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", inv))
-  if type(link) == "string" then
-    pcall(m.TryOn, m, link, GearHand(inv))
-  else
-    pcall(m.UndressSlot, m, inv)
-  end
+  pcall(m.Dress, m)
+  for i, id in pairs(self.gearState.pinned) do self:GearPreview(id, i) end
 end
--- Your character as you are, then every kept item.
--- The model loads in the background: the unit is set once per showing, the
--- gear goes on when the model has loaded (OnModelLoaded, or after 1 s), and
--- the model stays hidden until then - no flicker of half-loaded gear.
--- Your equipped items are put on one by one (exactly what you wear, also
--- a hidden helmet), then every kept item.
-local GEAR_DRESS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16, 17, 18, 19}
+-- Your character as you look in the game (with your transmog), then every
+-- kept item. The game dresses the model itself (auto-dress, as in the
+-- character window); the unit is set once, the model is dressed when it has
+-- loaded (OnModelLoaded, or after 3 s) and shown once its geometry is ready.
 function UI:GearDress()
   local m = self.gearModel
   if not m then return end
@@ -3074,41 +3069,27 @@ function UI:GearDress()
   local token = m.token
   m.want = {}
   GLog("dress token=%d unitSet=%s %s", token, tostring(m.unitSet and true or false), ModelInfo(m))
-  -- Your item in a slot; still loading (3 = data pending): tried again.
-  local function wear(inv, link, tries)
-    if m.token ~= token or self.gearState.pinned[inv] or (m.want and m.want[inv]) then return end
-    local ok, res = pcall(m.TryOn, m, link, GearHand(inv))
-    GLog("  wear inv=%d try=%d ok=%s res=%s", inv, tries, tostring(ok), tostring(res))
-    if ok and res == 3 and tries < 8 and C_Timer then
-      C_Timer.After(0.4, function() wear(inv, link, tries + 1) end)
-    end
-  end
-  local function equipped()
-    for _, inv in ipairs(GEAR_DRESS) do
-      local link = PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", inv))
-      if type(link) == "string" then wear(inv, link, 0) end
-    end
+  local function kept()
+    for inv, id in pairs(self.gearState.pinned) do self:GearPreview(id, inv) end
   end
   -- loaded = the model told it has loaded: always dress it then (the late
-  -- fallback may have dressed a model still loading: it came out in the
-  -- player's transmog, our items only a moment later, with a hitch).
+  -- fallback may have dressed a model still loading).
   local function apply(loaded)
     GLog("apply token=%d now=%d loaded=%s applied=%s %s", token, m.token or 0, tostring(loaded and true or false),
       tostring(m.applied == token), ModelInfo(m))
     if m.token ~= token or (m.applied == token and not loaded) then return end
     m.applied = token
     m:SetAlpha(0) -- hidden while it is dressed (it was visible on a new showing)
-    pcall(m.Undress, m)
-    equipped()
-    for inv, id in pairs(self.gearState.pinned) do self:GearPreview(id, inv) end
-    -- Once more a moment later: pieces the model was still loading when they
-    -- were put on (legs and boots came out bare) go on now.
-    if C_Timer then C_Timer.After(1, function() if m.token == token then GLog("second pass token=%d %s", token, ModelInfo(m)); equipped() end end) end
+    pcall(m.Dress, m) -- as you look, with your transmog
+    kept()
+    -- Kept pieces the model was still loading go on again a moment later.
+    if C_Timer and next(self.gearState.pinned) then
+      C_Timer.After(1, function() if m.token == token then GLog("second pass token=%d", token); kept() end end)
+    end
     pcall(m.SetFacing, m, m.facing or 0)
-    -- Shown once its geometry is ready with our items on (the game's own
-    -- wardrobe waits for IsGeoReady too), plus a moment for the textures;
-    -- at the latest after 2.5 s. Until then it came out bare, the armour
-    -- appearing piece by piece.
+    -- Shown once its geometry is ready (the game's own wardrobe waits for
+    -- IsGeoReady too), plus a moment for the textures; at the latest after
+    -- 2.5 s - not bare, not piece by piece.
     local waited = 0
     local function reveal()
       if m.token ~= token then return end
@@ -3203,10 +3184,9 @@ end
 local function NewGearModel(parent)
   local m = CreateFrame("DressUpModel", nil, parent)
   m.facing = 0
-  -- No auto-dress (as the game's own Wardrobe Sets model, Blizzard_Wardrobe_Sets.lua):
-  -- SetUnit would dress the model in the player's look with the transmog,
-  -- loaded after our items and over them (and again on every showing).
-  if m.SetAutoDress then pcall(m.SetAutoDress, m, false); m.pssNoAutoDress = true end
+  -- The game dresses the model as the player looks, with the transmog
+  -- (auto-dress, as the character window); the addon only adds kept items.
+  if m.SetAutoDress then pcall(m.SetAutoDress, m, true); m.pssAutoDress = true end
   m:EnableMouse(true)
   local function turn(self)
     if self.dragX and GetCursorPosition then

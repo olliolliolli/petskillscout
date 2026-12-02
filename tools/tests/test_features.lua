@@ -797,40 +797,48 @@ try("gear armory", function()
   ok(UI.gearState.pinned[1] == 16846 and UI.gearState.pinned[5] == 16845, "Set puts every piece on the model")
   UI:GearResetModel()
   ok(next(UI.gearState.pinned) == nil, "Reset takes everything off")
-  -- Opening the tab: the model loads first, then exactly your items go on.
+  -- Opening the tab: the model loads, the game dresses it as you look (with
+  -- your transmog); the addon puts only kept items on over it.
+  local dressed = 0
+  m.Dress = function() dressed = dressed + 1 end
   tried = {}
   MOCK.equipped[1] = "item:16846"
   m.unitSet = nil
   UI:GearDress()
-  ok(#tried == 0 and type(m.onLoaded) == "function", "no gear put on before the model has loaded")
+  ok(dressed == 0 and type(m.onLoaded) == "function", "nothing is done before the model has loaded")
   m.onLoaded()
-  ok(#tried == 1 and tried[1] == "item:16846", "your equipped item goes on once the model is loaded")
+  ok(dressed == 1 and #tried == 0, "loaded: dressed as you look (transmog), your items are not put on over it")
   m.onLoaded()
-  ok(#tried == 1, "loaded twice (event and timer): the gear goes on once")
-  -- The fallback timer dressed a model still loading (it showed the transmog):
-  -- when the model then loads, the gear goes on again.
-  tried = {}
+  ok(dressed == 1, "loaded twice (event and timer): dressed once")
+  UI.gearState.pinned[1] = 16846
+  UI:GearDress()
+  ok(dressed == 2 and tried[1] and tried[1]:find("16846", 1, true), "a kept item goes on over your look")
+  UI.gearState.pinned = {}
+  UI:GearRevert(1)
+  ok(dressed == 3, "a slot back: your own look again")
+  -- The fallback dressed a model still loading: when it loads, dressed again.
   MOCK.timers = {}
   m.unitSet = nil
+  local before = dressed
   UI:GearDress()
   MOCK.RunTimers()
-  local early = #tried
+  local early = dressed
   m.onLoaded()
-  ok(early >= 1 and #tried == early + 1, "loaded after the fallback: dressed again (" .. early .. ", " .. #tried .. ")")
+  ok(early == before + 1 and dressed == early + 1, "loaded after the fallback: dressed again (" .. before .. ", " .. early .. ", " .. dressed .. ")")
   -- Hidden and shown again: no new SetUnit (no reload of the character).
   local units = 0
   m.SetUnit = function() units = units + 1 end
   m.scripts.OnHide(m)
   UI:GearDress()
-  ok(units == 0 and #tried >= 3, "opening the tab again does not load the character anew")
-  ok(m.pssNoAutoDress == true, "the model does not dress itself in the player's transmog (SetAutoDress false)")
+  ok(units == 0 and dressed == early + 2, "opening the tab again does not load the character anew")
+  ok(m.pssAutoDress == true, "the game dresses the model as you look (auto-dress, with your transmog)")
   -- Shown only when its geometry is ready (not bare, armour coming piece by piece).
   local geo = false
   m.IsGeoReady = function() return geo end
   MOCK.timers = {}
   UI:GearDress()
   ok(m:GetAlpha() == 0, "dressed again on a new showing: hidden while it is dressed")
-  for _ = 1, 6 do local t = MOCK.timers; MOCK.timers = {}; for _, fn in ipairs(t) do fn() end end
+  for _ = 1, 6 do local tm = MOCK.timers; MOCK.timers = {}; for _, fn in ipairs(tm) do fn() end end
   ok(m:GetAlpha() == 0, "geometry not ready (0.6 s): still hidden")
   geo = true
   for _ = 1, 10 do MOCK.RunTimers() end
@@ -838,18 +846,20 @@ try("gear armory", function()
   m.IsGeoReady = nil
   local log = PetSkillScoutDB.gearModelLog or {}
   local seen = {}
-  for _, l in ipairs(log) do for _, k in ipairs({"dress", "SetUnit", "apply", "wear"}) do if l:find(k, 1, true) then seen[k] = true end end end
-  ok(seen.dress and seen.SetUnit and seen.apply and seen.wear, "the gear model log records dress, SetUnit, apply and wear")
+  for _, l in ipairs(log) do for _, k in ipairs({"dress", "SetUnit", "apply", "shown"}) do if l:find(k, 1, true) then seen[k] = true end end end
+  ok(seen.dress and seen.SetUnit and seen.apply and seen.shown, "the gear model log records dress, SetUnit, apply and shown")
   m.SetUnit = nil
-  -- An item still loading (data pending) is put on again until it is there.
+  -- A kept item still loading (data pending) is put on again until it is there.
   tried = {}
   local answers = {3, 3, 0}
   m.TryOn = function(_, link) tried[#tried + 1] = link; return table.remove(answers, 1) or 0 end
+  UI.gearState.pinned[1] = 16846
   MOCK.timers = {}
-  m.unitSet = nil
-  UI:GearDress(); m.onLoaded()
+  UI:GearDress()
   for _ = 1, 4 do MOCK.RunTimers() end
-  ok(#tried >= 3 and tried[3] == "item:16846", "a piece still loading is tried again (" .. #tried .. " tries)")
+  ok(#tried >= 3 and tried[3]:find("16846", 1, true), "a kept piece still loading is tried again (" .. #tried .. " tries)")
+  UI.gearState.pinned = {}
+  m.Dress = nil
   MOCK.equipped[1] = nil
   G.SetOf, G.SetItems, G.SlotList = oldSetOf, oldSetItems, oldList
   UI.gearState.slot = nil
