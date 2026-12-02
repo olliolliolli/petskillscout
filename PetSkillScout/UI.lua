@@ -3069,8 +3069,11 @@ function UI:GearDress()
       if type(link) == "string" then wear(inv, link, 0) end
     end
   end
-  local function apply()
-    if m.token ~= token or m.applied == token then return end
+  -- loaded = the model told it has loaded: always dress it then (the late
+  -- fallback may have dressed a model still loading: it came out in the
+  -- player's transmog, our items only a moment later, with a hitch).
+  local function apply(loaded)
+    if m.token ~= token or (m.applied == token and not loaded) then return end
     m.applied = token
     pcall(m.Undress, m)
     equipped()
@@ -3090,10 +3093,15 @@ function UI:GearDress()
     return
   end
   m:SetAlpha(0)
-  m.onLoaded = apply
+  m.onLoaded = function()
+    if m.loadedFor == token then return end -- once per showing
+    m.loadedFor = token
+    apply(true)
+  end
   m.unitSet = true
   pcall(m.SetUnit, m, "player")
-  if C_Timer then C_Timer.After(1, apply) end
+  -- the model never told it has loaded: dress it anyway, a while later
+  if C_Timer then C_Timer.After(3, apply) end
 end
 function UI:GearResetModel()
   self.gearState.pinned = {}
@@ -3175,7 +3183,9 @@ local function NewGearModel(parent)
   end)
   local function stop(self) self.dragX = nil; self:SetScript("OnUpdate", nil) end
   m:SetScript("OnMouseUp", stop)
-  m:SetScript("OnHide", function(self) stop(self); self.unitSet = nil end)
+  -- The unit stays set while hidden: opening the tab again only dresses the
+  -- model again, it does not load the whole character anew (a hitch).
+  m:SetScript("OnHide", function(self) stop(self) end)
   m:SetScript("OnModelLoaded", function(self) if self.onLoaded then self.onLoaded() end end)
   return m
 end

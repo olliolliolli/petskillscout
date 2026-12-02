@@ -807,6 +807,23 @@ try("gear armory", function()
   ok(#tried == 1 and tried[1] == "item:16846", "your equipped item goes on once the model is loaded")
   m.onLoaded()
   ok(#tried == 1, "loaded twice (event and timer): the gear goes on once")
+  -- The fallback timer dressed a model still loading (it showed the transmog):
+  -- when the model then loads, the gear goes on again.
+  tried = {}
+  MOCK.timers = {}
+  m.unitSet = nil
+  UI:GearDress()
+  MOCK.RunTimers()
+  local early = #tried
+  m.onLoaded()
+  ok(early >= 1 and #tried == early + 1, "loaded after the fallback: dressed again (" .. early .. ", " .. #tried .. ")")
+  -- Hidden and shown again: no new SetUnit (no reload of the character).
+  local units = 0
+  m.SetUnit = function() units = units + 1 end
+  m.scripts.OnHide(m)
+  UI:GearDress()
+  ok(units == 0 and #tried >= 3, "opening the tab again does not load the character anew")
+  m.SetUnit = nil
   -- An item still loading (data pending) is put on again until it is there.
   tried = {}
   local answers = {3, 3, 0}
