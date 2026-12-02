@@ -1728,6 +1728,8 @@ function UI:ApplyTheme()
     end
   end
   if self.feedButton then self:StyleFeedOverlay() end
+  -- the tabs' start depends on the theme's title
+  if frame and self.chipText and self.tabs then pcall(self.RefreshHeader, self) end
   if PSS.ModelPreview and PSS.ModelPreview.ApplyTheme then PSS.ModelPreview:ApplyTheme() end
   if PSS.Skin then PSS.Skin:Refresh() end
   if PSS.Layout then PSS.Layout:Apply() end
@@ -1781,9 +1783,13 @@ function UI:RefreshHeader()
   -- 1000 - 36 - 32.
   local CHIP_RIGHT = 1000 - 36 - 32
   local TAB_RIGHT = CHIP_RIGHT - 10 - 150 - netRoom
+  -- The tabs start right after the title (Moonglade: after the title's plate).
+  local d = Deco()
+  local TAB_X = d.titlePlate and (d.titleX + 144 + 4) or 204
+  UI.TAB_X = TAB_X
   local widths, x
   for size = 14, 10, -1 do
-    widths, x = {}, 204
+    widths, x = {}, TAB_X
     local pad, minW = size >= 13 and 22 or 14, size >= 13 and 80 or 56
     for i, tab in ipairs(self.tabs) do
       tab:SetText(L(tab.key))
@@ -1795,7 +1801,7 @@ function UI:RefreshHeader()
     end
     if x <= TAB_RIGHT then break end
   end
-  x = 204
+  x = TAB_X
   for i, tab in ipairs(self.tabs) do
     tab:SetWidth(widths[i])
     tab:ClearAllPoints()

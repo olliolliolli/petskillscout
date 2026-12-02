@@ -894,6 +894,10 @@ try("theme details", function()
       end
       ok(plates == (theme == "moonglade" and #UI.tabs or 0) and gold <= 1, theme .. ": plates on the tabs only in Moonglade (" .. plates .. ")")
       ok((UI.title.font == "Fonts\\FRIZQT__.TTF") == (theme == "moonglade"), theme .. ": the Warcraft III letters of the title only in Moonglade")
+      do -- the first tab starts after the title (Moonglade: after its plate, 84 + 144)
+        local p = UI.tabs[1].points[#UI.tabs[1].points]
+        ok(p and p[4] >= (theme == "moonglade" and 84 + 144 or 204), theme .. ": the first tab clears the title (x " .. tostring(p and p[4]) .. ")")
+      end
       if theme == "moonglade" then
         ok(UI.title.fontSize <= 16 and UI.title:GetStringWidth() <= 126, "the title fits its plate (size " .. tostring(UI.title.fontSize) .. ")")
         ok(not UI.corners.TOPRIGHT.shown, "no emblem over the close button (top right)")
