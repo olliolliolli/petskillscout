@@ -206,6 +206,18 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.224
+- Gear: an armory view (your character with every slot, the best items for each slot at your level,
+  try them on the model, whole sets; a slot dropdown). Only WoW Forever items, no other classes' set
+  pieces, raid items hidden while raids are closed, items the server does not have are left out.
+- Window themes: each theme has its own look; new Hunter's Camp theme; WoW theme = a painted tavern
+  with a living hearth and candles; Moonglade = night elves of Warcraft III (painted grove with
+  flowing waterfalls, a frame of twisted branches, Warcraft III buttons and title, readable texts);
+  Journal = a forest at dusk. A header button turns the theme animations on (off by default).
+- Fixed: header chips over the tabs; the world map opening under the window; map buttons in gamepad
+  mode; addon buttons jumping onto the minimap after login. Rhok'delar chain also needs Onyxia.
+- Data update 2026-12-01: AllTheThings commit a6c340c; hidden tracking entries are no longer quests.
+
 3.7.223
 - Gear: attack power is counted only when the item itself shows it. Strength (no use for a hunter's
   shots) and a wrong entry in the item data could make an item look like an upgrade (Warbear Woolies
