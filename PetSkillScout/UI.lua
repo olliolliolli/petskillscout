@@ -3080,8 +3080,10 @@ function UI:GearDress()
     if m.token ~= token or (m.applied == token and not loaded) then return end
     m.applied = token
     m:SetAlpha(0) -- hidden while it is dressed (it was visible on a new showing)
+    local a0 = debugprofilestop and debugprofilestop() or 0
     pcall(m.Dress, m) -- as you look, with your transmog
     kept()
+    GLog("dressed token=%d ms=%.1f", token, (debugprofilestop and debugprofilestop() or 0) - a0)
     -- Kept pieces the model was still loading go on again a moment later.
     if C_Timer and next(self.gearState.pinned) then
       C_Timer.After(1, function() if m.token == token then GLog("second pass token=%d", token); kept() end end)
@@ -3116,7 +3118,9 @@ function UI:GearDress()
   end
   m.unitSet = true
   GLog("SetUnit token=%d", token)
+  local s0 = debugprofilestop and debugprofilestop() or 0
   pcall(m.SetUnit, m, "player", false)
+  GLog("SetUnit done ms=%.1f", (debugprofilestop and debugprofilestop() or 0) - s0)
   -- the model never told it has loaded: dress it anyway, a while later
   if C_Timer then C_Timer.After(3, apply) end
 end
@@ -3581,8 +3585,10 @@ local function GearFillRow(row, e, st, mode)
 end
 
 -- reuse: only the view changed (scroll, slot, kept items), not the data.
+local function Ms() return debugprofilestop and debugprofilestop() or 0 end
 function UI:UpdateGear(reuse)
   if not self.gearRows then return end
+  local t0 = Ms()
   local G = PSS.Gear
   local st = self.gearState
   local spec = G:Spec()
@@ -3607,8 +3613,10 @@ function UI:UpdateGear(reuse)
 
   local key = mode .. ":" .. spec
   if not (reuse and self.gearCache and self.gearCache.key == key) then
+    local t1 = Ms()
     local l, u = G:Overview(mode, spec)
     self.gearCache = {key = key, lists = l, ups = u}
+    UI.GLog("overview %s ms=%.1f", key, Ms() - t1)
   end
   local lists, ups = self.gearCache.lists, self.gearCache.ups
   -- Equipment changed: the model follows (kept items stay on).
@@ -3690,6 +3698,7 @@ function UI:UpdateGear(reuse)
   for _, row in ipairs(self.gearRows) do
     if row.entry and GameTooltip.IsOwned and GameTooltip:IsOwned(row) then GearTooltip(row) end
   end
+  UI.GLog("update gear reuse=%s ms=%.1f", tostring(reuse and true or false), Ms() - t0)
 end
 
 ---------------------------------------------------------------------------
