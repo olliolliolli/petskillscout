@@ -3122,7 +3122,7 @@ function UI:GearDress()
   end
   m.unitSet = true
   GLog("SetUnit token=%d", token)
-  pcall(m.SetUnit, m, "player")
+  pcall(m.SetUnit, m, "player", false)
   -- the model never told it has loaded: dress it anyway, a while later
   if C_Timer then C_Timer.After(3, apply) end
 end
@@ -3190,6 +3190,10 @@ end
 local function NewGearModel(parent)
   local m = CreateFrame("DressUpModel", nil, parent)
   m.facing = 0
+  -- No auto-dress (as the game's own Wardrobe Sets model, Blizzard_Wardrobe_Sets.lua):
+  -- SetUnit would dress the model in the player's look with the transmog,
+  -- loaded after our items and over them (and again on every showing).
+  if m.SetAutoDress then pcall(m.SetAutoDress, m, false); m.pssNoAutoDress = true end
   m:EnableMouse(true)
   local function turn(self)
     if self.dragX and GetCursorPosition then

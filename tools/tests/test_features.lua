@@ -823,6 +823,7 @@ try("gear armory", function()
   m.scripts.OnHide(m)
   UI:GearDress()
   ok(units == 0 and #tried >= 3, "opening the tab again does not load the character anew")
+  ok(m.pssNoAutoDress == true, "the model does not dress itself in the player's transmog (SetAutoDress false)")
   local log = PetSkillScoutDB.gearModelLog or {}
   local seen = {}
   for _, l in ipairs(log) do for _, k in ipairs({"dress", "SetUnit", "apply", "wear"}) do if l:find(k, 1, true) then seen[k] = true end end end
