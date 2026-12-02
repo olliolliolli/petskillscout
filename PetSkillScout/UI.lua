@@ -92,7 +92,8 @@ local DECO = {
     -- every corner (texture, size, x, y of its corner), the crescent instead
     -- of the logo
     branch = "MoongladeBranch", branchW = BRANCH_W, titleX = 84, titleSize = 16, titlePlate = "MoongladeButton", noLogo = true,
-    emblems = {TOPLEFT = {"MoongladeMoon", 100, -20, 30}, TOPRIGHT = {"MoongladeKnot", 60, 14, 14},
+    -- (no emblem top right: the close button is there)
+    emblems = {TOPLEFT = {"MoongladeMoon", 100, -20, 30}, TOPRIGHT = false,
       BOTTOMLEFT = {"MoongladeRune", 88, -24, -22}, BOTTOMRIGHT = {"MoongladeRune", 88, 24, -22}}},
   classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8,
     glass = 0.84, tavern = true},
@@ -1472,7 +1473,9 @@ function UI:Create()
       L = {"TOPLEFT", "BOTTOMLEFT", -1}, R = {"TOPRIGHT", "BOTTOMRIGHT", 1}}) do
     local t = self.decoCorners:CreateTexture(nil, "OVERLAY", nil, -1)
     local horiz = side == "T" or side == "B"
-    local out = BRANCH_W / 2 - 3 -- the branch sits on the edge, a little outside
+    -- the branch lies mostly outside the window: only 12 px inside, so the
+    -- close button and the content next to the edges stay clear
+    local out = BRANCH_W - 12
     if horiz then
       t:SetPoint(def[1], frame, def[1], -8, def[3] * out)
       t:SetPoint(def[2], frame, def[2], 8, def[3] * out)
@@ -1653,6 +1656,14 @@ function UI:ApplyTheme()
       self.titlePlate:ClearAllPoints()
       self.titlePlate:SetSize(144, 30)
       self.titlePlate:SetPoint("LEFT", self.header, "LEFT", d0.titleX, -8)
+      -- Friz Quadrata is wide: the size steps down until the name fits the plate
+      self.title:SetWidth(0)
+      for size = d0.titleSize or 16, 10, -1 do
+        self.title:SetFont(d0.titleFont or FONT, size, "")
+        local w = (self.title.GetUnboundedStringWidth and self.title:GetUnboundedStringWidth()) or self.title:GetStringWidth() or 0
+        self.title.pssFitSize = size
+        if w <= 126 then break end
+      end
       self.title:SetWidth(134)
       self.title:SetJustifyH("CENTER")
       self.title:SetPoint("CENTER", self.titlePlate, "CENTER", 0, 0)
@@ -1713,7 +1724,7 @@ function UI:ApplyTheme()
         t:SetPoint(pt, frame, pt, CORNER_OUT[pt][1] * 6, CORNER_OUT[pt][2] * 6)
       end
       -- The classic theme's medallion sits in the top left corner.
-      Show(t, not (pt == "TOPLEFT" and d.noTopLeft))
+      Show(t, not (pt == "TOPLEFT" and d.noTopLeft) and not (d.emblems and not e))
     end
   end
   if self.feedButton then self:StyleFeedOverlay() end

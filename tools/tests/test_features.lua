@@ -894,6 +894,12 @@ try("theme details", function()
       end
       ok(plates == (theme == "moonglade" and #UI.tabs or 0) and gold <= 1, theme .. ": plates on the tabs only in Moonglade (" .. plates .. ")")
       ok((UI.title.font == "Fonts\\FRIZQT__.TTF") == (theme == "moonglade"), theme .. ": the Warcraft III letters of the title only in Moonglade")
+      if theme == "moonglade" then
+        ok(UI.title.fontSize <= 16 and UI.title:GetStringWidth() <= 126, "the title fits its plate (size " .. tostring(UI.title.fontSize) .. ")")
+        ok(not UI.corners.TOPRIGHT.shown, "no emblem over the close button (top right)")
+        local r = UI.branches.R.points[1]
+        ok(r and r[4] == 40 - 12, "the right branch is only 12 px inside the window (" .. tostring(r and r[4]) .. ")")
+      end
       local tp = UI.titlePlate
       ok((tp and tp.shown and true or false) == (theme == "moonglade") and (theme ~= "moonglade" or exists(tp.texture)), theme .. ": the title's plate only in Moonglade")
     end
