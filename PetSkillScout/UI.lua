@@ -3097,18 +3097,31 @@ function UI:GearDress()
       tostring(m.applied == token), ModelInfo(m))
     if m.token ~= token or (m.applied == token and not loaded) then return end
     m.applied = token
+    m:SetAlpha(0) -- hidden while it is dressed (it was visible on a new showing)
     pcall(m.Undress, m)
     equipped()
     for inv, id in pairs(self.gearState.pinned) do self:GearPreview(id, inv) end
     -- Once more a moment later: pieces the model was still loading when they
     -- were put on (legs and boots came out bare) go on now.
-    if C_Timer then C_Timer.After(1.5, function() if m.token == token then GLog("second pass token=%d %s", token, ModelInfo(m)); equipped() end end) end
+    if C_Timer then C_Timer.After(1, function() if m.token == token then GLog("second pass token=%d %s", token, ModelInfo(m)); equipped() end end) end
     pcall(m.SetFacing, m, m.facing or 0)
-    if C_Timer then
-      C_Timer.After(0.15, function() if m.token == token then m:SetAlpha(1); GLog("shown token=%d %s", token, ModelInfo(m)) end end)
-    else
-      m:SetAlpha(1)
+    -- Shown once its geometry is ready with our items on (the game's own
+    -- wardrobe waits for IsGeoReady too), plus a moment for the textures;
+    -- at the latest after 2.5 s. Until then it came out bare, the armour
+    -- appearing piece by piece.
+    local waited = 0
+    local function reveal()
+      if m.token ~= token then return end
+      local ready = not m.IsGeoReady or (select(2, pcall(m.IsGeoReady, m)) == true)
+      if (ready and waited >= 0.3) or waited >= 2.5 or not C_Timer then
+        m:SetAlpha(1)
+        GLog("shown token=%d waited=%.1f geo=%s %s", token, waited, tostring(ready), ModelInfo(m))
+        return
+      end
+      waited = waited + 0.1
+      C_Timer.After(0.1, reveal)
     end
+    reveal()
   end
   if m.unitSet then
     apply()

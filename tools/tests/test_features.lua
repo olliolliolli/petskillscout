@@ -824,6 +824,18 @@ try("gear armory", function()
   UI:GearDress()
   ok(units == 0 and #tried >= 3, "opening the tab again does not load the character anew")
   ok(m.pssNoAutoDress == true, "the model does not dress itself in the player's transmog (SetAutoDress false)")
+  -- Shown only when its geometry is ready (not bare, armour coming piece by piece).
+  local geo = false
+  m.IsGeoReady = function() return geo end
+  MOCK.timers = {}
+  UI:GearDress()
+  ok(m:GetAlpha() == 0, "dressed again on a new showing: hidden while it is dressed")
+  for _ = 1, 6 do local t = MOCK.timers; MOCK.timers = {}; for _, fn in ipairs(t) do fn() end end
+  ok(m:GetAlpha() == 0, "geometry not ready (0.6 s): still hidden")
+  geo = true
+  for _ = 1, 10 do MOCK.RunTimers() end
+  ok(m:GetAlpha() == 1, "geometry ready: shown")
+  m.IsGeoReady = nil
   local log = PetSkillScoutDB.gearModelLog or {}
   local seen = {}
   for _, l in ipairs(log) do for _, k in ipairs({"dress", "SetUnit", "apply", "wear"}) do if l:find(k, 1, true) then seen[k] = true end end end

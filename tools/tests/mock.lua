@@ -61,7 +61,8 @@ local function newObj(kind)
   mt.m_GetCenter = function() return 100, 100 end
   mt.m_GetScale = function() return 1 end
   mt.m_GetEffectiveScale = function() return 1 end
-  mt.m_GetAlpha = function() return 1 end
+  mt.m_GetAlpha = function(self) return self.alpha or 1 end
+  mt.m_SetAlpha = function(self, a) self.alpha = a end
   mt.m_GetValue = function() return 0 end
   mt.m_GetChildren = function() return end
   mt.m_GetRegions = function() return end
