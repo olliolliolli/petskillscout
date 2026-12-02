@@ -1523,6 +1523,24 @@ function UI:Create()
   rep:SetScript("OnEnter", function(b) GameTooltip:SetOwner(b, "ANCHOR_BOTTOM"); GameTooltip:SetText(L("reportBtn")); GameTooltip:Show() end)
   rep:SetScript("OnLeave", function() GameTooltip:Hide() end)
   self.reportButton = rep
+  -- Theme animations (fire, water, moonlight, stars) on / off, right in the
+  -- header so it is found at once; off by default (PetSkillScoutDB.themeAnim).
+  local an = CreateFrame("Button", nil, header)
+  an:SetSize(26, 26); an:SetPoint("RIGHT", rep, "LEFT", -6, 0)
+  an.icon = an:CreateTexture(nil, "ARTWORK")
+  an.icon:SetAllPoints(an)
+  an.icon:SetTexture("Interface\\Icons\\Spell_Nature_Starfall")
+  an.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  an.edges = Border(an, C.border)
+  local anHl = Solid(an, "HIGHLIGHT", C.gold, 0.2)
+  anHl:SetAllPoints(an)
+  an:SetScript("OnClick", function(b)
+    PetSkillScoutDB.themeAnim = not UI:AnimOn()
+    UI:ApplyAnim()
+    if GameTooltip and GameTooltip:IsOwned(b) then b:GetScript("OnEnter")(b) end
+  end)
+  SetTip(an, function() return L(UI:AnimOn() and "themeAnimOn" or "themeAnimOff") end)
+  self.animButton = an
   -- Network chip: hunters online, or a bright "Connect" when not connected.
   -- Joining a channel needs a secure click, so the chip opens the existing
   -- connect prompt right under itself (nothing protected lives in this window).
@@ -1562,7 +1580,7 @@ function UI:Create()
   -- Character chip (click: refresh position / zone).
   self.chip = CreateFrame("Button", nil, header)
   self.chip:SetHeight(26)
-  self.chip:SetPoint("RIGHT", self.reportButton, "LEFT", -10, 0)
+  self.chip:SetPoint("RIGHT", self.animButton, "LEFT", -10, 0)
   self.netChip:SetPoint("RIGHT", self.chip, "LEFT", -6, 0)
   local chipBg = Solid(self.chip, "BACKGROUND", C.deep)
   chipBg:SetAllPoints(self.chip)
@@ -1671,11 +1689,7 @@ function UI:ApplyTheme()
     -- The header lets the picture through (the moon over Moonglade).
     if not tex then self.headerFill:SetAlpha(d.header or 1) end
     Show(self.ribbon, d.ribbon and true or false)
-    self:SkyOn(d.sky and true or false)
-    self:EmbersOn(d.embers and true or false)
-    self:ForestOn(d.forest and true or false)
-    self:LakeOn(d.lake and true or false)
-    self:TavernOn(d.tavern and true or false)
+    self:ApplyAnim()
     self:GearNative()
     self.headerSheen:SetVertexColor(1, 1, 1, d.sheen)
     Show(self.headerSheen, d.sheen > 0)
@@ -1708,6 +1722,25 @@ function UI:ApplyTheme()
   if PSS.Layout then PSS.Layout:Apply() end
 end
 
+-- Theme animations: only when the player turns them on (the header button).
+-- Off, the pictures stay still (the painted fire, falls, moon).
+function UI:AnimOn() return PetSkillScoutDB and PetSkillScoutDB.themeAnim == true or false end
+function UI:ApplyAnim()
+  if not frame then return end
+  local d, on = Deco(), self:AnimOn()
+  self:SkyOn(d.sky and on or false)
+  self:EmbersOn(d.embers and on or false)
+  self:ForestOn(d.forest and on or false)
+  self:LakeOn(d.lake and on or false)
+  self:TavernOn(d.tavern and on or false)
+  local b = self.animButton
+  if b then
+    if b.icon.SetDesaturated then b.icon:SetDesaturated(not on) end
+    b.icon:SetVertexColor(1, 1, 1, on and 1 or 0.55)
+    SetEdgeColor(b.edges, on and C.gold or C.border)
+  end
+end
+
 function UI:ShowView(name)
   if not frame then return end
   if name ~= "settings" then self.lastView = name end
@@ -1732,9 +1765,10 @@ function UI:RefreshHeader()
   -- width out of the tabs' room too.
   local netW = self:RefreshNetChip() or 0
   local netRoom = netW > 0 and (netW + 6) or 0
-  -- The report button (30 + 6) sits between the chip and the gear button:
-  -- the chip's right edge is at 1000 - 36.
-  local CHIP_RIGHT = 1000 - 36
+  -- The report button (30 + 6) and the animations button (26 + 6) sit
+  -- between the chip and the gear button: the chip's right edge is at
+  -- 1000 - 36 - 32.
+  local CHIP_RIGHT = 1000 - 36 - 32
   local TAB_RIGHT = CHIP_RIGHT - 10 - 150 - netRoom
   local widths, x
   for size = 14, 10, -1 do
@@ -1781,7 +1815,7 @@ function UI:RefreshHeader()
   if showChip then
     self.netChip:SetPoint("RIGHT", self.chip, "LEFT", -6, 0)
   else
-    self.netChip:SetPoint("RIGHT", self.reportButton, "LEFT", -10, 0)
+    self.netChip:SetPoint("RIGHT", self.animButton, "LEFT", -10, 0)
   end
 end
 

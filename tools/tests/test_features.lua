@@ -851,6 +851,7 @@ try("theme details", function()
     if f then f:close() end
     return f ~= nil
   end
+  PetSkillScoutDB.themeAnim = true -- the animations of each theme (the header button turns them on)
   for _, theme in ipairs({"journal", "moonglade", "classic", "blizzard", "campfire"}) do
     PetSkillScoutDB.theme = theme
     UI:ApplyTheme()
@@ -1040,6 +1041,27 @@ try("button bar keeps its buttons", function()
   ok(#rels == 2 and rels[2] == LY.bar, "button moved by its addon is put back into the bar at once")
   LY.barButtons[b] = nil
   LY.applied.minimap, LY.bar, LibStub, PetSkillScoutDB.skinMinimapBar = oldApplied, oldBar, oldLib, oldBarOpt
+end)
+
+try("theme animations: off by default, the header button turns them on", function()
+  local UI = PSS.UI
+  local oldTheme, oldAnim = PetSkillScoutDB.theme, PetSkillScoutDB.themeAnim
+  PetSkillScoutDB.theme, PetSkillScoutDB.themeAnim = "moonglade", nil
+  UI:ApplyTheme()
+  ok(UI.animButton ~= nil and UI.animButton.shown, "the animations button is in the window's header")
+  ok(not UI:AnimOn() and not (UI.moonFalls and UI.moonFalls.shown) and not (UI.sky[1] and UI.sky[1].shown), "off by default: falls and stars stand still")
+  UI.animButton.scripts.OnClick(UI.animButton)
+  ok(PetSkillScoutDB.themeAnim == true and UI.moonFalls and UI.moonFalls.shown and UI.sky[1].shown, "a click turns them on")
+  UI.animButton.scripts.OnClick(UI.animButton)
+  ok(PetSkillScoutDB.themeAnim == false and not UI.moonFalls.shown, "another click turns them off")
+  PetSkillScoutDB.theme = "classic"; UI:ApplyTheme()
+  ok(not (UI.tavernFire and UI.tavernFire.shown), "off: the tavern's fire stands still too")
+  for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
+    local t = PSS.Locale[lang]
+    if not (t and t.themeAnimOn and t.themeAnimOff) then ok(false, lang .. ": the animations button's tooltip") end
+  end
+  PetSkillScoutDB.theme, PetSkillScoutDB.themeAnim = oldTheme, oldAnim
+  UI:ApplyTheme()
 end)
 
 print(string.format("passed %d, failed %d", pass, fail))
