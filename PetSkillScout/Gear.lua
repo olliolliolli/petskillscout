@@ -706,6 +706,8 @@ function G:Allowed(rec, maxLevel, relaxed)
   if not self:Exists(rec.id) then return false end
   if self:Missing(rec.id) then return false end
   if rec.replaced then return false end
+  -- Content ATT marks "not in Forever yet" (Naxxramas patch rewards).
+  if rec.nf then return false end
   if not self:ClassAllowed(rec.id) then return false end
   -- Forever quest rewards only once the game has told us their stats.
   if rec.forever then

@@ -1074,5 +1074,16 @@ try("theme animations: off by default, the header button turns them on", functio
   UI:ApplyTheme()
 end)
 
+try("gear: content not in Forever yet is not offered", function()
+  local G = PSS.Gear
+  local rec
+  for _, r in ipairs(PSS.GearData) do if r.id == 22690 then rec = r end end
+  ok(rec and rec.nf == true, "Leggings of the Plague Hunter (Naxxramas patch quest reward) is marked nf")
+  ok(rec and not G:Allowed(rec, 60, true), "and the Gear tab does not offer it")
+  -- Rare creatures drop their items, they are no vendors.
+  ok(PSS.VendorDB[17922] == nil and PSS.VendorDB[1215] == nil, "drops of rares (Lionfur Armor, Support Girdle) are not vendor items")
+  ok(PSS.VendorDB[1041] and PSS.VendorDB[1041][1] == 3362, "a real vendor item stays (1041 from 3362)")
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end

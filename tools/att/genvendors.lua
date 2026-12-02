@@ -16,8 +16,13 @@ local function items(node, out, depth)
   if type(g) == "table" then for _, ch in ipairs(g) do items(ch, out, depth + 1) end end
 end
 __visit = function(node)
+  -- Rare creatures (n(RARES, ...)) drop their items, they do not sell them.
+  if RARES and rawget(node, "headerID") == RARES then
+    local kids = rawget(node, "groups") or rawget(node, "g") or node
+    for _, ch in ipairs(kids) do if type(ch) == "table" then rawset(ch, "__drops", true) end end
+  end
   local npc = rawget(node, "npcID")
-  if not npc then return end
+  if not npc or rawget(node, "__drops") then return end
   local c = coordOf(node)
   if not c then return end
   local list = {}
