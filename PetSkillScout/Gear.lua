@@ -877,9 +877,12 @@ function G:SlotList(key, mode, spec, limit)
 end
 -- All slots: the lists of every slot, and the upgrades over all of them
 -- (empty slots first, then the biggest gain), at most perSlot per slot.
-function G:Overview(mode, spec, perSlot)
+-- yieldEach: called from a coroutine, it yields after every slot (the
+-- Gear tab spreads the work over frames: the first run took 380 ms).
+function G:Overview(mode, spec, perSlot, yieldEach)
   local lists, ups, seen = {}, {}, {}
   for _, def in ipairs(self.SLOTS) do
+    if yieldEach then coroutine.yield() end
     local list = self:SlotList(def.key, mode, spec)
     lists[def.key] = list
     -- The server is asked about the top items early: those it does not have
@@ -1175,6 +1178,9 @@ G.frame:SetScript("OnEvent", function(_, event, unit, success)
     requested[unit] = "got"
   end
   dirty = true
+  -- The tab's last result is out of date even while the tab is closed.
+  local UI = PSS.UI
+  if UI and UI.gearCache then UI.gearCache.stale = true end
   -- New gear: redraw at once and again when the item's stats have arrived.
   -- Slot 0 is ammo (changes on every shot): nothing to redraw.
   if event == "PLAYER_EQUIPMENT_CHANGED" and unit ~= 0 and C_Timer then

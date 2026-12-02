@@ -769,6 +769,7 @@ try("gear armory", function()
     "upgrades: new slot first, then by gain (got " .. #ups .. ")")
   -- The tab: slots, the list, trying on, keeping, the whole set.
   local UI = PSS.UI
+  UI.gearCache = nil -- the data was swapped behind the tab's back (in game: the item events)
   UI:ShowView("gear")
   local n = 0
   for _ in pairs(UI.gearSlots or {}) do n = n + 1 end
@@ -1127,6 +1128,30 @@ try("gear: content not in Forever yet is not offered", function()
   -- Rare creatures drop their items, they are no vendors.
   ok(PSS.VendorDB[17922] == nil and PSS.VendorDB[1215] == nil, "drops of rares (Lionfur Armor, Support Girdle) are not vendor items")
   ok(PSS.VendorDB[1041] and PSS.VendorDB[1041][1] == 3362, "a real vendor item stays (1041 from 3362)")
+end)
+
+try("gear tab: the upgrades are worked out over several frames", function()
+  local UI = PSS.UI
+  if not UI.gearRows then return end
+  local clock = 0
+  local oldProf = _G.debugprofilestop
+  _G.debugprofilestop = function() clock = clock + 5; return clock end -- every call takes 5 ms
+  UI.view = "gear"
+  UI.gearCache, UI.gearJob = nil, nil
+  MOCK.timers = {}
+  UI:UpdateGear()
+  ok(UI.gearCache == nil and UI.gearJob ~= nil, "not all in one frame: the work goes on later")
+  for _ = 1, 40 do MOCK.RunTimers() end
+  ok(UI.gearCache ~= nil and UI.gearJob == nil, "done after a few frames")
+  local c = UI.gearCache
+  UI:UpdateGear("view")
+  ok(UI.gearCache == c and UI.gearJob == nil, "opening the tab again: nothing worked out again")
+  PSS.Gear.frame:GetScript("OnEvent")(PSS.Gear.frame, "PLAYER_LEVEL_UP")
+  ok(c.stale == true, "a level up (tab closed too): the last result is out of date")
+  UI:UpdateGear("view")
+  for _ = 1, 40 do MOCK.RunTimers() end
+  ok(UI.gearCache ~= c and not UI.gearCache.stale, "opened after it: worked out again")
+  _G.debugprofilestop = oldProf
 end)
 
 print(string.format("passed %d, failed %d", pass, fail))

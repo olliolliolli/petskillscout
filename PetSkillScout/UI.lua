@@ -1870,7 +1870,7 @@ function UI:RefreshView()
   elseif self.view == "pet" then self:RefreshPet()
   elseif self.view == "route" then self:UpdateRoute()
   elseif self.view == "collection" then self:UpdateCollection()
-  elseif self.view == "gear" then self:UpdateGear()
+  elseif self.view == "gear" then self:UpdateGear("view")
   elseif self.view == "quests" then self:UpdateQuests()
   elseif self.view == "network" then self:UpdateNetwork()
   elseif self.view == "settings" then self:RefreshSettings() end
@@ -3586,6 +3586,43 @@ end
 
 -- reuse: only the view changed (scroll, slot, kept items), not the data.
 local function Ms() return debugprofilestop and debugprofilestop() or 0 end
+-- The upgrades are worked out in a coroutine, about 12 ms per frame (all at
+-- once it froze the game for 380 ms when the tab opened); when done the tab
+-- is drawn again. Without debugprofilestop (tests) it runs at once.
+function UI:GearRecompute(key, mode, spec)
+  local job = self.gearJob
+  if job and job.key == key then return end
+  job = {key = key}
+  self.gearJob = job
+  local G = PSS.Gear
+  local co = coroutine.create(function() return G:Overview(mode, spec, nil, true) end)
+  local started = Ms()
+  local function step()
+    if self.gearJob ~= job then return end
+    local t0 = Ms()
+    local ok, l, u
+    repeat
+      ok, l, u = coroutine.resume(co)
+      if not ok then
+        UI.GLog("overview error %s", tostring(l))
+        self.gearJob = nil
+        return
+      end
+    until coroutine.status(co) == "dead" or (debugprofilestop and Ms() - t0 > 12)
+    if coroutine.status(co) == "dead" then
+      self.gearJob = nil
+      self.gearCache = {key = key, lists = l, ups = u}
+      UI.GLog("overview %s done in ms=%.1f", key, Ms() - started)
+      if self.view == "gear" then self:UpdateGear(true) end
+    elseif C_Timer then
+      C_Timer.After(0, step)
+    end
+  end
+  step()
+end
+-- reuse: true = the last result as it is; "view" = the last result unless
+-- something changed (opening the tab); nil = worked out again (options,
+-- new items), the last result stays on screen meanwhile.
 function UI:UpdateGear(reuse)
   if not self.gearRows then return end
   local t0 = Ms()
@@ -3612,13 +3649,16 @@ function UI:UpdateGear(reuse)
   SetActive(self.gearPvp, G:IncludePvp())
 
   local key = mode .. ":" .. spec
-  if not (reuse and self.gearCache and self.gearCache.key == key) then
-    local t1 = Ms()
-    local l, u = G:Overview(mode, spec)
-    self.gearCache = {key = key, lists = l, ups = u}
-    UI.GLog("overview %s ms=%.1f", key, Ms() - t1)
+  local cache = self.gearCache
+  local have = cache and cache.key == key
+  if not reuse or (reuse == "view" and cache and cache.stale) or not have then
+    if cache then cache.stale = true end
+    self:GearRecompute(key, mode, spec)
+    cache = self.gearCache
+    have = cache and cache.key == key
   end
-  local lists, ups = self.gearCache.lists, self.gearCache.ups
+  local loading = not have
+  local lists, ups = have and cache.lists or {}, have and cache.ups or {}
   -- Equipment changed: the model follows (kept items stay on).
   local sig = {}
   for _, def in ipairs(G.SLOTS) do
@@ -3644,7 +3684,9 @@ function UI:UpdateGear(reuse)
   else
     entries = ups
     self.gearTitle:SetText(L("gearUpgradesTitle"))
-    if mode == "max" then
+    if loading then
+      self.gearSub:SetText(L("gearLoading"))
+    elseif mode == "max" then
       self.gearSub:SetText(string.format(L("gearSummaryMax"), cap))
     else
       self.gearSub:SetText(string.format(L("gearSummaryNow"), G:PlayerLevel(), upgrades))
