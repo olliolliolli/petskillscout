@@ -206,6 +206,13 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.225
+- Gear tab: the character model shows your own look (with your transmog) and opens without a freeze;
+  the upgrade list is worked out over a few frames.
+- Moonglade theme: the tabs no longer overlap the title.
+- Gear: items from content not yet in WoW Forever are left out; rare NPCs no longer show as vendors.
+- Data update: quests and beasts.
+
 3.7.224
 - Gear: an armory view (your character with every slot, the best items for each slot at your level,
   try them on the model, whole sets; a slot dropdown). Only WoW Forever items, no other classes' set
