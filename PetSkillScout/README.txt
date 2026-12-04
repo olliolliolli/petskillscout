@@ -206,6 +206,10 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.226
+- Data update: new quests (Additional Runecloth), quest prerequisites and giver positions,
+  Cenarion Circle vendor items.
+
 3.7.225
 - Gear tab: the character model shows your own look (with your transmog) and opens without a freeze;
   the upgrade list is worked out over a few frames.
