@@ -206,6 +206,9 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.227
+- Data update: new quests (Field of Honor weeks 4-10, Junkboxes Needed 2/2), quest class fix.
+
 3.7.226
 - Data update: new quests (Additional Runecloth), quest prerequisites and giver positions,
   Cenarion Circle vendor items.
