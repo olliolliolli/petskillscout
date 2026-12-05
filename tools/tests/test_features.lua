@@ -1236,6 +1236,43 @@ try("gear slot list: best first, worn item in its place, ranks", function()
   G.Equipped, G.Candidates = oldEq, oldCands
 end)
 
+try("gear: Forever's own items, no staves, two-handers first", function()
+  local G = PSS.Gear
+  -- Forever items from ATT (new IDs, not in the classic list).
+  local helm, rifle = G:Get(252605), G:Get(280020)
+  ok(helm and helm.forever and helm.slot == "head" and helm.src[1].t == "c" and helm.src[1].p == "Leatherworking",
+    "Black Dragonscale Helm (Forever, leatherworking) is in the data")
+  ok(rifle and rifle.slot == "ranged" and rifle.src[1].n == "Thunderhoof" and rifle.src[1].i == "The Shaper's Terrace",
+    "Deep Jungle Rifle: dropped by Thunderhoof in The Shaper's Terrace")
+  ok(G:Practical(rifle), "a dungeon boss drop with no known chance counts as a normal source")
+  ok(G:Get(279910) and G:Get(279910).slot == "twohand", "Beastslayer's Trident (quest reward) is offered")
+  -- Staves never.
+  local staff = {id = 99001, n = "Test Staff", slot = "twohand", kind = "staff", lvl = 50, req = 50, q = 3, st = {agi = 40, dps = 60}, src = {{t = "v", n = "X"}}}
+  ok(not G:Allowed(staff, 60, true), "a staff is never offered")
+  -- Forever items far below the level looked at: not asked for.
+  local low = {id = 99002, n = "Low", slot = "head", kind = "", lvl = 30, req = 30, q = 3, st = {}, forever = true, src = {{t = "v", n = "X"}}}
+  ok(not G:Allowed(low, 60, true), "a Forever item 30 levels below: left out")
+  -- Main hand: one-handers left out when a two-hander beats the best pair.
+  local oldC, oldEq = G.Candidates, G.Equipped
+  local function rec(id, slot) return {id = id, lvl = 60, slot = slot} end
+  G.Equipped = function() return nil end
+  G.Candidates = function(_, def)
+    if def.key == "offhand" then return {{rec = rec(5, "onehand"), score = 40}} end
+    return {{rec = rec(1, "twohand"), score = 100}, {rec = rec(2, "onehand"), score = 50}, {rec = rec(3, "twohand"), score = 80}}
+  end
+  local list = G:SlotList("mainhand", "now", "SV")
+  local ids = {}
+  for i, e in ipairs(list) do ids[i] = e.pick.rec.id end
+  ok(table.concat(ids, ",") == "1,3", "two-hander beats the pair: only two-handers (" .. table.concat(ids, ",") .. ")")
+  G.Candidates = function(_, def)
+    if def.key == "offhand" then return {{rec = rec(5, "onehand"), score = 60}} end
+    return {{rec = rec(1, "twohand"), score = 100}, {rec = rec(2, "onehand"), score = 50}}
+  end
+  list = G:SlotList("mainhand", "now", "SV")
+  ok(#list == 2, "the pair beats the two-hander: one-handers stay")
+  G.Candidates, G.Equipped = oldC, oldEq
+end)
+
 try("gear: content not in Forever yet is not offered", function()
   local G = PSS.Gear
   local rec

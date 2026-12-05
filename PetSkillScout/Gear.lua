@@ -134,7 +134,9 @@ end
 local function Index()
   if byId then return end
   byId, bySlot = {}, {}
-  for _, list in ipairs({PSS.GearData or {}, PSS.CraftData or {}}) do
+  -- GearForever: the items WoW Forever added under its own IDs (ATT), no stats
+  -- of their own: the game gives them (forever = true, like quest rewards).
+  for _, list in ipairs({PSS.GearData or {}, PSS.CraftData or {}, PSS.GearForever or {}}) do
     for _, rec in ipairs(list) do
       if not byId[rec.id] then
         byId[rec.id] = rec
@@ -696,6 +698,8 @@ function G:Practical(rec)
   for _, s in ipairs(self:Sources(rec)) do
     if s.t == "q" or s.t == "v" or s.t == "c" then return true end
     if s.t == "d" and (s.c or 0) >= self.MIN_CHANCE then return true end
+    -- A dungeon boss drop from ATT (no chance known): a normal loot item.
+    if s.t == "d" and s.b and s.c == nil and s.r == nil then return true end
   end
   return false
 end
@@ -728,10 +732,15 @@ function G:ClassAllowed(id)
 end
 
 -- relaxed: also rare drops (used when the slot is empty and nothing practical exists).
+G.FOREVER_WINDOW = 12
 function G:Allowed(rec, maxLevel, relaxed)
   if rec.lvl > maxLevel then return false end
-  -- Hunters in Forever cannot use thrown weapons.
-  if rec.kind == "thrown" then return false end
+  -- Hunters in Forever cannot use thrown weapons; staves: no hunter guide
+  -- takes one (the melee weapon is a polearm, an axe or a sword).
+  if rec.kind == "thrown" or rec.kind == "staff" then return false end
+  -- Forever's own items (stats asked from the server one by one): only those
+  -- near the level you look at.
+  if rec.forever and rec.lvl < maxLevel - self.FOREVER_WINDOW and not (rec.src and rec.src[1] and rec.src[1].t == "q") then return false end
   -- Only items the game client knows: the classic list also holds items that
   -- do not exist in Forever (shown as "?"). GetItemInfoInstant answers from
   -- the client database without a server query.
@@ -890,6 +899,24 @@ function G:SlotList(key, mode, spec, limit)
     local eqId, eqLink, eqScore, eqSt = self:Equipped(def.inv, spec)
     local cands = self:Candidates(def, spec, level, limit or 40)
     if #cands == 0 and not eqId then cands = self:Candidates(def, spec, level, limit or 40, true) end
+    -- Main hand: a one-hander is worth it only with a second one; when the best
+    -- two-hander beats the best pair, the one-handers are left out.
+    if key == "mainhand" and level >= self.DUAL_WIELD_LEVEL then
+      local best2h, best1h, ohBest
+      for _, c in ipairs(cands) do
+        if c.rec.slot == "twohand" then best2h = best2h or c else best1h = best1h or c end
+      end
+      local ohDef = self:SlotDef("offhand")
+      for _, c in ipairs(ohDef and self:Candidates(ohDef, spec, level, 2) or {}) do
+        if not (best1h and c.rec.id == best1h.rec.id) then ohBest = ohBest or c end
+      end
+      local pair = (best1h and best1h.score or 0) + (ohBest and ohBest.score or 0)
+      if best2h and best2h.score >= pair then
+        local only = {}
+        for _, c in ipairs(cands) do if c.rec.slot == "twohand" or c.rec.id == eqId then only[#only + 1] = c end end
+        cands = only
+      end
+    end
     for _, c in ipairs(cands) do list[#list + 1] = self:Entry(c, def, eqId, eqLink, eqScore, eqSt) end
     -- Best first, by the value the gain comes from: the worn item by what it
     -- gives you now (enchant too), so better items are always above it.
@@ -1098,7 +1125,8 @@ function G:SourceShort(rec)
   if s.t == "d" then
     local who = s.n .. ((s.r == 2 or s.r == 4) and (" (" .. L("gearRare") .. ")") or "")
     local where = s.i or s.z or (s.l and string.format(L("gearLevelN"), s.l)) or ""
-    return who, L("gearKindDrop") .. (where ~= "" and ("  ·  " .. where) or "") .. "  ·  " .. self:Chance(s.c) .. tail
+    local chance = s.c and ("  ·  " .. self:Chance(s.c)) or ""
+    return who, L("gearKindDrop") .. (where ~= "" and ("  ·  " .. where) or "") .. chance .. tail
   elseif s.t == "w" then
     return L("gearKindWorld"), self:Chance(s.c) .. tail
   elseif s.t == "z" then

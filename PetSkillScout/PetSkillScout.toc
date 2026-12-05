@@ -52,6 +52,7 @@ PetLink.lua
 Showcase.lua
 Planner.lua
 GearData.lua
+GearForever.lua
 CraftData.lua
 VendorDB.lua
 CraftPatterns.lua
