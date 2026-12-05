@@ -1,3 +1,4 @@
+-- Copyright (c) 2025-2026 DarthRev1. All rights reserved. See LICENSE.txt.
 -- PetSkillScout main window (1.4.0 layout).
 -- One layout for every theme; themes only change colours and textures:
 --   journal  - Hunter's Journal (dark green, gold)
@@ -37,10 +38,17 @@ local PALETTES = {
   blizzard = BROWN,
   -- Moonglade: Night Elf moonlight, deep indigo with silver-blue accents.
   moonglade = {
-    background={0.047,0.051,0.110}, surface={0.075,0.082,0.165}, surfaceAlt={0.098,0.106,0.208},
-    selected={0.133,0.141,0.278}, deep={0.035,0.039,0.086}, gold={0.63,0.78,0.98},
-    cream={0.90,0.92,1.0}, muted={0.62,0.66,0.82}, green={0.56,0.90,0.78}, red={1.0,0.50,0.55},
-    border={0.20,0.22,0.40}, dim={0.14,0.15,0.30}, ink={0.04,0.05,0.12},
+    background={0.050,0.035,0.100}, surface={0.085,0.068,0.160}, surfaceAlt={0.110,0.088,0.200},
+    selected={0.200,0.130,0.320}, deep={0.035,0.025,0.070}, gold={0.80,0.72,1.0},
+    cream={0.94,0.91,1.0}, muted={0.70,0.66,0.86}, green={0.56,0.92,0.82}, red={1.0,0.50,0.60},
+    border={0.30,0.22,0.48}, dim={0.16,0.12,0.28}, ink={0.06,0.03,0.12},
+  },
+  -- Hunter's Camp: a night in the woods, warm firelight on dark wood and iron.
+  campfire = {
+    background={0.045,0.050,0.070}, surface={0.075,0.070,0.068}, surfaceAlt={0.100,0.090,0.085},
+    selected={0.200,0.120,0.060}, deep={0.035,0.035,0.045}, gold={0.98,0.66,0.33},
+    cream={0.96,0.91,0.84}, muted={0.73,0.69,0.63}, green={0.62,0.88,0.52}, red={1.0,0.47,0.40},
+    border={0.30,0.20,0.13}, dim={0.18,0.13,0.09}, ink={0.16,0.07,0.02},
   },
 }
 -- Live colour tables: widgets keep references, palettes are copied into them.
@@ -57,11 +65,44 @@ local STATUS = {
 
 local function ThemeKey()
   local t = PetSkillScoutDB and PetSkillScoutDB.theme
-  if t == "classic" or t == "blizzard" or t == "moonglade" then return t end
+  if t == "classic" or t == "blizzard" or t == "moonglade" or t == "campfire" then return t end
   return "journal"
 end
 local function Textured() return ThemeKey() == "blizzard" end
 UI.ThemeKey = ThemeKey
+
+-- Each theme's own details (Textures/Theme, made by tools/art/theme_art.py):
+-- background, window corners, header trim, small panel corners, the sheen
+-- on panels and buttons, the glow under the active tab.
+--   journal   - green leather with map contour lines, gold vine corners
+--   moonglade - night sky with stars, silver crescent corners
+--   classic   - dark wood, bronze brackets with rivets
+--   blizzard  - stone (its own art), gold corners with a ruby
+local THEME_TEX = TEX .. "Theme\\"
+-- the branches of the Moonglade frame: thickness on screen, tile is 512x64
+local BRANCH_W = 40
+-- art: one picture for the whole window (tools/art/theme_art2.py); ribbon:
+-- the journal's silk bookmark; sky: twinkling stars and a shooting star.
+local DECO = {
+  journal = {key = "Journal", art = "JournalArt", corner = 96, top = "JournalCornerTop", sheen = 0.08, btn = 0.07,
+    glow = 0.6, header = 0.78, glass = 0.9, forest = true},
+  moonglade = {key = "Moonglade", art = "MoongladeArt", corner = 96, top = "MoongladeCornerTop", sheen = 0.12, btn = 0.10,
+    glow = 0.75, sky = true, header = 0.62, glass = 0.88, lake = true, textShadow = true, plate = "MoongladeButton", titleFont = "Fonts\\FRIZQT__.TTF",
+    -- night elves of Warcraft III: a frame of twisted branches, an emblem in
+    -- every corner (texture, size, x, y of its corner), the crescent instead
+    -- of the logo
+    branch = "MoongladeBranch", branchW = BRANCH_W, titleX = 84, titleSize = 16, titlePlate = "MoongladeButton", noLogo = true,
+    -- (no emblem top right: the close button is there)
+    emblems = {TOPLEFT = {"MoongladeMoon", 100, -20, 30}, TOPRIGHT = false,
+      BOTTOMLEFT = {"MoongladeRune", 88, -24, -22}, BOTTOMRIGHT = {"MoongladeRune", 88, 24, -22}}},
+  classic = {key = "Classic", art = "ClassicArt", corner = 80, sheen = 0.07, btn = 0.06, glow = 0.5, header = 0.8,
+    glass = 0.84, tavern = true},
+  blizzard = {key = "Blizzard", corner = 80, noTopLeft = true, sheen = 0, btn = 0, glow = 0.45, native = true},
+  campfire = {key = "Camp", art = "CampArt", corner = 84, sheen = 0.06, btn = 0.08, glow = 0.7, header = 0.72,
+    glass = 0.9, embers = true},
+}
+local function Deco() return DECO[ThemeKey()] or DECO.journal end
+UI.Deco = Deco
 function UI:Palette() return PALETTES[ThemeKey()] end
 local function SetPalette()
   for k, rgb in pairs(PALETTES[ThemeKey()]) do
@@ -119,12 +160,53 @@ local function ApplyPanel(item)
     item.fill:SetVertexColor(c[1], c[2], c[3], 1)
   end
   for _, e in ipairs(item.metal) do Show(e, tex) end
+  local d = Deco()
+  item.sheen:SetVertexColor(1, 1, 1, d.sheen)
+  Show(item.sheen, d.sheen > 0)
+  for _, t in ipairs(item.corners) do t:SetTexture(THEME_TEX .. d.key .. "PanelCorner") end
+  -- The theme's panel edge: stitches, moonlight, bronze lines.
+  for side, t in pairs(item.edges) do
+    local horiz = side == "T" or side == "B"
+    t:SetTexture(THEME_TEX .. d.key .. "Edge" .. side, horiz and "REPEAT" or "CLAMP", horiz and "CLAMP" or "REPEAT")
+    if horiz and t.SetHorizTile then t:SetHorizTile(true) elseif t.SetVertTile then t:SetVertTile(true) end
+  end
+  -- Moonglade: glass panels, the sky shows through a little.
+  if not tex and d.glass then
+    local c = item.color
+    item.fill:SetVertexColor(c[1], c[2], c[3], d.glass)
+  end
 end
 
+-- Texture coordinates that mirror a top-left corner piece into each corner.
+local CORNER_COORDS = {TOPLEFT = {0, 1, 0, 1}, TOPRIGHT = {1, 0, 0, 1}, BOTTOMLEFT = {0, 1, 1, 0}, BOTTOMRIGHT = {1, 0, 1, 0}}
+local CORNER_OUT = {TOPLEFT = {-1, 1}, TOPRIGHT = {1, 1}, BOTTOMLEFT = {-1, -1}, BOTTOMRIGHT = {1, -1}}
+
 local function Panel(parent, color, noBorder)
-  local item = {color = color or C.surface, metal = {}}
+  local item = {color = color or C.surface, metal = {}, corners = {}}
   item.fill = parent:CreateTexture(nil, "BACKGROUND")
   item.fill:SetAllPoints(parent)
+  -- Soft light from the top, and the theme's small corner pieces.
+  item.sheen = parent:CreateTexture(nil, "BACKGROUND", nil, 2)
+  item.sheen:SetTexture(THEME_TEX .. "Gradient")
+  item.sheen:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+  item.sheen:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
+  item.sheen:SetHeight(48)
+  item.edges = {}
+  for side, def in pairs({T = {"TOPLEFT", "TOPRIGHT"}, B = {"BOTTOMLEFT", "BOTTOMRIGHT"},
+      L = {"TOPLEFT", "BOTTOMLEFT"}, R = {"TOPRIGHT", "BOTTOMRIGHT"}}) do
+    local t = parent:CreateTexture(nil, "BORDER", nil, 3)
+    t:SetPoint(def[1], parent, def[1], 0, 0)
+    t:SetPoint(def[2], parent, def[2], 0, 0)
+    if side == "T" or side == "B" then t:SetHeight(8) else t:SetWidth(8) end
+    item.edges[side] = t
+  end
+  for pt, tc in pairs(CORNER_COORDS) do
+    local t = parent:CreateTexture(nil, "OVERLAY", nil, 6)
+    t:SetSize(14, 14)
+    t:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+    t:SetPoint(pt, parent, pt, CORNER_OUT[pt][1] * 2, CORNER_OUT[pt][2] * 2)
+    table.insert(item.corners, t)
+  end
   local function metal(a, b, horizontal)
     local e = parent:CreateTexture(nil, "BORDER", nil, 1)
     e:SetTexture(TEX .. "ClassicMetal")
@@ -161,23 +243,57 @@ end
 local function StyleButton(b)
   local tex = Textured()
   local active = b.pssActive
+  local d = Deco()
   if not b.pssClassic then
     b.pssClassic = b:CreateTexture(nil, "BACKGROUND", nil, 2)
     b.pssClassic:SetTexture(TEX .. "ClassicButton")
     b.pssClassic:SetAllPoints(b)
   end
   Show(b.pssClassic, tex)
-  local flatAlpha = (tex or b.pssGhost) and 0 or 1
+  -- Moonglade: Warcraft III plates (a nine-slice texture), gold when active;
+  -- the header tabs get a lower plate, under the frame's branches.
+  local plate = d.plate and not tex
+  if plate and not b.pssPlate then
+    b.pssPlate = b:CreateTexture(nil, "BACKGROUND", nil, 3)
+    if b.pssGhost then
+      b.pssPlate:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -14)
+      b.pssPlate:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 2)
+    else
+      b.pssPlate:SetAllPoints(b)
+    end
+  end
+  if b.pssPlate then
+    if plate then
+      b.pssPlate:SetTexture(THEME_TEX .. d.plate .. (active and "On" or ""))
+      if b.pssPlate.SetTextureSliceMargins then b.pssPlate:SetTextureSliceMargins(12, 12, 12, 12) end
+    end
+    Show(b.pssPlate, plate)
+  end
+  local flatAlpha = (tex or b.pssGhost or plate) and 0 or 1
   b.pssFlat:SetAlpha(flatAlpha)
   local fill = active and not b.pssGhost and C.gold or C.surface
   b.pssFlat:SetVertexColor(fill[1], fill[2], fill[3], 1)
-  for _, e in ipairs(b.pssBorders) do e:SetAlpha((tex or b.pssGhost) and 0 or 1) end
+  for _, e in ipairs(b.pssBorders) do e:SetAlpha((tex or b.pssGhost or plate) and 0 or 1) end
   b.pssGlow:SetAlpha((tex and active) and 0.35 or 0)
-  if b.pssUnderline then Show(b.pssUnderline, active) end
+  if b.pssUnderline then Show(b.pssUnderline, active and not plate) end
+  -- Theme details: light on the top half, a glow under the active tab.
+  if b.pssSheen then
+    local a = (b.pssGhost or tex or plate) and 0 or (active and 0.2 or d.btn)
+    b.pssSheen:SetVertexColor(1, 1, 1, a)
+  end
+  if b.pssTabGlow then
+    b.pssTabGlow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], d.glow)
+    Show(b.pssTabGlow, active and not plate and true or false)
+  end
   local fs = b:GetFontString()
+  if fs and b.pssGhost then -- the tab's text in the middle of its plate
+    fs:ClearAllPoints()
+    fs:SetPoint("CENTER", b, "CENTER", b.pssTextX or 0, plate and -6 or 0)
+  end
   if fs then
     local c
-    if tex then c = active and {1, 1, 1} or {1, 0.82, 0.15}
+    if plate then c = active and {1, 0.84, 0.4} or C.cream
+    elseif tex then c = active and {1, 1, 1} or {1, 0.82, 0.15}
     elseif b.pssGhost then c = active and C.cream or C.muted
     elseif active then c = C.ink
     else c = C.cream end
@@ -207,8 +323,20 @@ local function MakeButton(parent, text, width, height, onClick, opts)
   b.pssGlow:SetAllPoints(b)
   local hover = Solid(b, "HIGHLIGHT", C.gold, 0.14)
   hover:SetAllPoints(b)
+  b.pssSheen = b:CreateTexture(nil, "ARTWORK", nil, 1)
+  b.pssSheen:SetTexture(THEME_TEX .. "Gradient")
+  b.pssSheen:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+  b.pssSheen:SetPoint("TOPRIGHT", b, "TOPRIGHT", -1, -1)
+  b.pssSheen:SetHeight(math.max(6, (height or 30) / 2 + 2))
   b.pssGhost = opts.ghost
+  b.pssTextX = opts.textX
   if opts.ghost then
+    b.pssTabGlow = b:CreateTexture(nil, "ARTWORK", nil, 2)
+    b.pssTabGlow:SetTexture(THEME_TEX .. "TabGlow")
+    b.pssTabGlow:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, 0)
+    b.pssTabGlow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 0)
+    b.pssTabGlow:SetHeight(math.min(30, height or 30))
+    b.pssTabGlow:SetBlendMode("ADD")
     b.pssUnderline = Solid(b, "OVERLAY", C.gold, 1)
     b.pssUnderline:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6, 0)
     b.pssUnderline:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -6, 0)
@@ -453,7 +581,7 @@ local function NewModel(parent)
   -- opts = {unit=, display=, npc=}; the same subject is not reloaded.
   function m:ShowSubject(opts, force)
     opts = opts or {}
-    local guid = opts.unit and UnitGUID and UnitGUID(opts.unit)
+    local guid = opts.unit and UnitGUID and PSS.Plain(UnitGUID(opts.unit))
     local key = tostring(opts.unit) .. ":" .. tostring(guid) .. ":" .. tostring(opts.display) .. ":" .. tostring(opts.npc)
     if key == self.key and not force then return end
     self.key = key
@@ -573,6 +701,8 @@ function PSS:RankInfoText(ability, rank)
   local learn = self.Abilities[ability] and self.Abilities[ability].learn
   if learn == "family" then table.insert(parts, self:L("learnFamily"))
   elseif learn == "trainer" then table.insert(parts, self:L("learnTrainer")) end
+  local effect = self.Abilities[ability] and self.Abilities[ability].effect
+  if effect then table.insert(parts, self:L(effect)) end
   return table.concat(parts, "\n")
 end
 
@@ -705,6 +835,511 @@ function UI:ApplyScale()
   self:PlaceFeedOverlay()
 end
 
+-- Moonglade sky: stars that twinkle and now and then a shooting star, on
+-- the window background (seen around the panels and through the header).
+-- Animations only, no OnUpdate; stopped in the other themes.
+local SKY_STARS = {{0.40, 0.03}, {0.45, 0.12}, {0.52, 0.05}, {0.57, 0.17}, {0.62, 0.03}, {0.66, 0.11}, {0.71, 0.05},
+  {0.74, 0.20}, {0.50, 0.24}, {0.95, 0.03}, {0.98, 0.10}, {0.43, 0.20}, {0.69, 0.27}, {0.60, 0.09}}
+local function Anim(group, kind, order, dur, from, to, delay)
+  local a = group:CreateAnimation(kind)
+  if not a then return end
+  a:SetOrder(order)
+  a:SetDuration(dur)
+  if from and a.SetFromAlpha then a:SetFromAlpha(from); a:SetToAlpha(to) end
+  if delay and a.SetStartDelay then a:SetStartDelay(delay) end
+  if a.SetSmoothing then a:SetSmoothing("IN_OUT") end
+  return a
+end
+function UI:BuildSky()
+  self.sky = {}
+  local rnd = 0
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  for i, p in ipairs(SKY_STARS) do
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, 5)
+    t:SetTexture(THEME_TEX .. "Sparkle")
+    t:SetBlendMode("ADD")
+    local size = 10 + math.floor(nextRand() * 12)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "TOPLEFT", p[1] * WIDTH, -p[2] * HEIGHT)
+    local ok, g = pcall(t.CreateAnimationGroup, t)
+    if ok and g then
+      g:SetLooping("REPEAT")
+      local d = 1.2 + nextRand() * 2.4
+      Anim(g, "Alpha", 1, d, 0.1, 1, nextRand() * 2)
+      Anim(g, "Alpha", 2, d, 1, 0.1)
+      t.anim = g
+    end
+    self.sky[#self.sky + 1] = t
+  end
+  -- A shooting star across the upper part every half a minute or so.
+  local c = frame:CreateTexture(nil, "BACKGROUND", nil, 6)
+  c:SetTexture(THEME_TEX .. "Comet")
+  c:SetBlendMode("ADD")
+  c:SetSize(180, 12)
+  c:SetPoint("CENTER", frame, "TOPLEFT", 420, -20)
+  if c.SetRotation then c:SetRotation(-0.3) end
+  local ok, g = pcall(c.CreateAnimationGroup, c)
+  if ok and g then
+    g:SetLooping("REPEAT")
+    Anim(g, "Alpha", 1, 0.01, 0, 0, 24)
+    local mv = g:CreateAnimation("Translation")
+    if mv then mv:SetOrder(2); mv:SetDuration(1.1); mv:SetOffset(380, -130); if mv.SetSmoothing then mv:SetSmoothing("IN") end end
+    Anim(g, "Alpha", 2, 0.25, 0, 1)
+    Anim(g, "Alpha", 2, 0.5, 1, 0, 0.8)
+    c.anim = g
+  end
+  self.sky[#self.sky + 1] = c
+end
+-- Hunter's Camp: sparks rising from the fire below the window and the
+-- firelight flickering (animations only, stopped in the other themes).
+function UI:BuildEmbers()
+  self.embers = {}
+  local rnd = 7
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  local glow = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  glow:SetTexture(THEME_TEX .. "FireGlow")
+  glow:SetBlendMode("ADD")
+  glow:SetSize(WIDTH * 0.75, 170)
+  glow:SetPoint("BOTTOM", frame, "BOTTOM", 0, 0)
+  local ok, g = pcall(glow.CreateAnimationGroup, glow)
+  if ok and g then
+    g:SetLooping("REPEAT")
+    Anim(g, "Alpha", 1, 0.9, 0.35, 0.6)
+    Anim(g, "Alpha", 2, 0.6, 0.6, 0.3)
+    Anim(g, "Alpha", 3, 1.1, 0.3, 0.5)
+    Anim(g, "Alpha", 4, 0.7, 0.5, 0.35)
+    glow.anim = g
+  end
+  self.embers[#self.embers + 1] = glow
+  for _ = 1, 18 do
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, 6)
+    t:SetTexture(THEME_TEX .. "Ember")
+    t:SetBlendMode("ADD")
+    local size = 5 + math.floor(nextRand() * 6)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "BOTTOM", (nextRand() - 0.5) * 520, 8)
+    local ok2, a = pcall(t.CreateAnimationGroup, t)
+    if ok2 and a then
+      a:SetLooping("REPEAT")
+      local dur = 3 + nextRand() * 4
+      local delay = nextRand() * 6
+      -- hidden pause, then up with a fade in and out
+      Anim(a, "Alpha", 1, 0.05 + delay, 0, 0)
+      local mv = a:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 120, 220 + nextRand() * 300) end
+      Anim(a, "Alpha", 2, dur * 0.2, 0, 1)
+      Anim(a, "Alpha", 2, dur * 0.6, 1, 0, dur * 0.4)
+      t.anim = a
+    end
+    self.embers[#self.embers + 1] = t
+  end
+end
+function UI:EmbersOn(on)
+  for _, t in ipairs(self.embers or {}) do
+    Show(t, on)
+    if t.anim then
+      if on and not t.anim:IsPlaying() then t.anim:Play() elseif not on then t.anim:Stop() end
+    end
+  end
+end
+-- Hunter's Journal, a forest at dusk: fireflies drifting in slow curves
+-- (some over the window, faint), leaves now and then falling across it,
+-- the light rays breathing. Moonglade, a night lake: wisps rising from the
+-- water and the moon path shimmering. Animations only.
+local function Drift(t, rnd, segs, dx, dy, pulse)
+  local ok, a = pcall(t.CreateAnimationGroup, t)
+  if not (ok and a) then return end
+  a:SetLooping("REPEAT")
+  -- a closed path: the offsets add up to zero
+  local sx, sy = 0, 0
+  for i = 1, segs do
+    local mv = a:CreateAnimation("Translation")
+    if mv then
+      local ox, oy = (rnd() - 0.5) * dx, (rnd() - 0.5) * dy
+      if i == segs then ox, oy = -sx, -sy end
+      sx, sy = sx + ox, sy + oy
+      mv:SetOrder(i); mv:SetDuration(2.5 + rnd() * 3); mv:SetOffset(ox, oy)
+      if mv.SetSmoothing then mv:SetSmoothing("IN_OUT") end
+    end
+    if pulse then Anim(a, "Alpha", i, 1.2 + rnd() * 1.6, i % 2 == 1 and 0.15 or 1, i % 2 == 1 and 1 or 0.15) end
+  end
+  t.anim = a
+end
+function UI:BuildForest()
+  self.forest = {}
+  local rnd = 11
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  local rays = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  rays:SetTexture(THEME_TEX .. "Rays")
+  rays:SetBlendMode("ADD")
+  rays:SetSize(WIDTH * 0.9, HEIGHT * 0.8)
+  rays:SetPoint("TOP", frame, "TOP", 0, 0)
+  local ok, g = pcall(rays.CreateAnimationGroup, rays)
+  if ok and g then
+    g:SetLooping("REPEAT")
+    Anim(g, "Alpha", 1, 4, 0.12, 0.38)
+    Anim(g, "Alpha", 2, 5, 0.38, 0.12)
+    rays.anim = g
+  end
+  self.forest[#self.forest + 1] = rays
+  -- fireflies: most behind the panels, a few faint ones over the window
+  for i = 1, 22 do
+    local over = i > 16
+    local t = (over and self.decoCorners or frame):CreateTexture(nil, over and "ARTWORK" or "BACKGROUND", nil, over and 0 or 6)
+    t:SetTexture(THEME_TEX .. "Firefly")
+    t:SetBlendMode("ADD")
+    local size = (over and 7 or 8) + math.floor(nextRand() * 6)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 30 + nextRand() * (WIDTH - 60), -(70 + nextRand() * (HEIGHT - 100)))
+    Drift(t, nextRand, 4, 90, 70, true)
+    if over then t:SetAlpha(0.55) end
+    self.forest[#self.forest + 1] = t
+  end
+  -- leaves falling across the window now and then, turning as they fall
+  for _ = 1, 5 do
+    local t = self.decoCorners:CreateTexture(nil, "ARTWORK", nil, 1)
+    t:SetTexture(THEME_TEX .. "Leaf")
+    local size = 14 + math.floor(nextRand() * 8)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 60 + nextRand() * (WIDTH - 120), 10)
+    local ok2, a = pcall(t.CreateAnimationGroup, t)
+    if ok2 and a then
+      a:SetLooping("REPEAT")
+      Anim(a, "Alpha", 1, 6 + nextRand() * 14, 0, 0)
+      local dur = 7 + nextRand() * 4
+      local mv = a:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.3) * 260, -(HEIGHT - 40)) end
+      local rot = a:CreateAnimation("Rotation")
+      if rot then rot:SetOrder(2); rot:SetDuration(dur); rot:SetDegrees((nextRand() > 0.5 and 1 or -1) * (360 + nextRand() * 360)) end
+      Anim(a, "Alpha", 2, 1, 0, 0.85)
+      Anim(a, "Alpha", 2, 1.5, 0.85, 0, dur - 1.5)
+      t.anim = a
+    end
+    self.forest[#self.forest + 1] = t
+  end
+end
+local function PlayAll(list, on)
+  for _, t in ipairs(list or {}) do
+    Show(t, on)
+    if t.anim then
+      if on and not t.anim:IsPlaying() then t.anim:Play() elseif not on then t.anim:Stop() end
+    end
+  end
+end
+-- "WoW" theme: the tavern painting (ClassicArt, tools/art/theme_tavern_art.py)
+-- with its lights alive. The hearth's painted flames wave (TavernFire, 16
+-- frames played by a FlipBook right over the hearth), its glow flickers on
+-- the room and sparks fly up; the candles of the chandeliers, of the lamp by
+-- the bar and on the mantel flicker; dust floats in the window light. The
+-- patrons stay still.
+-- The picture is 1100x720, the window's size; points below are in it.
+local TAVERN_FIRE = {955, 330, 1085, 500} -- the hearth (theme_tavern_art.py FIRE)
+local TAVERN_FIRE_FRAMES, TAVERN_FIRE_FRAME_TIME = 16, 0.075
+UI.TAVERN_FIRE_FRAMES = TAVERN_FIRE_FRAMES
+-- the candle flames: x, y, size of the glow
+local TAVERN_CANDLES = {
+  {459, 38, 46}, {492, 15, 46}, {557, 8, 46}, {609, 28, 46}, {516, 67, 38}, {575, 68, 38}, -- the big chandelier
+  {476, 137, 30}, {494, 127, 30}, {529, 124, 30}, {555, 133, 30}, -- the small one
+  {112, 264, 32}, {139, 260, 32}, {150, 265, 32}, -- the lamp by the bar
+  {928, 238, 42}, {1078, 202, 42}, -- the mantel
+}
+UI.TAVERN_CANDLES = TAVERN_CANDLES
+function UI:BuildTavern()
+  self.tavern = {}
+  self.tavernCandles = {}
+  local list = self.tavern
+  local rnd = 31
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  local kx, ky = (WIDTH - 2) / 1100, (HEIGHT - 2) / 720
+  local function At(t, x, y, w, h)
+    t:SetSize(w * kx, h * ky)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 1 + x * kx, -(1 + y * ky))
+  end
+  local function Flicker(t, steps, lo, hi, fast)
+    local ok, g = pcall(t.CreateAnimationGroup, t)
+    if not (ok and g) then return end
+    g:SetLooping("REPEAT")
+    local a0 = (lo + hi) / 2
+    for k = 1, steps do
+      local to = lo + nextRand() * (hi - lo)
+      Anim(g, "Alpha", k, fast + nextRand() * fast * 1.5, a0, to)
+      a0 = to
+    end
+    Anim(g, "Alpha", steps + 1, fast, a0, (lo + hi) / 2)
+    t.anim = g
+  end
+  -- the hearth's flames
+  local F = TAVERN_FIRE
+  local fire = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
+  fire:SetTexture(THEME_TEX .. "TavernFire")
+  fire:SetTexCoord(0, 0.25, 0, 0.25)
+  At(fire, (F[1] + F[3]) / 2, (F[2] + F[4]) / 2, F[3] - F[1], F[4] - F[2])
+  local ok, g = pcall(fire.CreateAnimationGroup, fire)
+  local fb = ok and g and g:CreateAnimation("FlipBook")
+  if fb and fb.SetFlipBookRows then
+    g:SetLooping("REPEAT")
+    fb:SetFlipBookRows(4)
+    fb:SetFlipBookColumns(4)
+    fb:SetFlipBookFrames(TAVERN_FIRE_FRAMES)
+    fb:SetFlipBookFrameWidth(0)
+    fb:SetFlipBookFrameHeight(0)
+    fb:SetDuration(TAVERN_FIRE_FRAMES * TAVERN_FIRE_FRAME_TIME)
+    fire.anim = g
+    fire.flipbook = fb
+    list[#list + 1] = fire
+    self.tavernFire = fire
+  else
+    fire:Hide() -- no FlipBook: the painted fire stays still, the glow still flickers
+  end
+  -- its glow: on the hearth and, softer, on the room around it
+  local fx, fy = (F[1] + F[3]) / 2 + 8, (F[2] + F[4]) / 2 + 15
+  local hearth = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  hearth:SetTexture(THEME_TEX .. "LanternGlow")
+  hearth:SetBlendMode("ADD")
+  hearth:SetVertexColor(1, 0.6, 0.25)
+  At(hearth, fx, fy, 230, 210)
+  Flicker(hearth, 8, 0.25, 0.6, 0.09)
+  list[#list + 1] = hearth
+  self.tavernHearth = hearth
+  local room = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+  room:SetTexture(THEME_TEX .. "LanternGlow")
+  room:SetBlendMode("ADD")
+  room:SetVertexColor(1, 0.5, 0.2)
+  At(room, fx - 70, fy + 40, 560, 440)
+  Flicker(room, 6, 0.06, 0.16, 0.25)
+  list[#list + 1] = room
+  -- sparks out of the fire, up into the chimney
+  for _ = 1, 10 do
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+    t:SetTexture(THEME_TEX .. "Mote")
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(1, 0.6, 0.2)
+    local sz = 3 + math.floor(nextRand() * 3)
+    t:SetSize(sz, sz)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 1 + (1000 + nextRand() * 70) * kx, -(1 + 470 * ky))
+    local okr, rg = pcall(t.CreateAnimationGroup, t)
+    if okr and rg then
+      rg:SetLooping("REPEAT")
+      local dur = 1.2 + nextRand() * 0.9
+      Anim(rg, "Alpha", 1, nextRand() * 2.5, 0, 0)
+      local mv = rg:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 40, 85 + nextRand() * 40) end
+      Anim(rg, "Alpha", 2, dur * 0.2, 0, 1)
+      Anim(rg, "Alpha", 2, dur * 0.8, 1, 0, dur * 0.2)
+      t.anim = rg
+    end
+    list[#list + 1] = t
+  end
+  -- the candles
+  for _, c in ipairs(TAVERN_CANDLES) do
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+    t:SetTexture(THEME_TEX .. "LanternGlow")
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(1, 0.8, 0.5)
+    At(t, c[1], c[2] + 3, c[3], c[3])
+    Flicker(t, 6, 0.25, 0.75, 0.12)
+    list[#list + 1] = t
+    self.tavernCandles[#self.tavernCandles + 1] = t
+  end
+  -- dust in the light of the windows
+  for _ = 1, 14 do
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+    t:SetTexture(THEME_TEX .. "Mote")
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(1, 0.9, 0.75)
+    local size = 3 + math.floor(nextRand() * 3)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 1 + (300 + nextRand() * 600) * kx, -(1 + (120 + nextRand() * 300) * ky))
+    Drift(t, nextRand, 4, 40, 30, true)
+    t:SetAlpha(0.5)
+    list[#list + 1] = t
+  end
+end
+function UI:TavernOn(on) PlayAll(self.tavern, on) end
+
+-- Moonglade, night elves of Warcraft III: the painting (MoongladeArt,
+-- tools/art/theme_moonglade_art.py) comes alive. Its waterfalls flow (a
+-- FlipBook of 8 frames over them), the moon glows and its rays turn slowly,
+-- the portal, the tower windows and the moon rune pulse, mist drifts at the
+-- foot of the falls, the lake glitters, petals fall from the violet trees and
+-- wisps rise. The picture is 1100x720, the window's size; points are in it.
+local MOON_FALLS = {220, 430, 850, 660} -- theme_moonglade_art.py FALLS
+local MOON_FALLS_FRAMES, MOON_FALLS_FRAME_TIME = 8, 0.09
+local MOON = {932, 95}
+-- the glowing windows of the towers and the portal: x, y, w, h
+local MOON_LIGHTS = {
+  {132, 385, 70, 130}, -- the portal
+  {930, 178, 26, 34}, {921, 372, 30, 48}, {525, 372, 22, 30}, {806, 408, 22, 30}, {771, 410, 20, 28},
+  {330, 432, 20, 26}, {960, 556, 22, 26}, {1018, 522, 34, 34}, -- the rune stone
+}
+UI.MOON_LIGHTS = MOON_LIGHTS
+-- the mist at the foot of the falls: x, y, w, h
+local MOON_MIST = {{798, 598, 220, 70}, {735, 645, 240, 60}, {265, 570, 130, 40}, {476, 624, 130, 40}}
+local function Breathe(t, a0, a1, d0, d1, delay)
+  local ok, g = pcall(t.CreateAnimationGroup, t)
+  if not (ok and g) then return end
+  g:SetLooping("REPEAT")
+  Anim(g, "Alpha", 1, d0, a0, a1, delay)
+  Anim(g, "Alpha", 2, d1 or d0, a1, a0)
+  t.anim = g
+end
+function UI:BuildLake()
+  self.lake = {}
+  self.moonLights = {}
+  local list = self.lake
+  local rnd = 23
+  local function nextRand() rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648 end
+  local kx, ky = (WIDTH - 2) / 1100, (HEIGHT - 2) / 720
+  local function At(t, x, y, w, h)
+    t:SetSize(w * kx, h * ky)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 1 + x * kx, -(1 + y * ky))
+  end
+  local function Glow(tex, layer, r, g, b, x, y, w, h)
+    local t = frame:CreateTexture(nil, "BACKGROUND", nil, layer)
+    t:SetTexture(THEME_TEX .. tex)
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(r, g, b)
+    At(t, x, y, w, h)
+    list[#list + 1] = t
+    return t
+  end
+  -- the waterfalls
+  local F = MOON_FALLS
+  local falls = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
+  falls:SetTexture(THEME_TEX .. "MoongladeFalls")
+  falls:SetTexCoord(0, 0.5, 0, 0.25)
+  At(falls, (F[1] + F[3]) / 2, (F[2] + F[4]) / 2, F[3] - F[1], F[4] - F[2])
+  local ok, g = pcall(falls.CreateAnimationGroup, falls)
+  local fb = ok and g and g:CreateAnimation("FlipBook")
+  if fb and fb.SetFlipBookRows then
+    g:SetLooping("REPEAT")
+    fb:SetFlipBookRows(4)
+    fb:SetFlipBookColumns(2)
+    fb:SetFlipBookFrames(MOON_FALLS_FRAMES)
+    fb:SetFlipBookFrameWidth(0)
+    fb:SetFlipBookFrameHeight(0)
+    fb:SetDuration(MOON_FALLS_FRAMES * MOON_FALLS_FRAME_TIME)
+    falls.anim = g
+    falls.flipbook = fb
+    list[#list + 1] = falls
+    self.moonFalls = falls
+  else
+    falls:Hide() -- no FlipBook: the painted falls stay still
+  end
+  -- the moon: its halo breathes, soft rays turn around it
+  local rays = Glow("Rays", 4, 0.6, 0.72, 1, MOON[1], MOON[2], 520, 520)
+  local okr, rg = pcall(rays.CreateAnimationGroup, rays)
+  if okr and rg then
+    rg:SetLooping("REPEAT")
+    local r = rg:CreateAnimation("Rotation")
+    if r then r:SetOrder(1); r:SetDuration(90); r:SetDegrees(-360) end
+    rays.anim = rg
+  end
+  rays:SetAlpha(0.22)
+  local halo = Glow("SoftGlow", 4, 0.62, 0.72, 1, MOON[1], MOON[2], 300, 300)
+  Breathe(halo, 0.2, 0.45, 3.2, 3.8) -- softer: texts sit over the moon
+  self.moonHalo = halo
+  Breathe(Glow("SoftGlow", 4, 0.4, 0.45, 0.9, MOON[1], MOON[2] + 40, 700, 520), 0.08, 0.2, 5, 6)
+  -- the portal, the windows, the rune
+  for n, l in ipairs(MOON_LIGHTS) do
+    local t = Glow("SoftGlow", 4, 0.3, 0.85, 1, l[1], l[2], l[3], l[4])
+    if n == 1 then Breathe(t, 0.35, 0.9, 1.4, 1.8) else Breathe(t, 0.15, 0.6, 1.8 + nextRand() * 2, 2 + nextRand() * 2, nextRand() * 2) end
+    self.moonLights[#self.moonLights + 1] = t
+  end
+  -- sparks circling up inside the portal
+  for _ = 1, 5 do
+    local t = Glow("Wisp", 5, 0.5, 0.95, 1, 120 + nextRand() * 24, 420, 8, 8)
+    local okp, pg = pcall(t.CreateAnimationGroup, t)
+    if okp and pg then
+      pg:SetLooping("REPEAT")
+      local dur = 1.6 + nextRand()
+      Anim(pg, "Alpha", 1, nextRand() * 2, 0, 0)
+      local mv = pg:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 16, 60 + nextRand() * 25) end
+      Anim(pg, "Alpha", 2, dur * 0.3, 0, 1)
+      Anim(pg, "Alpha", 2, dur * 0.7, 1, 0, dur * 0.3)
+      t.anim = pg
+    end
+  end
+  -- mist at the foot of the falls, drifting
+  for _, m in ipairs(MOON_MIST) do
+    local t = Glow("SoftGlow", 5, 0.55, 0.7, 0.95, m[1], m[2], m[3], m[4])
+    local okm, mg = pcall(t.CreateAnimationGroup, t)
+    if okm and mg then
+      mg:SetLooping("REPEAT")
+      local d = 3 + nextRand() * 2
+      local a = mg:CreateAnimation("Translation")
+      if a then a:SetOrder(1); a:SetDuration(d); a:SetOffset(14, 3); if a.SetSmoothing then a:SetSmoothing("IN_OUT") end end
+      Anim(mg, "Alpha", 1, d, 0.2, 0.45)
+      local b = mg:CreateAnimation("Translation")
+      if b then b:SetOrder(2); b:SetDuration(d); b:SetOffset(-14, -3); if b.SetSmoothing then b:SetSmoothing("IN_OUT") end end
+      Anim(mg, "Alpha", 2, d, 0.45, 0.2)
+      t.anim = mg
+    end
+  end
+  -- glitter on the lake
+  for _ = 1, 9 do
+    local t = Glow("Sparkle", 5, 0.7, 0.85, 1, 610 + nextRand() * 340, 660 + nextRand() * 52, 10, 10)
+    Breathe(t, 0, 0.9, 0.5 + nextRand() * 0.6, 0.6 + nextRand() * 0.8, nextRand() * 3)
+  end
+  -- wisps rising from the grove
+  for i = 1, 10 do
+    local over = i > 8
+    local t = (over and self.decoCorners or frame):CreateTexture(nil, over and "ARTWORK" or "BACKGROUND", nil, over and 0 or 6)
+    t:SetTexture(THEME_TEX .. "Wisp")
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(0.6, 0.9, 1)
+    local size = 10 + math.floor(nextRand() * 10)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "BOTTOMLEFT", 40 + nextRand() * (WIDTH - 80), 30 + nextRand() * 80)
+    local ok2, a = pcall(t.CreateAnimationGroup, t)
+    if ok2 and a then
+      a:SetLooping("REPEAT")
+      Anim(a, "Alpha", 1, 0.05 + nextRand() * 8, 0, 0)
+      local dur = 9 + nextRand() * 7
+      local mv = a:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.5) * 140, 220 + nextRand() * 220) end
+      Anim(a, "Alpha", 2, dur * 0.3, 0, over and 0.5 or 0.9)
+      Anim(a, "Alpha", 2, dur * 0.5, over and 0.5 or 0.9, 0, dur * 0.5)
+      t.anim = a
+    end
+    list[#list + 1] = t
+  end
+  -- violet petals falling from the trees (left and top)
+  for _ = 1, 7 do
+    local t = self.decoCorners:CreateTexture(nil, "ARTWORK", nil, 1)
+    t:SetTexture(THEME_TEX .. "Petal")
+    t:SetVertexColor(0.72, 0.5, 1.0)
+    local size = 10 + math.floor(nextRand() * 8)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", frame, "TOPLEFT", 40 + nextRand() * 460, -(20 + nextRand() * 120))
+    local okp, a = pcall(t.CreateAnimationGroup, t)
+    if okp and a then
+      a:SetLooping("REPEAT")
+      Anim(a, "Alpha", 1, 4 + nextRand() * 12, 0, 0)
+      local dur = 8 + nextRand() * 5
+      local mv = a:CreateAnimation("Translation")
+      if mv then mv:SetOrder(2); mv:SetDuration(dur); mv:SetOffset((nextRand() - 0.3) * 300, -(HEIGHT - 200)) end
+      local rot = a:CreateAnimation("Rotation")
+      if rot then rot:SetOrder(2); rot:SetDuration(dur); rot:SetDegrees((nextRand() > 0.5 and 1 or -1) * (300 + nextRand() * 300)) end
+      Anim(a, "Alpha", 2, 1.2, 0, 0.8)
+      Anim(a, "Alpha", 2, 1.6, 0.8, 0, dur - 1.6)
+      t.anim = a
+    end
+    list[#list + 1] = t
+  end
+end
+function UI:ForestOn(on) PlayAll(self.forest, on) end
+function UI:LakeOn(on) PlayAll(self.lake, on) end
+function UI:SkyOn(on)
+  for _, t in ipairs(self.sky or {}) do
+    Show(t, on)
+    if t.anim then
+      if on and not t.anim:IsPlaying() then t.anim:Play() elseif not on then t.anim:Stop() end
+    end
+  end
+end
+
 function UI:Create()
   if frame then return end
   SetPalette()
@@ -732,7 +1367,22 @@ function UI:Create()
   end)
   frame:SetScript("OnHide", function() UI.moving = false; UI:PlaceFeedOverlay() end)
   -- Models may be dropped while hidden: reload them on the next refresh.
-  frame:SetScript("OnShow", function() for _, m in ipairs(allModels) do m.key = nil end end)
+  -- Author line at the bottom right; put back each time the window opens.
+  local credit = frame:CreateFontString(nil, "OVERLAY")
+  credit:SetFont("Fonts\\FRIZQT__.TTF", 10, "")
+  credit:SetTextColor(0.55, 0.55, 0.5)
+  credit:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 6)
+  self.credit = credit
+  local function Credit()
+    credit:SetText(PSS:Credit())
+    credit:SetAlpha(1)
+    credit:Show()
+  end
+  Credit()
+  frame:SetScript("OnShow", function()
+    for _, m in ipairs(allModels) do m.key = nil end
+    Credit()
+  end)
   local pos = PetSkillScoutDB and PetSkillScoutDB.rememberPos ~= false and PetSkillScoutDB.framePos
   if type(pos) == "table" and pos[1] and tonumber(pos[3]) and tonumber(pos[4]) then
     frame:SetPoint(pos[1], UIParent, pos[2] or pos[1], pos[3], pos[4])
@@ -745,6 +1395,15 @@ function UI:Create()
   local bg = Solid(frame, "BACKGROUND", C.background)
   bg:SetAllPoints(frame)
   self.frameEdges = Border(frame, C.gold, 0.8)
+  -- Theme background (tiled) and a dark vignette over it.
+  self.decoBg = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+  self.decoBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+  self.decoBg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+  self.decoVignette = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
+  self.decoVignette:SetTexture(THEME_TEX .. "Vignette")
+  self.decoVignette:SetAllPoints(frame)
+  self:BuildSky()
+  self:BuildEmbers()
   -- Textured theme: stone backdrop and a heavy rim.
   self.stone = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
   self.stone:SetTexture(TEX .. "ClassicStone")
@@ -777,6 +1436,15 @@ function UI:Create()
   line:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
   line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
   line:SetHeight(1)
+  self.headerLine = line
+  -- Light from the top of the header, and the theme's trim along its bottom.
+  self.headerSheen = header:CreateTexture(nil, "BACKGROUND", nil, 2)
+  self.headerSheen:SetTexture(THEME_TEX .. "Gradient")
+  self.headerSheen:SetAllPoints(header)
+  self.headerTrim = header:CreateTexture(nil, "ARTWORK", nil, 3)
+  self.headerTrim:SetPoint("LEFT", header, "BOTTOMLEFT", 0, 0)
+  self.headerTrim:SetPoint("RIGHT", header, "BOTTOMRIGHT", 0, 0)
+  self.headerTrim:SetHeight(16)
   self.logo = header:CreateTexture(nil, "ARTWORK")
   self.logo:SetTexture(TEX .. "PetSkillScoutLogo")
   self.logo:SetSize(42, 42)
@@ -789,6 +1457,47 @@ function UI:Create()
   self.medallion:SetTexture(TEX .. "ClassicMedallion")
   self.medallion:SetSize(70, 70)
   self.medallion:SetPoint("TOPLEFT", frame, "TOPLEFT", -18, 14)
+  -- Window corners: above everything, reaching a little past the edge.
+  self.decoCorners = CreateFrame("Frame", nil, frame)
+  self.decoCorners:SetAllPoints(frame)
+  self.decoCorners:SetFrameLevel(frame:GetFrameLevel() + 40)
+  self.decoCorners:EnableMouse(false)
+  -- The journal's red silk bookmark, hanging out under the bottom edge.
+  self.ribbon = self.decoCorners:CreateTexture(nil, "ARTWORK")
+  self.ribbon:SetTexture(THEME_TEX .. "Ribbon")
+  self.ribbon:SetSize(24, 96)
+  self.ribbon:SetPoint("TOP", frame, "BOTTOMLEFT", 132, 16)
+  -- Moonglade's frame of branches along the edges, under the corner emblems.
+  self.branches = {}
+  for side, def in pairs({T = {"TOPLEFT", "TOPRIGHT", 1}, B = {"BOTTOMLEFT", "BOTTOMRIGHT", -1},
+      L = {"TOPLEFT", "BOTTOMLEFT", -1}, R = {"TOPRIGHT", "BOTTOMRIGHT", 1}}) do
+    local t = self.decoCorners:CreateTexture(nil, "OVERLAY", nil, -1)
+    local horiz = side == "T" or side == "B"
+    -- the branch lies mostly outside the window: only 12 px inside, so the
+    -- close button and the content next to the edges stay clear
+    local out = BRANCH_W - 12
+    if horiz then
+      t:SetPoint(def[1], frame, def[1], -8, def[3] * out)
+      t:SetPoint(def[2], frame, def[2], 8, def[3] * out)
+      t:SetHeight(BRANCH_W)
+    else
+      t:SetPoint(def[1], frame, def[1], def[3] * out, 8)
+      t:SetPoint(def[2], frame, def[2], def[3] * out, -8)
+      t:SetWidth(BRANCH_W)
+    end
+    t.side = side
+    self.branches[side] = t
+  end
+  self.corners = {}
+  for pt, tc in pairs(CORNER_COORDS) do
+    local t = self.decoCorners:CreateTexture(nil, "OVERLAY")
+    t:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+    t:SetPoint(pt, frame, pt, CORNER_OUT[pt][1] * 6, CORNER_OUT[pt][2] * 6)
+    self.corners[pt] = t
+  end
+  self:BuildForest()
+  self:BuildLake()
+  self:BuildTavern()
   self.title = Label(header, "PetSkillScout", 19, C.cream, 170, "LEFT", true)
   self.title:SetPoint("LEFT", header, "LEFT", 58, 1)
   if self.title.SetShadowOffset then self.title:SetShadowOffset(1, -1) end
@@ -807,10 +1516,75 @@ function UI:Create()
   end, {icon="Interface\\Icons\\INV_Misc_Gear_01", iconSize=22})
   self.gearButton:SetPoint("RIGHT", self.closeButton, "LEFT", -8, 0)
   SetTip(self.gearButton, function() return L("settings") end)
+  -- Report a problem: the game's bug icon (HelpFrame), in the header so it is
+  -- seen at once; opens the window with the report link and diagnostic code.
+  local rep = CreateFrame("Button", nil, header)
+  rep:SetSize(30, 30); rep:SetPoint("RIGHT", self.gearButton, "LEFT", -6, 0)
+  rep:SetNormalTexture("Interface\\HelpFrame\\HelpIcon-Bug")
+  rep:SetHighlightTexture("Interface\\HelpFrame\\HelpIcon-Bug-Red")
+  rep:SetScript("OnClick", function() if PSS.Report then PSS:Report() end end)
+  rep:SetScript("OnEnter", function(b) GameTooltip:SetOwner(b, "ANCHOR_BOTTOM"); GameTooltip:SetText(L("reportBtn")); GameTooltip:Show() end)
+  rep:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  self.reportButton = rep
+  -- Theme animations (fire, water, moonlight, stars) on / off, right in the
+  -- header so it is found at once; off by default (PetSkillScoutDB.themeAnim).
+  local an = CreateFrame("Button", nil, header)
+  an:SetSize(26, 26); an:SetPoint("RIGHT", rep, "LEFT", -6, 0)
+  an.icon = an:CreateTexture(nil, "ARTWORK")
+  an.icon:SetAllPoints(an)
+  an.icon:SetTexture("Interface\\Icons\\Spell_Nature_Starfall")
+  an.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  an.edges = Border(an, C.border)
+  local anHl = Solid(an, "HIGHLIGHT", C.gold, 0.2)
+  anHl:SetAllPoints(an)
+  an:SetScript("OnClick", function(b)
+    PetSkillScoutDB.themeAnim = not UI:AnimOn()
+    UI:ApplyAnim()
+    if GameTooltip and GameTooltip:IsOwned(b) then b:GetScript("OnEnter")(b) end
+  end)
+  SetTip(an, function() return L(UI:AnimOn() and "themeAnimOn" or "themeAnimOff") end)
+  self.animButton = an
+  -- Network chip: hunters online, or a bright "Connect" when not connected.
+  -- Joining a channel needs a secure click, so the chip opens the existing
+  -- connect prompt right under itself (nothing protected lives in this window).
+  self.netChip = CreateFrame("Button", nil, header)
+  self.netChip:SetHeight(26)
+  local netBg = Solid(self.netChip, "BACKGROUND", C.deep)
+  netBg:SetAllPoints(self.netChip)
+  self.netChip.edges = Border(self.netChip, C.border)
+  self.netChip.dot = self.netChip:CreateTexture(nil, "ARTWORK")
+  self.netChip.dot:SetTexture(WHITE)
+  self.netChip.dot:SetSize(8, 8)
+  self.netChip.dot:SetPoint("LEFT", self.netChip, "LEFT", 9, 0)
+  self.netChip.text = Label(self.netChip, "", 11, C.cream, nil, "LEFT", true)
+  self.netChip.text:SetPoint("LEFT", self.netChip.dot, "RIGHT", 6, 0)
+  local netHl = Solid(self.netChip, "HIGHLIGHT", C.gold, 0.15)
+  netHl:SetAllPoints(self.netChip)
+  self.netChip:SetScript("OnClick", function(b)
+    local N = PSS.Net
+    if not N then return end
+    UI:ShowView("network")
+    if N:ChannelID() then return end
+    if InCombatLockdown and InCombatLockdown() then
+      PSS:Print(L("netChipCombat"))
+    else
+      N:ShowConnect(true, b)
+      if C_Timer and C_Timer.After then C_Timer.After(4, function() UI:RefreshNetChip(); UI:Refresh() end) end
+    end
+  end)
+  SetTip(self.netChip, function()
+    local N = PSS.Net
+    if not N then return "" end
+    if N:ChannelID() then
+      return string.format(L("netInfo"), N:OnlineCount(), L("netConnected")) .. "\n" .. L("netChipOnHint")
+    end
+    return L("netConnectTitle") .. "\n" .. L("netConnectSub")
+  end)
   -- Character chip (click: refresh position / zone).
   self.chip = CreateFrame("Button", nil, header)
   self.chip:SetHeight(26)
-  self.chip:SetPoint("RIGHT", self.gearButton, "LEFT", -10, 0)
+  self.chip:SetPoint("RIGHT", self.animButton, "LEFT", -10, 0)
+  self.netChip:SetPoint("RIGHT", self.chip, "LEFT", -6, 0)
   local chipBg = Solid(self.chip, "BACKGROUND", C.deep)
   chipBg:SetAllPoints(self.chip)
   Border(self.chip, C.border)
@@ -831,6 +1605,7 @@ function UI:Create()
   self:BuildCollection()
   self:BuildGear()
   self:BuildQuests()
+  self:BuildNetwork()
   self:BuildSettings()
   self:ApplyScale()
   self:ApplyTheme()
@@ -839,10 +1614,25 @@ end
 
 function UI:ApplyTheme()
   SetPalette()
+  -- Moonglade's painting is bright in places (the moon, the falls): a dark
+  -- shadow under every text keeps it readable there; the other themes keep
+  -- each text's own shadow.
+  local shadow = Deco().textShadow
   for _, it in ipairs(themed) do
     local c = it.color
     if it.kind == "tex" then it.obj:SetVertexColor(c[1], c[2], c[3], it.alpha)
-    else it.obj:SetTextColor(c[1], c[2], c[3]) end
+    else
+      it.obj:SetTextColor(c[1], c[2], c[3])
+      if it.obj.SetShadowOffset and it.obj.GetShadowOffset then
+        if not it.shadow0 then it.shadow0 = {it.obj:GetShadowOffset()} end
+        if shadow then
+          it.obj:SetShadowColor(0, 0, 0, 1)
+          it.obj:SetShadowOffset(1.5, -1.5)
+        else
+          it.obj:SetShadowOffset(it.shadow0[1] or 0, it.shadow0[2] or 0)
+        end
+      end
+    end
   end
   for _, p in ipairs(panels) do ApplyPanel(p) end
   for _, b in ipairs(buttons) do StyleButton(b) end
@@ -852,14 +1642,116 @@ function UI:ApplyTheme()
     for _, t in ipairs(self.rim) do Show(t, tex) end
     Show(self.headerArt, tex)
     self.headerFill:SetAlpha(tex and 0 or 1)
-    Show(self.logo, not tex)
+    local d0 = Deco()
+    Show(self.logo, not tex and not d0.noLogo)
+    self.title:ClearAllPoints()
+    self.title:SetFont(d0.titleFont or FONT, d0.titleSize or 19, "")
+    if d0.titlePlate then
+      -- Moonglade: the title in the Warcraft III letters on a plate like the
+      -- tabs', in line with them, beside the crescent (it ends before the
+      -- first tab at 236)
+      if not self.titlePlate then self.titlePlate = self.header:CreateTexture(nil, "ARTWORK", nil, -1) end
+      self.titlePlate:SetTexture(THEME_TEX .. d0.titlePlate)
+      if self.titlePlate.SetTextureSliceMargins then self.titlePlate:SetTextureSliceMargins(12, 12, 12, 12) end
+      self.titlePlate:ClearAllPoints()
+      self.titlePlate:SetSize(144, 30)
+      self.titlePlate:SetPoint("LEFT", self.header, "LEFT", d0.titleX, -8)
+      -- Friz Quadrata is wide: the size steps down until the name fits the plate
+      self.title:SetWidth(0)
+      for size = d0.titleSize or 16, 10, -1 do
+        self.title:SetFont(d0.titleFont or FONT, size, "")
+        local w = (self.title.GetUnboundedStringWidth and self.title:GetUnboundedStringWidth()) or self.title:GetStringWidth() or 0
+        self.title.pssFitSize = size
+        if w <= 126 then break end
+      end
+      self.title:SetWidth(134)
+      self.title:SetJustifyH("CENTER")
+      self.title:SetPoint("CENTER", self.titlePlate, "CENTER", 0, 0)
+      self.title:SetTextColor(0.84, 0.88, 1)
+    else
+      self.title:SetWidth(170)
+      self.title:SetJustifyH("LEFT")
+      self.title:SetPoint("LEFT", self.header, "LEFT", d0.titleX or 58, 1)
+    end
+    if self.titlePlate then Show(self.titlePlate, d0.titlePlate ~= nil) end
+    for side, t in pairs(self.branches) do
+      local horiz = side == "T" or side == "B"
+      if d0.branch then
+        local tile = 512 * d0.branchW / 64 -- the tile's length on screen
+        if horiz then
+          t:SetTexture(THEME_TEX .. d0.branch .. "H", "REPEAT", "CLAMP")
+          local n = (WIDTH + 16) / tile
+          if side == "B" then t:SetTexCoord(0, n, 1, 0) else t:SetTexCoord(0, n, 0, 1) end
+        else
+          t:SetTexture(THEME_TEX .. d0.branch .. "V", "CLAMP", "REPEAT")
+          local n = (HEIGHT + 16) / tile
+          if side == "R" then t:SetTexCoord(1, 0, 0, n) else t:SetTexCoord(0, 1, 0, n) end
+        end
+      end
+      Show(t, d0.branch ~= nil)
+    end
     Show(self.crest, tex)
     SetEdgeColor(self.frameEdges, C.gold, tex and 0 or 0.8)
+    local d = Deco()
+    if d.art then self.decoBg:SetTexture(THEME_TEX .. d.art) end
+    Show(self.decoBg, d.art ~= nil)
+    -- The pictures have their own light; the vignette only for the stone.
+    self.decoVignette:SetVertexColor(1, 1, 1, tex and 0.6 or 0.3)
+    -- The header lets the picture through (the moon over Moonglade).
+    if not tex then self.headerFill:SetAlpha(d.header or 1) end
+    Show(self.ribbon, d.ribbon and true or false)
+    self:ApplyAnim()
+    self:GearNative()
+    self.headerSheen:SetVertexColor(1, 1, 1, d.sheen)
+    Show(self.headerSheen, d.sheen > 0)
+    self.headerTrim:SetTexture(THEME_TEX .. d.key .. "Trim", "REPEAT", "CLAMP")
+    if self.headerTrim.SetHorizTile then self.headerTrim:SetHorizTile(true) end
+    Show(self.headerLine, false)
+    for pt, t in pairs(self.corners) do
+      local top = pt == "TOPLEFT" or pt == "TOPRIGHT"
+      local e = d.emblems and d.emblems[pt]
+      t:ClearAllPoints()
+      if e then -- the theme's own emblem, not mirrored
+        t:SetTexture(THEME_TEX .. e[1])
+        t:SetTexCoord(0, 1, 0, 1)
+        t:SetSize(e[2], e[2])
+        t:SetPoint(pt, frame, pt, e[3], e[4])
+      else
+        local tc = CORNER_COORDS[pt]
+        t:SetTexture(THEME_TEX .. ((top and d.top) or (d.key .. "Corner")))
+        t:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+        t:SetSize(d.corner, d.corner)
+        t:SetPoint(pt, frame, pt, CORNER_OUT[pt][1] * 6, CORNER_OUT[pt][2] * 6)
+      end
+      -- The classic theme's medallion sits in the top left corner.
+      Show(t, not (pt == "TOPLEFT" and d.noTopLeft) and not (d.emblems and not e))
+    end
   end
   if self.feedButton then self:StyleFeedOverlay() end
+  -- the tabs' start depends on the theme's title
+  if frame and self.chipText and self.tabs then pcall(self.RefreshHeader, self) end
   if PSS.ModelPreview and PSS.ModelPreview.ApplyTheme then PSS.ModelPreview:ApplyTheme() end
   if PSS.Skin then PSS.Skin:Refresh() end
   if PSS.Layout then PSS.Layout:Apply() end
+end
+
+-- Theme animations: only when the player turns them on (the header button).
+-- Off, the pictures stay still (the painted fire, falls, moon).
+function UI:AnimOn() return PetSkillScoutDB and PetSkillScoutDB.themeAnim == true or false end
+function UI:ApplyAnim()
+  if not frame then return end
+  local d, on = Deco(), self:AnimOn()
+  self:SkyOn(d.sky and on or false)
+  self:EmbersOn(d.embers and on or false)
+  self:ForestOn(d.forest and on or false)
+  self:LakeOn(d.lake and on or false)
+  self:TavernOn(d.tavern and on or false)
+  local b = self.animButton
+  if b then
+    if b.icon.SetDesaturated then b.icon:SetDesaturated(not on) end
+    b.icon:SetVertexColor(1, 1, 1, on and 1 or 0.55)
+    SetEdgeColor(b.edges, on and C.gold or C.border)
+  end
 end
 
 function UI:ShowView(name)
@@ -877,18 +1769,27 @@ function UI:ShowView(name)
 end
 
 -- Compatibility with older callers.
-function UI:ShowPet(show) self:ShowView(show and "pet" or "beasts") end
-function UI:ShowRare(show) self:ShowView(show and "rares" or "beasts") end
-function UI:ShowAtlas(show) self:ShowView("beasts") end
 
 function UI:RefreshHeader()
   -- Tabs sized to their text; the character chip gets the room that is left.
   -- Seven tabs in long languages do not fit at 14 pt: step the font down
   -- until they leave room for the chip (its right edge is at x = 1000).
-  local TAB_RIGHT = 1000 - 10 - 150
+  -- The network chip sits between the tabs and the character chip: keep its
+  -- width out of the tabs' room too.
+  local netW = self:RefreshNetChip() or 0
+  local netRoom = netW > 0 and (netW + 6) or 0
+  -- The report button (30 + 6) and the animations button (26 + 6) sit
+  -- between the chip and the gear button: the chip's right edge is at
+  -- 1000 - 36 - 32.
+  local CHIP_RIGHT = 1000 - 36 - 32
+  local TAB_RIGHT = CHIP_RIGHT - 10 - 150 - netRoom
+  -- The tabs start right after the title (Moonglade: after the title's plate).
+  local d = Deco()
+  local TAB_X = d.titlePlate and (d.titleX + 144 + 4) or 204
+  UI.TAB_X = TAB_X
   local widths, x
   for size = 14, 10, -1 do
-    widths, x = {}, 204
+    widths, x = {}, TAB_X
     local pad, minW = size >= 13 and 22 or 14, size >= 13 and 80 or 56
     for i, tab in ipairs(self.tabs) do
       tab:SetText(L(tab.key))
@@ -900,7 +1801,7 @@ function UI:RefreshHeader()
     end
     if x <= TAB_RIGHT then break end
   end
-  x = 204
+  x = TAB_X
   for i, tab in ipairs(self.tabs) do
     tab:SetWidth(widths[i])
     tab:ClearAllPoints()
@@ -911,12 +1812,54 @@ function UI:RefreshHeader()
   local p = PSS.player
   local where = p.zone or "?"
   if p.x and p.y then where = where .. string.format("  %.1f, %.1f", p.x * 100, p.y * 100) end
-  local room = math.max(120, 1000 - x - 10 - 24)
+  -- The chips take only the room the tabs leave (they used to keep at least
+  -- 120 px and pushed the network chip over the last tab): level and zone,
+  -- else the level alone, else no chip; the network chip then moves right.
+  local room = CHIP_RIGHT - x - 12 - 24 - netRoom
+  local lvl = string.format("%s %d", L("level"), math.floor(p.level or 1))
   self.chipText:SetWidth(0)
-  self.chipText:SetText(string.format("%s %d  ·  %s", L("level"), math.floor(p.level or 1), where))
-  local width = math.min(room, math.floor(self.chipText:GetStringWidth() or 200))
-  self.chipText:SetWidth(width)
-  self.chip:SetWidth(width + 24)
+  self.chipText:SetText(lvl .. "  ·  " .. where)
+  if (self.chipText:GetStringWidth() or 0) > room and p.zone then self.chipText:SetText(lvl .. "  ·  " .. p.zone) end
+  if (self.chipText:GetStringWidth() or 0) > room then self.chipText:SetText(lvl) end
+  local need = math.floor(self.chipText:GetStringWidth() or 60)
+  local showChip = need <= room
+  Show(self.chip, showChip)
+  if showChip then
+    self.chipText:SetWidth(need)
+    self.chip:SetWidth(need + 24)
+  end
+  self.netChip:ClearAllPoints()
+  if showChip then
+    self.netChip:SetPoint("RIGHT", self.chip, "LEFT", -6, 0)
+  else
+    self.netChip:SetPoint("RIGHT", self.animButton, "LEFT", -10, 0)
+  end
+end
+
+-- Header network chip: green dot + online count, or a gold "Connect".
+function UI:RefreshNetChip()
+  local c = self.netChip
+  if not c then return 0 end
+  local N = PSS.Net
+  local on = N and N:ChannelID()
+  local enabled = not PetSkillScoutDB or PetSkillScoutDB.netEnabled ~= false
+  if not N or not enabled then c:Hide(); return 0 end
+  c:Show()
+  c.text:SetWidth(0)
+  if on then
+    c.text:SetText(string.format(L("netChipOnline"), N:OnlineCount()))
+    c.text:SetTextColor(C.cream[1], C.cream[2], C.cream[3])
+    c.dot:SetVertexColor(0.40, 0.87, 0.47, 1)
+    SetEdgeColor(c.edges, self.view == "network" and C.gold or C.border)
+  else
+    c.text:SetText(L("netChipConnect"))
+    c.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+    c.dot:SetVertexColor(0.95, 0.40, 0.35, 1)
+    SetEdgeColor(c.edges, C.gold)
+  end
+  local w = math.floor((c.text:GetStringWidth() or 60) + 32)
+  c:SetWidth(w)
+  return w
 end
 
 function UI:RefreshView()
@@ -927,8 +1870,9 @@ function UI:RefreshView()
   elseif self.view == "pet" then self:RefreshPet()
   elseif self.view == "route" then self:UpdateRoute()
   elseif self.view == "collection" then self:UpdateCollection()
-  elseif self.view == "gear" then self:UpdateGear()
+  elseif self.view == "gear" then self:UpdateGear("view")
   elseif self.view == "quests" then self:UpdateQuests()
+  elseif self.view == "network" then self:UpdateNetwork()
   elseif self.view == "settings" then self:RefreshSettings() end
 end
 
@@ -968,17 +1912,17 @@ function UI:BuildBeasts()
   local st = self.beastState
   self.dropdowns = self.dropdowns or {}
 
-  self.bSearch = SearchBox(p, 300, function() UI:UpdateBeastList(true) end)
+  self.bSearch = SearchBox(p, 280, function() UI:UpdateBeastList(true) end)
   self.bSearch:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
   self.bChips = {}
-  for i, def in ipairs({{"fast", "chipFast"}, {"rare", "chipRare"}, {"teach", "chipTeach"}, {"mypet", "chipMyPet"}}) do
+  for i, def in ipairs({{"fast", "chipFast"}, {"rare", "chipRare"}, {"teach", "chipTeach"}, {"mypet", "chipMyPet"}, {"unknown", "chipUnknown"}}) do
     local key = def[1]
-    local chip = MakeButton(p, "", 120, 32, function(b)
+    local chip = MakeButton(p, "", 110, 32, function(b)
       st[key] = not st[key]
       SetActive(b, st[key])
       UI:UpdateBeastList(true)
     end, {size=12})
-    chip:SetPoint("TOPLEFT", p, "TOPLEFT", 312 + (i - 1) * 126, 0)
+    chip:SetPoint("TOPLEFT", p, "TOPLEFT", 290 + (i - 1) * 114, 0)
     chip.state, chip.key = key, def[2]
     self.bChips[i] = chip
   end
@@ -1133,6 +2077,7 @@ function UI:BuildBeastDetail(p)
   d.arrow:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 14, 14)
   d.map = MakeButton(d, "", 130, 34, function() if UI.bRec and PSS.Map then PSS.Map:Show(UI.bRec) end end)
   d.map:SetPoint("LEFT", d.arrow, "RIGHT", 8, 0)
+  PSS:SecureMapButton(d.map)
   d.model = MakeButton(d, "", 110, 34, function() if UI.bRec and PSS.ModelPreview then PSS.ModelPreview:Show(UI.bRec) end end)
   d.model:SetPoint("LEFT", d.map, "RIGHT", 8, 0)
   d.track = MakeButton(d, "", 120, 34, function(b)
@@ -1151,6 +2096,16 @@ local function BeastMatches(rec, st, query, petKnown, petCan)
   if st.fast and not rec.fast then return false end
   if st.rare and not rec.isRare then return false end
   if st.teach and not rec.teaches then return false end
+  -- Hide skills you already know: only beasts that teach a rank above the
+  -- one you know (learned ranks + your active pet's).
+  if st.unknown then
+    local R, new = PSS.Route, false
+    for _, t in ipairs(rec.teaches or {}) do
+      local known = R and R.KnownRank and R:KnownRank(t.ability) or 0
+      if (tonumber(t.rank) or 0) > known then new = true break end
+    end
+    if not new then return false end
+  end
   if st.skill ~= "Any" or st.mypet then
     local ok = false
     for _, t in ipairs(rec.teaches or {}) do
@@ -1388,7 +2343,7 @@ end
 local function SearchFor(ability, rank)
   local st = UI.beastState
   st.skill, st.rank, st.family = ability, rank or "All", "All"
-  st.mypet, st.fast, st.rare, st.teach = false, false, false, false
+  st.mypet, st.fast, st.rare, st.teach, st.unknown = false, false, false, false, false
   UI.bSearch.edit:SetText("")
   for _, dd in ipairs(UI.dropdowns) do dd:Sync() end
   UI.bSelected = nil
@@ -1478,6 +2433,9 @@ function UI:BuildRares()
       tile.meta:SetPoint("TOPLEFT", tile, "TOPLEFT", 10, -150)
       tile.badge = Badge(tile)
       tile.badge:SetPoint("TOPLEFT", tile, "TOPLEFT", 10, -170)
+      tile.speed = Label(tile, "", 11, C.muted, 110, "RIGHT", true)
+      tile.speed:SetPoint("RIGHT", tile, "RIGHT", -10, 0)
+      tile.speed:SetPoint("TOP", tile.badge, "TOP", 0, -3)
       tile.extra = Badge(tile)
       tile.extra:SetPoint("LEFT", tile.badge, "RIGHT", 6, 0)
       tile.seen = Label(tile, "", 10, C.muted, TILE_W - 20, "LEFT", true)
@@ -1608,6 +2566,7 @@ function UI:UpdateRares(rebuild)
       local tamed, want = R:IsCollected(e), R:IsWanted(e)
       tile.view:SetSubject({display=e.beast.displayID, npc=e.beast.npcID}, FamilyIcon(e.family))
       tile.name:SetText(e.name)
+      local spd = R.Speed and R:Speed(e)
       tile.level:SetText(L("level") .. " " .. LevelText(e))
       local meta = (e.family and PSS:NameFamily(e.family) or "?")
       if e.dist then
@@ -1616,6 +2575,9 @@ function UI:UpdateRares(rebuild)
         meta = meta .. "  ·  " .. (e.zone or "?")
       end
       tile.meta:SetText(meta)
+      -- Attack speed on the right of the badge row; faster than 2.0 s in green.
+      tile.speed:SetText(spd and string.format(L("rareAtk"), spd) or "")
+      if spd and spd < 2 then tile.speed:SetTextColor(0.56, 0.88, 0.63) else tile.speed:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end
       local kind, text = "none", L("badgeNotTamed")
       if tamed then kind, text = "tamed", L("rareTamed")
       elseif want then kind, text = "want", L("badgeWanted") end
@@ -1655,8 +2617,6 @@ function UI:UpdateRares(rebuild)
 end
 
 -- Compatibility: older modules call these.
-function UI:RefreshRare() if self.view == "rares" then self:UpdateRares(true) end end
-function UI:UpdateRareList() if self.view == "rares" then self:UpdateRares() end end
 
 ---------------------------------------------------------------------------
 -- Route: skill ranks to learn -> teaching beasts in a travel order
@@ -1731,8 +2691,15 @@ function UI:BuildRoute()
     UI:UpdateRoute()
   end, {icon="Interface\\Minimap\\MinimapArrow", iconSize=18, iconLeft=true, size=12})
   self.rtGo:SetPoint("RIGHT", self.rtClear, "LEFT", -8, 0)
-  self.rtSummary = Label(p, "", 12, C.muted, BODY_W, "LEFT", true)
+  self.rtSummary = Label(p, "", 12, C.muted, BODY_W - 400, "LEFT", true)
   self.rtSummary:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -46)
+  -- Nearest hunter / pet trainer: map and arrow.
+  self.rtPetTr = MakeButton(p, "", 190, 24, function() PSS.Trainers:Show("pet") end,
+    {icon="Interface\\Minimap\\MinimapArrow", iconSize=14, iconLeft=true, size=11})
+  self.rtPetTr:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, -40)
+  self.rtHuntTr = MakeButton(p, "", 190, 24, function() PSS.Trainers:Show("hunter") end,
+    {icon="Interface\\Minimap\\MinimapArrow", iconSize=14, iconLeft=true, size=11})
+  self.rtHuntTr:SetPoint("RIGHT", self.rtPetTr, "LEFT", -8, 0)
 
   self.rtScroll = CreateFrame("ScrollFrame", "PetSkillScoutRouteScroll", p, "FauxScrollFrameTemplate")
   self.rtScroll:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -72)
@@ -1786,6 +2753,7 @@ function UI:BuildRoute()
       if b.stop and b.stop.beast and PSS.Map then PSS.Map:Show(b.stop.beast) end
     end, function() return L("map") end)
     row.map:SetPoint("RIGHT", row.arrow, "LEFT", -6, 0)
+    PSS:SecureMapButton(row.map)
     ForwardWheel(row, self.rtScroll, ROUTE_ROW_H)
     self.rtRows[i] = row
   end
@@ -1813,6 +2781,8 @@ function UI:UpdateRoute(scrollOnly)
   self.rtFill:SetText(L("routeFill"))
   self.rtClear:SetText(L("routeClear"))
   self.rtGo:SetText(L("routeGo"))
+  self.rtHuntTr:SetText(L("trHunter"))
+  self.rtPetTr:SetText(L("trPet"))
   self.rtSkillDD:Sync()
   self.rtRankDD:Sync()
   -- Summary: stops left, zones, the next stop.
@@ -1902,10 +2872,30 @@ function UI:UpdateRoute(scrollOnly)
 end
 
 ---------------------------------------------------------------------------
--- Gear: best items per slot for a hunter spec (WoW Forever)
+-- Gear: an armory - your character with every slot on the left, the items
+-- for a slot (or the upgrades over all slots) on the right. Items are tried
+-- on the model: hover to look, click to keep, "Set" puts on the whole set.
 ---------------------------------------------------------------------------
-local GEAR_ROW_H = 34 -- row pitch is GEAR_ROW_H - 1
-UI.gearState = UI.gearState or {mode = "now", alt = {}}
+local GEAR_ROW_H = 42 -- row pitch
+local GEAR_DOLL_W = 410
+local GEAR_SLOT = 40
+local GEAR_LIST_TOP = 90
+UI.gearState = UI.gearState or {mode = "now", alt = {}, offset = 0, pinned = {}}
+local GEAR_QUALITY = {[0] = {0.62, 0.62, 0.62}, [1] = {1, 1, 1}, [2] = {0.12, 1, 0}, [3] = {0, 0.44, 0.87},
+  [4] = {0.64, 0.21, 0.93}, [5] = {1, 0.5, 0}}
+-- Paper doll: like the character window (left, right, weapons below).
+local GEAR_LEFT = {"head", "neck", "shoulder", "back", "chest", "wrist"}
+local GEAR_RIGHT = {"hands", "waist", "legs", "feet", "finger1", "finger2", "trinket1", "trinket2"}
+local GEAR_BOTTOM = {"mainhand", "offhand", "ranged"}
+local GEAR_SLOT_NAMES = {head = "HeadSlot", neck = "NeckSlot", shoulder = "ShoulderSlot", back = "BackSlot",
+  chest = "ChestSlot", wrist = "WristSlot", hands = "HandsSlot", waist = "WaistSlot", legs = "LegsSlot",
+  feet = "FeetSlot", finger1 = "Finger0Slot", finger2 = "Finger1Slot", trinket1 = "Trinket0Slot",
+  trinket2 = "Trinket1Slot", mainhand = "MainHandSlot", offhand = "SecondaryHandSlot", ranged = "RangedSlot"}
+local GEAR_EQUIP_INV = {INVTYPE_HEAD = 1, INVTYPE_NECK = 2, INVTYPE_SHOULDER = 3, INVTYPE_CHEST = 5,
+  INVTYPE_ROBE = 5, INVTYPE_WAIST = 6, INVTYPE_LEGS = 7, INVTYPE_FEET = 8, INVTYPE_WRIST = 9,
+  INVTYPE_HAND = 10, INVTYPE_FINGER = 11, INVTYPE_TRINKET = 13, INVTYPE_CLOAK = 15,
+  INVTYPE_WEAPON = 16, INVTYPE_2HWEAPON = 16, INVTYPE_WEAPONMAINHAND = 16, INVTYPE_WEAPONOFFHAND = 17,
+  INVTYPE_RANGED = 18, INVTYPE_RANGEDRIGHT = 18}
 
 local function GearTooltip(row)
   local e = row.entry
@@ -1923,7 +2913,6 @@ local function GearTooltip(row)
   GameTooltip:AddLine(L("gearSources"), C.gold[1], C.gold[2], C.gold[3])
   for _, line in ipairs(G:SourceLines(rec)) do GameTooltip:AddLine(line, 1, 1, 1, true) end
   local eq = e.equipped.score or 0
-  local gain = e.gain and string.format("%+d%%", math.floor(e.gain + 0.5)) or "—"
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine(string.format(L("gearScore"), math.floor(eq + 0.5), math.floor(pick.score + 0.5)),
     C.muted[1], C.muted[2], C.muted[3], true)
@@ -1931,7 +2920,7 @@ local function GearTooltip(row)
   if diff ~= "" then GameTooltip:AddLine(diff, 1, 1, 1, true) end
   if e.equipped.link then GameTooltip:AddLine(string.format(L("gearEquipped"), e.equipped.link), C.muted[1], C.muted[2], C.muted[3], true) end
   GameTooltip:AddLine(L("gearApExplain"), C.muted[1], C.muted[2], C.muted[3], true)
-  GameTooltip:AddLine(L("gearTipHint"), C.muted[1], C.muted[2], C.muted[3], true)
+  GameTooltip:AddLine(L("gearRowHint"), C.muted[1], C.muted[2], C.muted[3], true)
   GameTooltip:Show()
 end
 
@@ -1940,9 +2929,421 @@ end
 local function TwoLines(row, top, bottom, x)
   top:ClearAllPoints(); bottom:ClearAllPoints()
   local two = (bottom:GetText() or "") ~= ""
-  top:SetPoint("LEFT", row, "LEFT", x, two and 7 or 0)
+  top:SetPoint("LEFT", row, "LEFT", x, two and 8 or 0)
   bottom:SetPoint("LEFT", row, "LEFT", x, -8)
   Show(bottom, two)
+end
+
+-- "Where" button: the quest giver or the vendor on the world map.
+local function GearWhereClick(b)
+  if b.vendor then
+    local v = b.vendor
+    UI:OpenQuestMap(nil, v[4])
+    PSS:SetMapPin(v[4], v[2], v[3], b.vname or "?")
+    return
+  end
+  local id, r = b.questID, b.quest
+  if not (id and r and r.m and r.x) then
+    if b.qname then PSS:Print(string.format(L("gearQuestUnknown"), b.qname)) end
+    return
+  end
+  local W = PSS.QuestWorth
+  local giver = (W and W:NPCName(r.g)) or r.gn
+  UI:OpenQuestMap(nil, r.m)
+  PSS:SetMapPin(r.m, r.x, r.y, giver or r.n)
+end
+local function GearWhereTip(b)
+  if b.vendor then
+    local v = b.vendor
+    local zone = C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, v[4]))
+    zone = type(zone) == "table" and zone.name or "?"
+    local lines = {string.format(L("gearVendorAt"), b.vname or "?"), string.format("%s  %.1f, %.1f", zone, v[2], v[3])}
+    if b.vrep then lines[#lines + 1] = b.vrep end
+    if v.hol then lines[#lines + 1] = L("gearSeasonalTip") end
+    lines[#lines + 1] = L("gearQuestWhereHint")
+    return table.concat(lines, "\n")
+  end
+  local r = b.quest
+  if not (r and r.m and r.x) then return string.format(L("gearQuestUnknown"), b.qname or "?") end
+  local W = PSS.QuestWorth
+  local zone = r.m and C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, r.m))
+  zone = type(zone) == "table" and zone.name or "?"
+  local lines = {string.format(L("gearQuestFrom"), (W and W:NPCName(r.g)) or r.gn or L("qwGiverUnknown"))}
+  lines[#lines + 1] = string.format("%s  %.1f, %.1f", zone, r.x or 0, r.y or 0)
+  if r.l then lines[#lines + 1] = string.format(L("qFrom"), r.l) end
+  if b.chain and b.chain > 1 then lines[#lines + 1] = string.format(L("gearQuestChain"), b.chain) end
+  if r.learned then
+    lines[#lines + 1] = r.confirmed and string.format(L("gearQuestLearned"), r.reporters or 1) or L("gearQuestUnverified")
+  end
+  lines[#lines + 1] = L("gearQuestWhereHint")
+  return table.concat(lines, "\n")
+end
+local function GearFillWhere(btn, rec)
+  local G = PSS.Gear
+  local qid, qr, qchain = G:QuestFor(rec)
+  btn.questID, btn.quest, btn.chain = qid, qr, qchain
+  btn.qname = G:QuestSourceName(rec)
+  local src1 = G:Sources(rec)[1]
+  btn.vendor = (not qid and src1 and src1.t == "v" and rec.vendor) or nil
+  btn.vname = src1 and src1.n
+  btn.vrep = rec.rep and string.format(L("gearRep"), G:RepName(rec.rep), rec.rr and L("gearRepRank" .. rec.rr) or "") or nil
+  if btn.vendor then qr = nil end
+  local known = (qr and qr.m and qr.x and true) or (btn.vendor and true) or false
+  Show(btn, known or btn.qname ~= nil)
+  btn.icon:SetDesaturated(not known)
+  btn:SetAlpha((known and not (qr and qr.learned and not qr.confirmed)) and 1 or (known and 0.8 or 0.55))
+end
+
+-- The model ------------------------------------------------------------------
+local function GearItemLink(id)
+  local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local link
+  if fn then
+    local ok, _, l = pcall(fn, id)
+    if ok then link = PSS.Plain(l) end
+  end
+  return type(link) == "string" and link or ("item:" .. id)
+end
+local function GearHand(inv)
+  return (inv == 16 and "MAINHANDSLOT") or (inv == 17 and "SECONDARYHANDSLOT") or nil
+end
+-- Diagnostic log of the gear model (PetSkillScoutDB.gearModelLog, 300
+-- lines): what happens when the Gear tab opens - SetUnit, the model's
+-- loaded events, dressing, TryOn answers, showing. /pss gearlog clears it.
+local function GLog(fmt, ...)
+  local db = PetSkillScoutDB
+  if not db then return end
+  db.gearModelLog = db.gearModelLog or {}
+  local log = db.gearModelLog
+  local ok, line = pcall(string.format, "%.2f " .. fmt, (GetTime and GetTime()) or 0, ...)
+  log[#log + 1] = ok and line or fmt
+  while #log > 300 do table.remove(log, 1) end
+end
+UI.GLog = GLog
+local function ModelInfo(m)
+  local fid = m.GetModelFileID and select(2, pcall(m.GetModelFileID, m))
+  local a = m.GetAlpha and m:GetAlpha() or -1
+  return string.format("file=%s alpha=%.2f vis=%s", tostring(fid), a or -1, tostring(m:IsVisible() and true or false))
+end
+-- Try an item on the model; the client may still be loading the item
+-- (reason 3 = data pending): a few retries while it is still wanted.
+function UI:GearTryOn(id, inv, tries)
+  local m = self.gearModel
+  if not (m and id) then return end
+  local ok, res = pcall(m.TryOn, m, GearItemLink(id), GearHand(inv))
+  if ok and res == 3 and (tries or 0) < 5 and C_Timer then
+    PSS.Gear:Request(id)
+    C_Timer.After(0.4, function()
+      if m.want and m.want[inv] == id then self:GearTryOn(id, inv, (tries or 0) + 1) end
+    end)
+  end
+end
+function UI:GearPreview(id, inv)
+  local m = self.gearModel
+  if not (m and id and inv) then return end
+  m.want = m.want or {}
+  m.want[inv] = id
+  self:GearTryOn(id, inv)
+end
+-- A slot back to what is kept there: the kept item, else your own look
+-- (with your transmog): the model is dressed as you look again and every
+-- other kept item goes back on.
+function UI:GearRevert(inv)
+  local m = self.gearModel
+  if not (m and inv) then return end
+  local keep = self.gearState.pinned[inv]
+  if keep then self:GearPreview(keep, inv) return end
+  m.want = m.want or {}
+  m.want[inv] = nil
+  pcall(m.Dress, m)
+  for i, id in pairs(self.gearState.pinned) do self:GearPreview(id, i) end
+end
+-- Your character as you look in the game (with your transmog), then every
+-- kept item. The game dresses the model itself (auto-dress, as in the
+-- character window); the unit is set once, the model is dressed when it has
+-- loaded (OnModelLoaded, or after 3 s) and shown once its geometry is ready.
+function UI:GearDress()
+  local m = self.gearModel
+  if not m then return end
+  m.token = (m.token or 0) + 1
+  local token = m.token
+  m.want = {}
+  GLog("dress token=%d unitSet=%s %s", token, tostring(m.unitSet and true or false), ModelInfo(m))
+  local function kept()
+    for inv, id in pairs(self.gearState.pinned) do self:GearPreview(id, inv) end
+  end
+  -- loaded = the model told it has loaded: always dress it then (the late
+  -- fallback may have dressed a model still loading).
+  local function apply(loaded)
+    GLog("apply token=%d now=%d loaded=%s applied=%s %s", token, m.token or 0, tostring(loaded and true or false),
+      tostring(m.applied == token), ModelInfo(m))
+    if m.token ~= token or (m.applied == token and not loaded) then return end
+    m.applied = token
+    m:SetAlpha(0) -- hidden while it is dressed (it was visible on a new showing)
+    local a0 = debugprofilestop and debugprofilestop() or 0
+    pcall(m.Dress, m) -- as you look, with your transmog
+    kept()
+    GLog("dressed token=%d ms=%.1f", token, (debugprofilestop and debugprofilestop() or 0) - a0)
+    -- Kept pieces the model was still loading go on again a moment later.
+    if C_Timer and next(self.gearState.pinned) then
+      C_Timer.After(1, function() if m.token == token then GLog("second pass token=%d", token); kept() end end)
+    end
+    pcall(m.SetFacing, m, m.facing or 0)
+    -- Shown once its geometry is ready (the game's own wardrobe waits for
+    -- IsGeoReady too), plus a moment for the textures; at the latest after
+    -- 2.5 s - not bare, not piece by piece.
+    local waited = 0
+    local function reveal()
+      if m.token ~= token then return end
+      local ready = not m.IsGeoReady or (select(2, pcall(m.IsGeoReady, m)) == true)
+      if (ready and waited >= 0.3) or waited >= 2.5 or not C_Timer then
+        m:SetAlpha(1)
+        GLog("shown token=%d waited=%.1f geo=%s %s", token, waited, tostring(ready), ModelInfo(m))
+        return
+      end
+      waited = waited + 0.1
+      C_Timer.After(0.1, reveal)
+    end
+    reveal()
+  end
+  if m.unitSet then
+    apply()
+    return
+  end
+  m:SetAlpha(0)
+  m.onLoaded = function()
+    if m.loadedFor == token then return end -- once per showing
+    m.loadedFor = token
+    apply(true)
+  end
+  m.unitSet = true
+  GLog("SetUnit token=%d", token)
+  local s0 = debugprofilestop and debugprofilestop() or 0
+  pcall(m.SetUnit, m, "player", false)
+  GLog("SetUnit done ms=%.1f", (debugprofilestop and debugprofilestop() or 0) - s0)
+  -- the model never told it has loaded: dress it anyway, a while later
+  if C_Timer then C_Timer.After(3, apply) end
+end
+function UI:GearResetModel()
+  self.gearState.pinned = {}
+  self:GearDress()
+  self:UpdateGear(true)
+end
+-- Inventory slot an item goes to on the model.
+local function GearInvFor(rec, entry)
+  if rec.slot == "twohand" or rec.slot == "mainhand" then return 16 end
+  if rec.slot == "offhand" then return 17 end
+  if entry and entry.slot and entry.slot.inv then return entry.slot.inv end
+  for _, d in ipairs(PSS.Gear.SLOTS) do
+    for _, k in ipairs(d.kinds) do if k == rec.slot then return d.inv end end
+  end
+end
+local function GearInvForID(id)
+  local rec = PSS.Gear:Get(id)
+  if rec then return GearInvFor(rec) end
+  local ok, _, _, _, equipLoc = pcall(GetItemInfoInstant, id)
+  return ok and GEAR_EQUIP_INV[equipLoc] or nil
+end
+-- Every piece of the item's set on the model, kept. Pieces the client has
+-- not loaded yet are found on a second pass a moment later.
+function UI:GearWearSet(id, again)
+  local G = PSS.Gear
+  local setID = G:SetOf(id)
+  if not setID then return end
+  local pieces = G:SetItems(setID, id)
+  for _, pid in ipairs(pieces) do
+    G:Request(pid)
+    local inv = GearInvForID(pid)
+    if inv then
+      self.gearState.pinned[inv] = pid
+      self:GearPreview(pid, inv)
+    end
+  end
+  self:UpdateGear(true)
+  if not again and C_Timer and C_Timer.After then
+    C_Timer.After(0.8, function() UI:GearWearSet(id, true) end)
+  end
+end
+local function GearSetTip(b)
+  local G = PSS.Gear
+  local id = b.itemID
+  local setID = id and G:SetOf(id)
+  if not setID then return L("gearSet") end
+  local pieces = G:SetItems(setID, id)
+  local lines = {string.format(L("gearSetTip"), G:SetName(setID) or L("gearSet"), #pieces)}
+  for _, pid in ipairs(pieces) do
+    local rec = G:Get(pid)
+    local name = rec and G:Name(rec)
+    if not name then
+      local fn = (C_Item and C_Item.GetItemNameByID) or GetItemInfo
+      name = fn and PSS.Plain(select(2, pcall(fn, pid)))
+    end
+    local where = rec and G:SourceShort(rec) or nil
+    lines[#lines + 1] = "  " .. tostring(name or ("#" .. pid)) .. (where and ("  |cff9a9a9a" .. where .. "|r") or "")
+    G:Request(pid)
+  end
+  return table.concat(lines, "\n")
+end
+
+local function NewGearModel(parent)
+  local m = CreateFrame("DressUpModel", nil, parent)
+  m.facing = 0
+  -- The game dresses the model as the player looks, with the transmog
+  -- (auto-dress, as the character window); the addon only adds kept items.
+  if m.SetAutoDress then pcall(m.SetAutoDress, m, true); m.pssAutoDress = true end
+  m:EnableMouse(true)
+  local function turn(self)
+    if self.dragX and GetCursorPosition then
+      local x = GetCursorPosition()
+      self.facing = (self.facing or 0) + (x - self.dragX) * 0.02
+      self.dragX = x
+      pcall(self.SetFacing, self, self.facing)
+    end
+  end
+  -- OnUpdate only while the model is dragged.
+  m:SetScript("OnMouseDown", function(self)
+    self.dragX = GetCursorPosition and GetCursorPosition()
+    self:SetScript("OnUpdate", turn)
+  end)
+  local function stop(self) self.dragX = nil; self:SetScript("OnUpdate", nil) end
+  m:SetScript("OnMouseUp", stop)
+  -- The unit stays set while hidden: opening the tab again only dresses the
+  -- model again, it does not load the whole character anew (a hitch).
+  m:SetScript("OnHide", function(self) stop(self); UI.GLog("model hidden") end)
+  m:SetScript("OnShow", function(self) UI.GLog("model shown (frame) alpha=%.2f", self:GetAlpha() or -1) end)
+  m:SetScript("OnModelLoaded", function(self) UI.GLog("OnModelLoaded token=%s", tostring(self.token)); if self.onLoaded then self.onLoaded() end end)
+  return m
+end
+
+local function GearSlotButton(doll, key, x, y, point)
+  local st = UI.gearState
+  local def = PSS.Gear:SlotDef(key)
+  local b = CreateFrame("Button", nil, doll)
+  b:SetSize(GEAR_SLOT, GEAR_SLOT)
+  b:SetPoint(point or "TOPLEFT", doll, point or "TOPLEFT", x, y)
+  local bg = Solid(b, "BACKGROUND", C.surface, 1)
+  bg:SetAllPoints(b)
+  b.bg = bg
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+  b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  -- The game's own slot look (the character window), for the classic theme:
+  -- slot socket, item button frame, quality border.
+  b.nSlot = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+  if not pcall(b.nSlot.SetAtlas, b.nSlot, "UI-Character-Info-GearSlot", true) then b.nSlot:SetSize(GEAR_SLOT + 14, GEAR_SLOT + 14) end
+  b.nSlot:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.nNormal = b:CreateTexture(nil, "ARTWORK", nil, 2)
+  b.nNormal:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+  b.nNormal:SetSize(GEAR_SLOT * 64 / 37, GEAR_SLOT * 64 / 37)
+  b.nNormal:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.nQuality = b:CreateTexture(nil, "OVERLAY", nil, 1)
+  b.nQuality:SetTexture("Interface\\Common\\WhiteIconFrame")
+  b.nQuality:SetAllPoints(b)
+  -- Quality frame.
+  b.edges = {}
+  for _, e in ipairs({{"TOPLEFT", "TOPRIGHT", true}, {"BOTTOMLEFT", "BOTTOMRIGHT", true},
+      {"TOPLEFT", "BOTTOMLEFT", false}, {"TOPRIGHT", "BOTTOMRIGHT", false}}) do
+    local t = b:CreateTexture(nil, "OVERLAY")
+    t:SetColorTexture(1, 1, 1, 1)
+    t:SetPoint(e[1], b, e[1], 0, 0)
+    t:SetPoint(e[2], b, e[2], 0, 0)
+    if e[3] then t:SetHeight(2) else t:SetWidth(2) end
+    b.edges[#b.edges + 1] = t
+  end
+  -- An upgrade is waiting for this slot: a green arrow.
+  b.badge = b:CreateTexture(nil, "OVERLAY", nil, 3)
+  b.badge:SetTexture(TEX .. "UpgradeArrow")
+  b.badge:SetVertexColor(0.35, 1, 0.45, 1)
+  b.badge:SetSize(14, 14)
+  b.badge:SetPoint("TOPRIGHT", b, "TOPRIGHT", 1, 1)
+  b.sel = Solid(b, "OVERLAY", C.gold, 0.3, 1)
+  b.sel:SetAllPoints(b)
+  local hl = Solid(b, "HIGHLIGHT", C.gold, 0.2)
+  hl:SetAllPoints(b)
+  b.key, b.inv = key, def and def.inv
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then
+      -- Right click: the slot shows your own item again.
+      st.pinned[self.inv] = nil
+      UI:GearRevert(self.inv)
+      UI:UpdateGear(true)
+      return
+    end
+    st.slot = (st.slot ~= self.key) and self.key or nil
+    st.offset = 0
+    UI:UpdateGear(true)
+  end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    local link = PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", self.inv))
+    if type(link) == "string" then
+      pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", self.inv)
+    else
+      GameTooltip:SetText(L("slot_" .. self.key), 1, 0.87, 0.61)
+    end
+    if self.better then GameTooltip:AddLine(L("gearSlotUpgrade"), 0.49, 0.88, 0.64, true) end
+    GameTooltip:AddLine(L("gearSlotTip"), C.muted[1], C.muted[2], C.muted[3], true)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
+end
+
+local function GearRow(list, i, LW, COL)
+  local st = UI.gearState
+  local row = CreateFrame("Button", nil, list)
+  row:SetSize(LW - 10, GEAR_ROW_H - 4)
+  row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * GEAR_ROW_H)
+  Panel(row, C.surface)
+  row.bar = Solid(row, "OVERLAY", C.green, 1)
+  row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+  row.bar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+  row.bar:SetWidth(3)
+  row.icon = row:CreateTexture(nil, "ARTWORK")
+  row.icon:SetSize(30, 30)
+  row.icon:SetPoint("LEFT", row, "LEFT", COL.icon, 0)
+  row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  row.name = Label(row, "", 13, C.cream, COL.gain - COL.item - 8, "LEFT", true)
+  row.sub = Label(row, "", 10, C.muted, COL.gain - COL.item - 8, "LEFT", true)
+  row.gain = Label(row, "", 14, C.green, 76, "RIGHT", true)
+  row.gain:SetPoint("LEFT", row, "LEFT", COL.gain, 0)
+  row.set = MakeButton(row, L("gearSet"), 56, 24, function(b) if b.itemID then UI:GearWearSet(b.itemID) end end, {size = 11})
+  row.set:SetPoint("LEFT", row, "LEFT", COL.set, 0)
+  SetTip(row.set, GearSetTip)
+  row.where = IconButton(row, "Interface\\Icons\\INV_Misc_Map_01", 24, GearWhereClick, GearWhereTip)
+  row.where:SetPoint("LEFT", row, "LEFT", COL.where, 0)
+  PSS:SecureMapButton(row.where)
+  row:RegisterForClicks("LeftButtonUp")
+  -- Hover: the item on the model; leave: back to what is kept.
+  row:SetScript("OnEnter", function(r)
+    GearTooltip(r)
+    local e = r.entry
+    if e and e.pick then
+      r.inv = GearInvFor(e.pick.rec, e)
+      UI:GearPreview(e.pick.rec.id, r.inv)
+    end
+  end)
+  row:SetScript("OnLeave", function(r)
+    GameTooltip:Hide()
+    if r.inv then UI:GearRevert(r.inv); r.inv = nil end
+  end)
+  row:SetScript("OnClick", function(r)
+    local e = r.entry
+    if not (e and e.pick) then return end
+    if IsShiftKeyDown and IsShiftKeyDown() then
+      local link = GearItemLink(e.pick.rec.id)
+      if link:find("|H", 1, true) and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+      return
+    end
+    -- Click keeps the item on the model; a second click takes it off.
+    local inv = GearInvFor(e.pick.rec, e)
+    if st.pinned[inv] == e.pick.rec.id then st.pinned[inv] = nil else st.pinned[inv] = e.pick.rec.id end
+    UI:GearRevert(inv)
+    UI:UpdateGear(true)
+  end)
+  return row
 end
 
 function UI:BuildGear()
@@ -1950,108 +3351,281 @@ function UI:BuildGear()
   p:SetAllPoints(self.body)
   self.views.gear = p
   local st = self.gearState
+  st.pinned = st.pinned or {}
   -- Spec.
   self.gearSpecBtns = {}
   for i, spec in ipairs({"BM", "MM", "SV"}) do
     local b = MakeButton(p, "", 118, 30, function()
-      PSS.Gear:SetSpec(spec); st.alt = {}; UI:UpdateGear()
+      PSS.Gear:SetSpec(spec); UI:UpdateGear()
     end, {size = 12})
     b:SetPoint("TOPLEFT", p, "TOPLEFT", (i - 1) * 122, 0)
     b.spec = spec
     self.gearSpecBtns[i] = b
   end
   -- Mode.
-  self.gearNow = MakeButton(p, "", 150, 30, function() st.mode = "now"; st.alt = {}; UI:UpdateGear() end, {size = 12})
+  self.gearNow = MakeButton(p, "", 140, 30, function() st.mode = "now"; st.offset = 0; UI:UpdateGear() end, {size = 12})
   self.gearNow:SetPoint("TOPLEFT", p, "TOPLEFT", 376, 0)
-  self.gearMax = MakeButton(p, "", 160, 30, function() st.mode = "max"; st.alt = {}; UI:UpdateGear() end, {size = 12})
+  self.gearMax = MakeButton(p, "", 140, 30, function() st.mode = "max"; st.offset = 0; UI:UpdateGear() end, {size = 12})
   self.gearMax:SetPoint("LEFT", self.gearNow, "RIGHT", 4, 0)
+  self.gearBis = MakeButton(p, "BiS", 50, 30, function() st.mode = "bis"; st.offset = 0; UI:UpdateGear() end, {size = 12})
+  self.gearBis:SetPoint("LEFT", self.gearMax, "RIGHT", 4, 0)
+  SetTip(self.gearBis, function() return L("gearBisTip") end)
+  -- Raids: only once they open on WoW: Forever (PSS.RAIDS_OPEN).
   self.gearRaids = MakeButton(p, "", 100, 30, function()
     if PetSkillScoutDB then PetSkillScoutDB.gearRaids = not PetSkillScoutDB.gearRaids end
-    st.alt = {}; UI:UpdateGear()
+    UI:UpdateGear()
   end, {size = 12})
-  self.gearRaids:SetPoint("LEFT", self.gearMax, "RIGHT", 12, 0)
+  self.gearRaids:SetPoint("LEFT", self.gearBis, "RIGHT", 12, 0)
   SetTip(self.gearRaids, function() return L("gearRaidsTip") end)
+  Show(self.gearRaids, PSS.RAIDS_OPEN)
   self.gearRare = MakeButton(p, "", 150, 30, function()
     if PetSkillScoutDB then PetSkillScoutDB.gearRare = not PetSkillScoutDB.gearRare end
-    st.alt = {}; UI:UpdateGear()
+    UI:UpdateGear()
   end, {size = 12})
-  self.gearRare:SetPoint("LEFT", self.gearRaids, "RIGHT", 4, 0)
+  if PSS.RAIDS_OPEN then
+    self.gearRare:SetPoint("LEFT", self.gearRaids, "RIGHT", 4, 0)
+  else
+    self.gearRare:SetPoint("LEFT", self.gearBis, "RIGHT", 12, 0)
+  end
   SetTip(self.gearRare, function() return L("gearRareTip") end)
   self.gearPvp = MakeButton(p, "", 100, 30, function()
     if PetSkillScoutDB then PetSkillScoutDB.gearPvp = not PetSkillScoutDB.gearPvp end
-    st.alt = {}; UI:UpdateGear()
+    UI:UpdateGear()
   end, {size = 12})
   self.gearPvp:SetPoint("LEFT", self.gearRare, "RIGHT", 4, 0)
   SetTip(self.gearPvp, function() return L("gearPvpTip") end)
-  self.gearSummary = Label(p, "", 11, C.gold, 300, "RIGHT", true)
-  self.gearSummary:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -2, 0)
 
-  -- Columns: slot | item | gain | what changes | where to get it.
-  local COL = {slot = 10, icon = 100, item = 134, gain = 440, diff = 548, src = 792, alt = BODY_W - 34}
+  -- Left: the character with its slots.
+  local doll = CreateFrame("Frame", nil, p)
+  doll:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -40)
+  doll:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 0, 0)
+  doll:SetWidth(GEAR_DOLL_W)
+  Panel(doll, C.deep)
+  self.gearDoll = doll
+  local stage = CreateFrame("Frame", nil, doll)
+  stage:SetPoint("TOPLEFT", doll, "TOPLEFT", GEAR_SLOT + 18, -10)
+  stage:SetPoint("BOTTOMRIGHT", doll, "BOTTOMRIGHT", -(GEAR_SLOT + 18), GEAR_SLOT + 52)
+  local shade = Solid(stage, "BACKGROUND", C.surface, 0.55)
+  shade:SetAllPoints(stage)
+  self.gearShade = shade
+  -- Classic theme: the race background of the character window behind the
+  -- model, four parts as the game lays them out, with its dark overlay.
+  self.gearRaceBg = {}
+  for _, def in ipairs({{"TL", {0.171875, 1, 0.0392, 1}}, {"TR", {0, 0.296875, 0.0392, 1}},
+      {"BL", {0.171875, 1, 0, 0.62}}, {"BR", {0, 0.296875, 0, 0.62}}}) do
+    local t = stage:CreateTexture(nil, "BACKGROUND", nil, 1)
+    t:SetTexCoord(unpack(def[2]))
+    self.gearRaceBg[def[1]] = t
+  end
+  local rb = self.gearRaceBg
+  rb.TL:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, 0)
+  rb.TL:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -80, 170)
+  rb.TR:SetPoint("TOPLEFT", rb.TL, "TOPRIGHT", 0, 0)
+  rb.TR:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 170)
+  rb.BL:SetPoint("TOPLEFT", rb.TL, "BOTTOMLEFT", 0, 0)
+  rb.BL:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -80, 0)
+  rb.BR:SetPoint("TOPLEFT", rb.TL, "BOTTOMRIGHT", 0, 0)
+  rb.BR:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 0)
+  self.gearRaceOverlay = stage:CreateTexture(nil, "BACKGROUND", nil, 2)
+  pcall(self.gearRaceOverlay.SetAtlas, self.gearRaceOverlay, "UI-Character-Info-RaceBG-Overlay")
+  self.gearRaceOverlay:SetAllPoints(stage)
+  self.gearModel = NewGearModel(stage)
+  self.gearModel:SetAllPoints(stage)
+  self.gearSlots = {}
+  local pitch = GEAR_SLOT + 8
+  for i, key in ipairs(GEAR_LEFT) do
+    self.gearSlots[key] = GearSlotButton(doll, key, 8, -10 - (i - 1) * pitch)
+  end
+  for i, key in ipairs(GEAR_RIGHT) do
+    self.gearSlots[key] = GearSlotButton(doll, key, GEAR_DOLL_W - 8 - GEAR_SLOT, -10 - (i - 1) * pitch)
+  end
+  local bx = (GEAR_DOLL_W - (3 * GEAR_SLOT + 2 * 10)) / 2
+  for i, key in ipairs(GEAR_BOTTOM) do
+    self.gearSlots[key] = GearSlotButton(doll, key, bx + (i - 1) * (GEAR_SLOT + 10), GEAR_SLOT + 6, "BOTTOMLEFT")
+  end
+  self.gearReset = MakeButton(doll, L("gearDollReset"), 96, 26, function() UI:GearResetModel() end, {size = 11})
+  self.gearReset:SetPoint("BOTTOMRIGHT", doll, "BOTTOMRIGHT", -10, 10)
+  SetTip(self.gearReset, function() return L("gearDollResetTip") end)
+  self.gearDollHint = Label(doll, "", 10, C.muted, GEAR_DOLL_W - 130, "LEFT", false)
+  self.gearDollHint:SetPoint("BOTTOMLEFT", doll, "BOTTOMLEFT", 10, 8)
+
+  -- Right: the list.
+  local LX = GEAR_DOLL_W + 12
+  local LW = BODY_W - LX
+  -- Slot picker: all slots (the upgrades) or one slot; a green "+" marks a
+  -- slot with an upgrade.
+  local slotValues = {"all"}
+  for _, def in ipairs(PSS.Gear.SLOTS) do slotValues[#slotValues + 1] = def.key end
+  function UI:GearPickSlot(v)
+    st.slot = (v ~= "all") and v or nil
+    st.offset = 0
+    UI:UpdateGear(true)
+  end
+  self.gearSlotDD = MakeDropdown(p, slotValues, function() return st.slot or "all" end, 210, function(v)
+    UI:GearPickSlot(v)
+  end, function(v)
+    if v == "all" then return L("gearAllSlots") end
+    local b = UI.gearSlots and UI.gearSlots[v]
+    return L("slot_" .. v) .. ((b and b.better) and "  |cff7ee0a3+|r" or "")
+  end)
+  self.gearSlotDD:SetPoint("TOPLEFT", p, "TOPLEFT", LX - 16, -38)
+  self.gearTitle = Label(p, "", 14, C.gold, LW - 230, "LEFT", true)
+  self.gearTitle:SetPoint("TOPLEFT", p, "TOPLEFT", LX + 222, -46)
+  self.gearSub = Label(p, "", 11, C.muted, LW, "LEFT", true)
+  self.gearSub:SetPoint("TOPLEFT", p, "TOPLEFT", LX, -GEAR_LIST_TOP + 18)
+  local list = CreateFrame("Frame", nil, p)
+  list:SetPoint("TOPLEFT", p, "TOPLEFT", LX, -GEAR_LIST_TOP)
+  list:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 18)
+  list:EnableMouseWheel(true)
+  list:SetScript("OnMouseWheel", function(_, delta)
+    local n, vis = UI.gearCount or 0, #UI.gearRows
+    st.offset = math.max(0, math.min(math.max(0, n - vis), (st.offset or 0) - delta * 3))
+    UI:UpdateGear(true)
+  end)
+  self.gearList = list
+  local COL = {icon = 8, item = 48, gain = LW - 196, set = LW - 112, where = LW - 44}
   self.gearCols = COL
-  local head = CreateFrame("Frame", nil, p)
-  head:SetSize(BODY_W, 16)
-  head:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -38)
-  self.gearHead = {}
-  for _, def in ipairs({{"slot", COL.slot, 80, "LEFT"}, {"item", COL.item, 300, "LEFT"}, {"gain", COL.gain, 96, "CENTER"},
-    {"diff", COL.diff, 230, "LEFT"}, {"src", COL.src, 230, "LEFT"}}) do
-    local h = Label(head, "", 10, C.muted, def[3], def[4], true)
-    h:SetPoint("LEFT", head, "LEFT", def[2], 0)
-    self.gearHead[def[1]] = h
-  end
   self.gearRows = {}
-  local top = 56
-  local RH = GEAR_ROW_H - 1
-  for i, def in ipairs(PSS.Gear.SLOTS) do
-    local row = CreateFrame("Button", nil, p)
-    row:SetSize(BODY_W, RH - 2)
-    row:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -top - (i - 1) * RH)
-    Panel(row, C.surface)
-    row.bar = Solid(row, "OVERLAY", C.green, 1)
-    row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
-    row.bar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
-    row.bar:SetWidth(3)
-    row.slot = Label(row, "", 12, C.muted, 86, "LEFT", true)
-    row.slot:SetPoint("LEFT", row, "LEFT", COL.slot, 0)
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(24, 24)
-    row.icon:SetPoint("LEFT", row, "LEFT", COL.icon, 0)
-    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    -- Two-line blocks: line 1 above the middle, line 2 below it; a block
-    -- with only one line is centred.
-    row.name = Label(row, "", 13, C.cream, 296, "LEFT", true)
-    row.sub = Label(row, "", 10, C.muted, 296, "LEFT", true)
-    row.gain = Label(row, "", 15, C.green, 96, "CENTER", true)
-    row.gain:SetPoint("LEFT", row, "LEFT", COL.gain, 0)
-    row.diff = Label(row, "", 11, C.cream, 236, "LEFT", true)
-    row.diff:SetPoint("LEFT", row, "LEFT", COL.diff, 0)
-    row.src = Label(row, "", 12, C.cream, 236, "LEFT", true)
-    row.src2 = Label(row, "", 10, C.muted, 236, "LEFT", true)
-    row.alt = IconButton(row, "Interface\\Icons\\INV_Misc_Dice_01", 22, function(b)
-      local key = b.key
-      if not key then return end
-      st.alt[key] = (st.alt[key] or 0) + 1
-      UI:UpdateGear()
-    end, function(b) return b.tip or L("gearOther") end)
-    row.alt:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-    row:SetScript("OnEnter", GearTooltip)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    row:SetScript("OnClick", function(r)
-      local e = r.entry
-      if e and e.pick and IsShiftKeyDown and IsShiftKeyDown() then
-        local _, link = (C_Item and C_Item.GetItemInfo or GetItemInfo)(e.pick.rec.id)
-        if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
-      end
-    end)
-    row.def = def
-    self.gearRows[i] = row
+  for i = 1, math.floor((BODY_H - GEAR_LIST_TOP - 18) / GEAR_ROW_H) do
+    self.gearRows[i] = GearRow(list, i, LW, COL)
   end
-  self.gearHint = Label(p, "", 10, C.muted, BODY_W - 320, "LEFT", true)
-  self.gearHint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 2, 0)
+  self.gearThumb = Solid(list, "OVERLAY", C.gold, 0.6)
+  self.gearThumb:SetWidth(3)
+  self.gearHint = Label(p, "", 10, C.muted, LW, "LEFT", true)
+  self.gearHint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", LX, 0)
+  p:SetScript("OnShow", function() UI:GearDress() end)
 end
 
-function UI:UpdateGear()
+-- Classic theme: the gear tab looks like the game's character window.
+local RACE_OVERLAY = {HUMAN = 1, DWARF = 0.93, NIGHTELF = 0.5, TROLL = 0.85, ORC = 0.75, SCOURGE = 0.2}
+function UI:GearNative()
+  if not self.gearSlots then return end
+  local native = Deco().native and true or false
+  self.gearNativeOn = native
+  for _, b in pairs(self.gearSlots) do
+    Show(b.nSlot, native); Show(b.nNormal, native); Show(b.nQuality, native)
+    Show(b.bg, not native)
+    for _, e in ipairs(b.edges) do Show(e, not native) end
+  end
+  local ok, _, raceFile = pcall(UnitRace, "player")
+  raceFile = (ok and type(PSS.Plain(raceFile)) == "string") and raceFile or "Orc"
+  for n, t in pairs(self.gearRaceBg) do
+    local idx = ({TL = 1, TR = 2, BL = 3, BR = 4})[n]
+    t:SetTexture("Interface\\DressUpFrame\\DressUpBackground-" .. raceFile .. idx)
+    Show(t, native)
+  end
+  self.gearRaceOverlay:SetAlpha(RACE_OVERLAY[raceFile:upper()] or 0.85)
+  Show(self.gearRaceOverlay, native)
+  Show(self.gearShade, not native)
+end
+
+-- Slot buttons: your item, its quality, a mark when something better exists.
+local function GearUpdateSlots(lists, st)
+  local G = PSS.Gear
+  local upgrades = 0
+  for _, def in ipairs(G.SLOTS) do
+    local b = UI.gearSlots[def.key]
+    local list = lists[def.key] or {}
+    local tex = PSS.Plain(GetInventoryItemTexture and GetInventoryItemTexture("player", def.inv))
+    local q = PSS.Plain(GetInventoryItemQuality and GetInventoryItemQuality("player", def.inv))
+    if not tex then
+      local ok, _, empty = pcall(GetInventorySlotInfo, GEAR_SLOT_NAMES[def.key])
+      tex = ok and empty or nil
+    end
+    b.icon:SetTexture(tex or "Interface\\Icons\\INV_Misc_QuestionMark")
+    b.icon:SetDesaturated(q == nil)
+    local c = (q and GEAR_QUALITY[q]) or C.border
+    for _, e in ipairs(b.edges) do e:SetVertexColor(c[1], c[2], c[3], q and 1 or 0.6) end
+    b.nQuality:SetVertexColor(c[1], c[2], c[3], (q and q >= 2) and 1 or 0)
+    local best = list[1]
+    b.better = (best and best.better and (best.gain == nil or best.gain >= G.MIN_UPGRADE * 100)) and true or false
+    if b.better then upgrades = upgrades + 1 end
+    Show(b.badge, b.better)
+    Show(b.sel, st.slot == def.key)
+  end
+  return upgrades
+end
+
+local function GearFillRow(row, e, st, mode)
+  local G = PSS.Gear
+  local rec = e.pick.rec
+  local name, color = G:Name(rec)
+  row.icon:SetTexture(G:Icon(rec.id))
+  row.icon:SetDesaturated(e.upcoming and true or false)
+  row.name:SetText(name)
+  row.name:SetTextColor(color[1], color[2], color[3])
+  local where = G:SourceShort(rec)
+  local sub = e.upcoming and string.format(L("gearFromLevel"), rec.lvl) or string.format(L("gearLvlShort"), rec.lvl)
+  if not st.slot then sub = L("slot_" .. e.slot.key) .. "  ·  " .. sub end
+  if where then sub = sub .. "  ·  " .. where end
+  row.sub:SetText(PSS:Safe(sub))
+  -- Gain over what you wear, in percent (an empty slot: "new").
+  if e.wearing then
+    row.gain:SetText(L("gearWearing")); row.gain:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+  elseif e.gain then
+    row.gain:SetText(string.format("%+.1f%%", e.gain))
+    local cc = e.gain > 0 and C.green or C.red
+    row.gain:SetTextColor(cc[1], cc[2], cc[3])
+  elseif e.upcoming then
+    row.gain:SetText("")
+  else
+    row.gain:SetText(L("gearNewSlot")); row.gain:SetTextColor(C.green[1], C.green[2], C.green[3])
+  end
+  local setID = G:SetOf(rec.id)
+  row.set.itemID = setID and rec.id or nil
+  Show(row.set, setID ~= nil)
+  GearFillWhere(row.where, rec)
+  -- Gold bar: kept on the model; green: an upgrade.
+  local kept = st.pinned[GearInvFor(rec, e)] == rec.id
+  local bc = kept and C.gold or C.green
+  row.bar:SetVertexColor(bc[1], bc[2], bc[3], 1)
+  Show(row.bar, kept or (e.better and mode ~= "max"))
+  row:SetAlpha(e.upcoming and 0.7 or 1)
+  G:Request(rec.id)
+end
+
+-- reuse: only the view changed (scroll, slot, kept items), not the data.
+local function Ms() return debugprofilestop and debugprofilestop() or 0 end
+-- The upgrades are worked out in a coroutine, about 12 ms per frame (all at
+-- once it froze the game for 380 ms when the tab opened); when done the tab
+-- is drawn again. Without debugprofilestop (tests) it runs at once.
+function UI:GearRecompute(key, mode, spec)
+  local job = self.gearJob
+  if job and job.key == key then return end
+  job = {key = key}
+  self.gearJob = job
+  local G = PSS.Gear
+  local co = coroutine.create(function() return G:Overview(mode, spec, nil, true) end)
+  local started = Ms()
+  local function step()
+    if self.gearJob ~= job then return end
+    local t0 = Ms()
+    local ok, l, u
+    repeat
+      ok, l, u = coroutine.resume(co)
+      if not ok then
+        UI.GLog("overview error %s", tostring(l))
+        self.gearJob = nil
+        return
+      end
+    until coroutine.status(co) == "dead" or (debugprofilestop and Ms() - t0 > 12)
+    if coroutine.status(co) == "dead" then
+      self.gearJob = nil
+      self.gearCache = {key = key, lists = l, ups = u}
+      UI.GLog("overview %s done in ms=%.1f", key, Ms() - started)
+      if self.view == "gear" then self:UpdateGear(true) end
+    elseif C_Timer then
+      C_Timer.After(0, step)
+    end
+  end
+  step()
+end
+-- reuse: true = the last result as it is; "view" = the last result unless
+-- something changed (opening the tab); nil = worked out again (options,
+-- new items), the last result stays on screen meanwhile.
+function UI:UpdateGear(reuse)
   if not self.gearRows then return end
+  local t0 = Ms()
   local G = PSS.Gear
   local st = self.gearState
   local spec = G:Spec()
@@ -2062,126 +3636,111 @@ function UI:UpdateGear()
   local cap = G:MaxLevel()
   self.gearNow:SetText(L("gearModeNow"))
   self.gearMax:SetText(string.format(L("gearModeMax"), cap))
-  SetActive(self.gearNow, st.mode ~= "max")
-  SetActive(self.gearMax, st.mode == "max")
+  local mode = (st.mode == "max" or st.mode == "bis") and st.mode or "now"
+  SetActive(self.gearNow, mode == "now")
+  SetActive(self.gearMax, mode == "max")
+  SetActive(self.gearBis, mode == "bis")
+  Show(self.gearRaids, PSS.RAIDS_OPEN)
   self.gearRaids:SetText(L("gearRaids") .. ": " .. L(G:IncludeRaids() and "gearYes" or "gearNo"))
   SetActive(self.gearRaids, G:IncludeRaids())
   self.gearRare:SetText(L("gearRareDrops") .. ": " .. L(G:IncludeRare() and "gearYes" or "gearNo"))
   SetActive(self.gearRare, G:IncludeRare())
   self.gearPvp:SetText("PvP: " .. L(G:IncludePvp() and "gearYes" or "gearNo"))
   SetActive(self.gearPvp, G:IncludePvp())
-  local plan, level = G:Plan(st.mode == "max" and "max" or "now", spec)
-  local upgrades = 0
-  for i, row in ipairs(self.gearRows) do
-    local e = plan[i]
-    local key = e.slot.key
-    -- Alternative picks (dice): cycle through the next best items.
-    local choices = {}
-    if e.pick then choices[1] = e.pick end
-    for _, a in ipairs(e.alts) do if #choices < 6 then choices[#choices + 1] = a end end
-    local n = #choices
-    local idx = n > 0 and ((st.alt[key] or 0) % n) + 1 or 1
-    if n > 0 and idx > 1 then
-      local c = choices[idx]
-      e = {slot = e.slot, equipped = e.equipped, alts = e.alts, pick = c, locked = e.locked, twoHand = e.twoHand}
-      local eq = e.equipped.score or 0
-      e.wearing = e.equipped.id == c.rec.id
-      if eq > 0 and not e.wearing then e.gain = (c.score - eq) / eq * 100 end
-      e.better = c.score > eq + 0.5 and not e.wearing
-    end
-    row.entry = e
-    row.slot:SetText(L("slot_" .. key))
-    row.alt.key = key
-    row.alt.tip = string.format(L("gearOtherN"), idx, math.max(n, 1))
-    Show(row.alt, n > 1)
-    local eqName
-    if e.equipped.link then eqName = e.equipped.link:match("%[(.-)%]") end
-    local COL = self.gearCols
-    if e.pick then
-      local rec = e.pick.rec
-      local name, color = G:Name(rec)
-      local eq = e.equipped.score or 0
-      -- Your own item is better: show it instead of a weaker suggestion.
-      local keep = st.mode ~= "max" and not e.wearing and eq > 0 and e.pick.score <= eq + 0.5
-      row.icon:SetDesaturated(false)
-      if keep then
-        row.icon:SetTexture(e.equipped.id and G:Icon(e.equipped.id) or G:Icon(rec.id))
-        row.name:SetText(eqName or name)
-        row.name:SetTextColor(C.cream[1], C.cream[2], C.cream[3])
-        row.sub:SetText("")
-      else
-        row.icon:SetTexture(G:Icon(rec.id))
-        row.name:SetText(name)
-        row.name:SetTextColor(color[1], color[2], color[3])
-        local sub = string.format(L("gearLvlShort"), rec.lvl)
-        if not e.equipped.link and not e.wearing then sub = sub .. "  ·  " .. L("gearNone") end
-        row.sub:SetText(sub)
-      end
-      -- What changes: up to three stats, gains green, losses red.
-      if keep then
-        row.diff:SetText(L("gearYoursBestSub"))
-        row.diff:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-      elseif e.wearing then
-        row.diff:SetText("")
-      else
-        local parts = G:DiffParts(G:Stats(rec.id), e.equipped.st, rec.slot, 3)
-        local out = {}
-        for _, part in ipairs(parts) do
-          table.insert(out, (part.up and "|cff7ee0a3" or "|cffff7a7a") .. part.text .. "|r")
-        end
-        row.diff:SetText(table.concat(out, "   "))
-        row.diff:SetTextColor(C.cream[1], C.cream[2], C.cream[3])
-      end
-      -- Where to get it: who / what on top, kind · place · chance below.
-      if keep then
-        row.src:SetText(""); row.src2:SetText("")
-      else
-        local title, detail = G:SourceShort(rec)
-        row.src:SetText(title or "")
-        row.src2:SetText(detail or "")
-      end
-      -- Gain in attack power.
-      local delta = math.floor(e.pick.score - eq + 0.5)
-      if e.wearing then
-        row.gain:SetText(L("gearWearing")); row.gain:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-        row.gain:SetFont(FONT, 12, "")
-      elseif keep then
-        row.gain:SetText("—"); row.gain:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-        row.gain:SetFont(FONT, 15, "")
-      else
-        row.gain:SetText(string.format("%+d", delta))
-        row.gain:SetFont(FONT, 15, "")
-        if delta > 0 then row.gain:SetTextColor(C.green[1], C.green[2], C.green[3])
-        else row.gain:SetTextColor(C.red[1], C.red[2], C.red[3]) end
-      end
-      e.better = e.better and not keep
-      if e.better then upgrades = upgrades + 1 end
-      Show(row.bar, e.better and st.mode ~= "max")
-      row:SetAlpha(1)
-      G:Request(rec.id)
+
+  local key = mode .. ":" .. spec
+  local cache = self.gearCache
+  local have = cache and cache.key == key
+  if not reuse or (reuse == "view" and cache and cache.stale) or not have then
+    if cache then cache.stale = true end
+    self:GearRecompute(key, mode, spec)
+    cache = self.gearCache
+    have = cache and cache.key == key
+  end
+  local loading = not have
+  local lists, ups = have and cache.lists or {}, have and cache.ups or {}
+  -- Equipment changed: the model follows (kept items stay on).
+  local sig = {}
+  for _, def in ipairs(G.SLOTS) do
+    local link = PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", def.inv))
+    sig[#sig + 1] = type(link) == "string" and (link:match("item:(%d+)") or "?") or "-"
+  end
+  sig = table.concat(sig, ",")
+  if sig ~= self.gearSig then
+    if self.gearSig then self:GearDress() end
+    self.gearSig = sig
+  end
+  if self.gearNativeOn ~= (Deco().native and true or false) then self:GearNative() end
+  local upgrades = GearUpdateSlots(lists, st)
+  -- The list: one slot, or the upgrades over all slots.
+  local entries
+  if self.gearSlotDD.Sync then self.gearSlotDD:Sync() end
+  if st.slot then
+    entries = lists[st.slot] or {}
+    self.gearTitle:SetText("")
+    local def = G:SlotDef(st.slot)
+    local link = def and PSS.Plain(GetInventoryItemLink and GetInventoryItemLink("player", def.inv))
+    self.gearSub:SetText(type(link) == "string" and string.format(L("gearEquipped"), link) or L("gearNone"))
+  else
+    entries = ups
+    self.gearTitle:SetText(L("gearUpgradesTitle"))
+    if loading then
+      self.gearSub:SetText(L("gearLoading"))
+    elseif mode == "max" then
+      self.gearSub:SetText(string.format(L("gearSummaryMax"), cap))
     else
+      self.gearSub:SetText(string.format(L("gearSummaryNow"), G:PlayerLevel(), upgrades))
+    end
+  end
+  self.gearCount = #entries
+  local vis = #self.gearRows
+  st.offset = math.max(0, math.min(st.offset or 0, math.max(0, #entries - vis)))
+  for i, row in ipairs(self.gearRows) do
+    local e = entries[i + st.offset]
+    row.entry = e
+    if e and e.pick then
+      GearFillRow(row, e, st, mode)
+      row:Show()
+    elseif i == 1 then
+      -- Nothing to show.
       row.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
       row.icon:SetDesaturated(true)
-      local text = e.twoHand and L("gearTwoHand") or (e.locked and string.format(L("gearDualAt"), e.locked) or L("gearNothing"))
+      local text = L("gearNoUpgrades")
+      if st.slot == "offhand" and mode ~= "max" and G:PlayerLevel() < G.DUAL_WIELD_LEVEL then
+        text = string.format(L("gearDualAt"), G.DUAL_WIELD_LEVEL)
+      elseif st.slot then
+        text = L("gearNoItems")
+      end
       row.name:SetText(text)
       row.name:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-      row.sub:SetText(eqName and string.format(L("gearEquipped"), eqName) or "")
-      row.src:SetText(""); row.src2:SetText(""); row.gain:SetText(""); row.diff:SetText("")
-      Show(row.bar, false)
-      row:SetAlpha(0.7)
+      row.sub:SetText(""); row.gain:SetText("")
+      Show(row.set, false); Show(row.where, false); Show(row.bar, false)
+      row:SetAlpha(0.8)
+      row:Show()
+    else
+      row:Hide()
     end
-    TwoLines(row, row.name, row.sub, COL.item)
-    TwoLines(row, row.src, row.src2, COL.src)
+    TwoLines(row, row.name, row.sub, self.gearCols.item)
   end
-  local hd = self.gearHead
-  hd.slot:SetText(L("gearColSlot")); hd.item:SetText(L("gearColItem")); hd.gain:SetText(L("gearColGain"))
-  hd.diff:SetText(L("gearColDiff")); hd.src:SetText(L("gearColSrc"))
-  if st.mode == "max" then
-    self.gearSummary:SetText(string.format(L("gearSummaryMax"), cap))
+  -- Scroll thumb.
+  local n = #entries
+  if n > vis then
+    local h = vis * GEAR_ROW_H
+    local th = math.max(24, h * vis / n)
+    self.gearThumb:ClearAllPoints()
+    self.gearThumb:SetPoint("TOPRIGHT", self.gearList, "TOPRIGHT", 0, -((h - th) * st.offset / (n - vis)))
+    self.gearThumb:SetHeight(th)
+    self.gearThumb:Show()
   else
-    self.gearSummary:SetText(string.format(L("gearSummaryNow"), level, upgrades))
+    self.gearThumb:Hide()
   end
-  self.gearHint:SetText(L("gearHint"))
+  self.gearDollHint:SetText("")
+  self.gearHint:SetText("")
+  -- The item's data came in while its tooltip is open: show it again.
+  for _, row in ipairs(self.gearRows) do
+    if row.entry and GameTooltip.IsOwned and GameTooltip:IsOwned(row) then GearTooltip(row) end
+  end
+  UI.GLog("update gear reuse=%s ms=%.1f", tostring(reuse and true or false), Ms() - t0)
 end
 
 ---------------------------------------------------------------------------
@@ -2300,6 +3859,142 @@ local function QuestTooltip(row)
   GameTooltip:Show()
 end
 
+---------------------------------------------------------------------------
+-- Network tab: hunters online and the live feed of the hunter network.
+---------------------------------------------------------------------------
+local NET_ROWS, NET_ROW_H = 18, 28
+local ON_ROWS, ON_ROW_H = 17, 30
+function UI:BuildNetwork()
+  local p = CreateFrame("Frame", nil, self.body)
+  p:SetAllPoints(self.body)
+  self.views.network = p
+  self.netState = self.netState or {filter = "all", mine = true, offset = 0}
+  local st = self.netState
+
+  -- Left: hunters online.
+  local left = CreateFrame("Frame", nil, p)
+  left:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
+  left:SetSize(330, BODY_H - 30)
+  Panel(left, C.surface)
+  self.netOnHead = Label(left, "", 14, C.gold, 300, "LEFT", true)
+  self.netOnHead:SetPoint("TOPLEFT", left, "TOPLEFT", 12, -12)
+  self.netStatus = Label(left, "", 11, C.muted, 300, "LEFT", true)
+  self.netStatus:SetPoint("TOPLEFT", left, "TOPLEFT", 12, -34)
+  self.netOnRows = {}
+  for i = 1, ON_ROWS do
+    local row = CreateFrame("Frame", nil, left)
+    row:SetSize(306, ON_ROW_H - 2)
+    row:SetPoint("TOPLEFT", left, "TOPLEFT", 12, -56 - (i - 1) * ON_ROW_H)
+    row.name = Label(row, "", 13, C.cream, 150, "LEFT", true)
+    row.name:SetPoint("LEFT", row, "LEFT", 0, 0)
+    row.info = Label(row, "", 10, C.muted, 150, "RIGHT", true)
+    row.info:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    self.netOnRows[i] = row
+  end
+
+  -- Right: filters + feed.
+  local x0 = 346
+  self.netFilters = {}
+  for i, f in ipairs({"all", "quest", "rare", "hunter", "other"}) do
+    local b = MakeButton(p, "", 108, 30, function() st.filter = f; st.offset = 0; UI:UpdateNetwork() end, {size = 12})
+    b:SetPoint("TOPLEFT", p, "TOPLEFT", x0 + (i - 1) * 112, 0)
+    b.filter = f
+    self.netFilters[i] = b
+  end
+  self.netMine = MakeButton(p, "", 150, 30, function() st.mine = not st.mine; st.offset = 0; UI:UpdateNetwork() end, {size = 12})
+  self.netMine:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, 0)
+  local feed = CreateFrame("Frame", nil, p)
+  feed:SetPoint("TOPLEFT", p, "TOPLEFT", x0, -40)
+  feed:SetSize(BODY_W - x0, NET_ROWS * NET_ROW_H + 8)
+  Panel(feed, C.surface)
+  feed:EnableMouseWheel(true)
+  feed:SetScript("OnMouseWheel", function(_, delta)
+    st.offset = math.max(0, (st.offset or 0) - delta * 3)
+    UI:UpdateNetwork()
+  end)
+  self.netFeedRows = {}
+  for i = 1, NET_ROWS do
+    local row = CreateFrame("Frame", nil, feed)
+    row:SetSize(BODY_W - x0 - 24, NET_ROW_H - 2)
+    row:SetPoint("TOPLEFT", feed, "TOPLEFT", 12, -6 - (i - 1) * NET_ROW_H)
+    row.time = Label(row, "", 11, C.muted, 46, "LEFT", true)
+    row.time:SetPoint("LEFT", row, "LEFT", 0, 0)
+    row.text = Label(row, "", 12, C.cream, BODY_W - x0 - 90, "LEFT", true)
+    row.text:SetPoint("LEFT", row, "LEFT", 52, 0)
+    self.netFeedRows[i] = row
+  end
+  self.netEmpty = Label(feed, "", 12, C.muted, BODY_W - x0 - 40, "LEFT")
+  self.netEmpty:SetPoint("TOPLEFT", feed, "TOPLEFT", 14, -14)
+  self.netStats = Label(p, "", 11, C.muted, BODY_W - x0, "LEFT", true)
+  self.netStats:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", x0, 4)
+end
+
+local function Ago(t)
+  local s = math.max(0, (time and time() or 0) - (t or 0))
+  if s < 60 then return L("netNow") end
+  return string.format(L("netMin"), math.floor(s / 60))
+end
+
+function UI:NetEventText(e)
+  local who = "|cff" .. string.format("%02x%02x%02x", C.gold[1] * 255, C.gold[2] * 255, C.gold[3] * 255) .. PSS:Safe(e.who or "?") .. "|r"
+  local a, b = PSS:Safe(tostring(e.a or "?")), PSS:Safe(tostring(e.b or "?"))
+  return string.format(L("nf_" .. e.kind), who, a, b)
+end
+
+function UI:UpdateNetwork()
+  if not self.netOnRows then return end
+  local F, N = PSS.NetFeed, PSS.Net
+  local st = self.netState
+  local on = N and N:ChannelID()
+  -- Hunters online (you first).
+  local list = F and F:Online() or {}
+  local me = UnitName and UnitName("player") or "?"
+  table.insert(list, 1, {name = me, t = time and time() or 0, v = PSS.version, me = true})
+  self.netOnHead:SetText(string.format(L("netOnlineHead"), #list))
+  self.netStatus:SetText(on and L("netStatusOn") or L("netStatusOff"))
+  self.netStatus:SetTextColor(on and 0.45 or 0.95, on and 0.85 or 0.45, on and 0.5 or 0.4)
+  for i, row in ipairs(self.netOnRows) do
+    local h = list[i]
+    if i == ON_ROWS and #list > ON_ROWS then
+      row.name:SetText(string.format(L("netMore"), #list - ON_ROWS + 1)); row.info:SetText(""); row:Show()
+    elseif h then
+      row.name:SetText(PSS:Safe(h.name) .. (h.me and (" (" .. L("netYou") .. ")") or ""))
+      if h.guild then row.name:SetTextColor(C.green[1], C.green[2], C.green[3])
+      else row.name:SetTextColor(C.cream[1], C.cream[2], C.cream[3]) end
+      local old = N and N.Newer and h.v and N.Newer(PSS.version or "0", h.v)
+      local info = (h.v and ("v" .. PSS:Safe(h.v)) or ("|cff9a9a9a" .. L("netVerUnknown") .. "|r")) .. (old and (" |cffff7a7a" .. L("netVerOld") .. "|r") or "")
+      if not h.me then info = info .. "  ·  " .. Ago(h.t) end
+      row.info:SetText(info)
+      row:Show()
+    else
+      row:Hide()
+    end
+  end
+  -- Feed.
+  for _, b in ipairs(self.netFilters) do
+    b:SetText(L("nf_f_" .. b.filter)); SetActive(b, st.filter == b.filter)
+  end
+  self.netMine:SetText(L("nf_mine")); SetActive(self.netMine, st.mine)
+  local events = F and F:List(st.filter, st.mine) or {}
+  st.offset = math.min(st.offset or 0, math.max(0, #events - NET_ROWS))
+  for i, row in ipairs(self.netFeedRows) do
+    local e = events[i + st.offset]
+    if e then
+      row.time:SetText(date and date("%H:%M", e.t) or "")
+      row.text:SetText(self:NetEventText(e))
+      row:Show()
+    else
+      row:Hide()
+    end
+  end
+  Show(self.netEmpty, #events == 0)
+  self.netEmpty:SetText(on and L("netFeedEmpty") or L("netFeedOffline"))
+  local stats = F and F:Stats() or {sent = 0, recv = 0}
+  local n, ok, mine = 0, 0, 0
+  if F then n, ok, mine = F:QuestCounts() end
+  self.netStats:SetText(string.format(L("netStatsLine"), stats.sent or 0, stats.recv or 0, n, ok, mine))
+end
+
 function UI:BuildQuests()
   local p = CreateFrame("Frame", nil, self.body)
   p:SetAllPoints(self.body)
@@ -2386,9 +4081,11 @@ function UI:BuildQuests()
     row.map = IconButton(row, TEX .. "Rare_map", 28, function(b)
       local r = b:GetParent().data
       if not r then return end
-      if r.e then UI:OpenQuestMap(r.e) else UI:OpenQuestMap(nil, r.r and r.r.m) end
+      if r.e then UI:OpenQuestMap(r.e, nil, r.target)
+      else UI:OpenQuestMap(nil, r.r and r.r.m, r.target or (r.r and r.r.x and {name = r.r.n, mapID = r.r.m, points = {{r.r.x, r.r.y}}})) end
     end, function() return L("qMap") end)
     row.map:SetPoint("RIGHT", row.hide, "LEFT", -6, 0)
+    PSS:SecureMapButton(row.map)
     row.arrow = IconButton(row, "Interface\\Minimap\\MinimapArrow", 28, function(b)
       local r = b:GetParent().data
       if not (r and PSS.Nav) then return end
@@ -2412,18 +4109,20 @@ function UI:BuildQuests()
 end
 
 -- World map on a zone (not in combat: the map is a protected panel then).
-function UI:OpenQuestMap(e, mapID)
-  if e then mapID = PSS.Quests:ZoneMapID(e) end
+-- target (optional): {name, mapID, points} - pinged on the map for a few seconds.
+function UI:OpenQuestMap(e, mapID, target)
+  if e then
+    target = target or PSS.Quests:Target(e)
+    -- The chain start may be in another zone than the last quest.
+    mapID = (target and target.mapID) or PSS.Quests:ZoneMapID(e)
+  end
   if not mapID then PSS:Print(string.format(L("qNoMap"), e and PSS.Quests:Info(e).zone or "?")); return end
   if InCombatLockdown and InCombatLockdown() then PSS:Print(L("qMapCombat")); return end
-  if OpenWorldMap then pcall(OpenWorldMap, mapID)
-  elseif WorldMapFrame and WorldMapFrame.SetMapID then
-    if ShowUIPanel then pcall(ShowUIPanel, WorldMapFrame) end
-    pcall(WorldMapFrame.SetMapID, WorldMapFrame, mapID)
-  end
+  if not PSS:OpenWorldMap(mapID) and target and PSS.Nav and PSS.Nav.SetTarget then pcall(PSS.Nav.SetTarget, PSS.Nav, target) end
+  if target and target.mapID == mapID and PSS.Map and PSS.Map.Ping then pcall(PSS.Map.Ping, PSS.Map, target) end
 end
 
-local STATUS_COLOR = {done = "green", active = "gold", ready = "green", outgrown = "muted", soon = "cream", later = "muted"}
+local STATUS_COLOR = {done = "green", active = "gold", ready = "green", outgrown = "muted", soon = "cream", later = "muted", locked = "cream"}
 
 -- Quest IDs in your quest log.
 function UI:QuestLogIDs()
@@ -2533,6 +4232,15 @@ function UI:FillHunterRow(row, r, level)
   local tags = QuestTags(Q, e)
   local sub = Q:ZoneName(e)
   if info.npc then sub = info.npc .. "  ·  " .. sub end
+  -- Earlier quests still to do: the first NPC of the chain and its zone.
+  local first = e.quests and e.quests[1] and Q:FirstStep(e.quests[1])
+  local fr = first and PSS.QuestDB[first]
+  if fr then
+    local who = (fr.g and PSS.QuestNPC and PSS.QuestNPC[fr.g]) or "?"
+    local zi = C_Map and C_Map.GetMapInfo and select(2, pcall(C_Map.GetMapInfo, fr.m))
+    local zone = type(zi) == "table" and zi.name or Q:ZoneName(e)
+    sub = string.format(L("qStartAt"), who, zone, fr.n or "?")
+  end
   if #tags > 0 then sub = sub .. "  ·  " .. table.concat(tags, ", ") end
   row.name:SetText(Q:Title(e))
   row.name:SetTextColor(C.cream[1], C.cream[2], C.cream[3])
@@ -2561,6 +4269,9 @@ function UI:FillHunterRow(row, r, level)
   if s == "done" then s1 = L("qDone")
   elseif s == "active" then s1 = L("qActive")
   elseif s == "ready" then s1 = L("qReady")
+  elseif s == "locked" then
+    s1 = string.format(L(e.prereq or "qPrereq"), r.have or 0, r.need or 0)
+    if e.prereqNote or e.note then s2 = L(e.prereqNote or e.note) end
   elseif s == "outgrown" then s1 = L("qOutgrown")
   elseif s == "soon" then s1 = string.format(L("qSoon"), min - level)
   else s1 = string.format(L("qFrom"), min) end
@@ -3869,8 +5580,7 @@ function UI:PlaceFeedOverlay()
   if not b then
     b = CreateFrame("Button", "PetSkillScoutCardFeedButton", UIParent, "SecureActionButtonTemplate")
     b:SetFrameStrata("DIALOG")
-    b:RegisterForClicks("AnyUp")
-    b:SetAttribute("type", "macro")
+    b:RegisterForClicks("AnyUp", "AnyDown")
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints(b)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
@@ -3882,7 +5592,7 @@ function UI:PlaceFeedOverlay()
     b:SetScript("OnEnter", function(self)
       if not (GameTooltip and UI.feedFood) then return end
       GameTooltip:SetOwner(self, "ANCHOR_TOP")
-      GameTooltip:SetText(PSS:Safe(string.format(L("feedButtonTip"), UnitName("pet") or "?", UI.feedFood.name)), 1, 1, 1, 1, true)
+      GameTooltip:SetText(PSS:Safe(string.format(L("feedButtonTip"), PSS.Plain(UnitName("pet")) or "?", UI.feedFood.name)), 1, 1, 1, 1, true)
       GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -3897,7 +5607,7 @@ function UI:PlaceFeedOverlay()
   b:SetFrameLevel(frame:GetFrameLevel() + 60)
   b.text:SetFont(FONT, math.max(9, math.floor(13 * ratio + 0.5)), "")
   b.text:SetText(L("feedNow"))
-  b:SetAttribute("macrotext", "/cast " .. FeedSpellName() .. "\n/use " .. food.bag .. " " .. food.slot)
+  PSS.SetFeedAttributes(b, food)
   self:StyleFeedOverlay()
   b:Show()
 end
@@ -3921,11 +5631,54 @@ local function SkinApply()
   if PSS.Skin then PSS.Skin:Refresh() end
   if PSS.Layout then PSS.Layout:Apply() end
 end
+-- Sizes and positions (the same sliders as RevUI): chat size in pixels,
+-- minimap size, and a size for each movable part (DB.layoutScale, 50-200 %).
+local function ChatApply() if PSS.Layout and PSS.Layout.applied.chat then pcall(PSS.Layout.PlaceChat, PSS.Layout) end end
+local function MinimapApply()
+  local LY = PSS.Layout
+  if LY and LY.applied.minimap then pcall(LY.PlaceMinimap, LY); pcall(LY.RefreshMinimapButtons, LY); pcall(LY.SquareMinimapButtons, LY) end
+end
+local function ChatDefault(i) local LY = PSS.Layout; local w, h = 440, 290; if LY and LY.ChatSize then w, h = LY:ChatSize() end; return i == 1 and w or h end
+local SIZE_ROWS = {
+  {key="chatW", label="optChatW", hint="optChatWHint", kind="slider", min=300, max=900, step=10,
+    get=function() return tonumber(PetSkillScoutDB and PetSkillScoutDB.chatW) or ChatDefault(1) end, apply=ChatApply},
+  {key="chatH", label="optChatH", hint="optChatHHint", kind="slider", min=150, max=700, step=10,
+    get=function() return tonumber(PetSkillScoutDB and PetSkillScoutDB.chatH) or ChatDefault(2) end, apply=ChatApply},
+  {key="skinMinimapSize", label="optMinimapSize", hint="optMinimapSizeHint", kind="slider", min=120, max=320, step=2,
+    default=176, apply=MinimapApply},
+}
+for _, part in ipairs({"player", "target", "targettarget", "pet", "party", "bars", "chat", "info", "buttons", "shot"}) do
+  SIZE_ROWS[#SIZE_ROWS + 1] = {key="scale_" .. part, label="optPartScale", hint="optPartScaleHint", kind="slider",
+    min=50, max=200, step=5, unit="%",
+    labelFn=function() return string.format(PSS:L("optPartScale"), PSS:L("part_" .. part)) end,
+    get=function() local t = PetSkillScoutDB and PetSkillScoutDB.layoutScale; return math.floor((t and tonumber(t[part]) or 1) * 100 + 0.5) end,
+    set=function(v)
+      PetSkillScoutDB.layoutScale = PetSkillScoutDB.layoutScale or {}
+      PetSkillScoutDB.layoutScale[part] = v / 100
+      if PSS.Layout and PSS.Layout.ApplyScale then pcall(PSS.Layout.ApplyScale, PSS.Layout, part) end
+    end}
+end
+SIZE_ROWS[#SIZE_ROWS + 1] = {key="layoutResetPos", label="optResetPos", hint="optResetPosHint", kind="action", button="optResetPosBtn",
+  run=function()
+    local LY = PSS.Layout
+    if LY and LY.movables and not (InCombatLockdown and InCombatLockdown()) then
+      for k in pairs(LY.movables) do pcall(LY.ResetPosition, LY, k) end
+    end
+  end}
+SIZE_ROWS[#SIZE_ROWS + 1] = {key="layoutResetSizes", label="optResetSizes", hint="optResetSizesHint", kind="action", button="optResetSizesBtn",
+  run=function()
+    if not PetSkillScoutDB then return end
+    PetSkillScoutDB.layoutScale, PetSkillScoutDB.chatW, PetSkillScoutDB.chatH, PetSkillScoutDB.skinMinimapSize = nil, nil, nil, nil
+    if PSS.Layout and PSS.Layout.ApplyScales then pcall(PSS.Layout.ApplyScales, PSS.Layout) end
+    ChatApply(); MinimapApply()
+    UI:RefreshSettings()
+  end}
+
 local SETTINGS = {
   {id="general", title="setGeneral", sub="setGeneralSub", rows={
     {key="language", label="optLanguage", hint="optLanguageHint", kind="language"},
     {key="theme", label="optTheme", hint="optThemeHint", kind="choice", default="journal",
-      options={{"journal","themeJournal"},{"classic","themeWoW"},{"blizzard","themeClassic"},{"moonglade","themeMoon"}},
+      options={{"journal","themeJournal"},{"classic","themeWoW"},{"blizzard","themeClassic"},{"moonglade","themeMoon"},{"campfire","themeCamp"}},
       apply=function() UI:ApplyTheme(); UI:RefreshView() end},
     {key="uiScale", label="optScale", hint="optScaleHint", kind="choice", default=1,
       options={{0.85,"sizeS"},{1,"sizeM"},{1.15,"sizeL"}}, apply=function() UI:ApplyScale() end},
@@ -3940,22 +5693,20 @@ local SETTINGS = {
     {key="skinGame", label="optSkinGame", hint="optSkinGameHint", kind="toggle", default=false, apply=SkinApply},
     {key="skinUnits", label="optSkinUnits", hint="optSkinUnitsHint", kind="toggle", default=true, apply=SkinApply},
     {key="skinBars", label="optSkinBars", hint="optSkinBarsHint", kind="toggle", default=true, apply=SkinApply},
+    {key="specBars", label="optSpecBars", hint="optSpecBarsHint", kind="toggle", default=false,
+      apply=function() local S = PSS.SpecBars; if S and S:Enabled() then pcall(S.Snapshot, S, S:Group()) end end},
     {key="skinChat", label="optSkinChat", hint="optSkinChatHint", kind="toggle", default=true, apply=SkinApply},
-    {key="skinChatSize", label="optChatSize", hint="optChatSizeHint", kind="choice", default="m",
-      options={{"s","sizeS"},{"m","sizeM"},{"l","sizeL"},{"xl","sizeXL"}},
-      apply=function() if PSS.Layout and PSS.Layout.applied.chat then PSS.Layout:PlaceChat() end end},
     {key="skinMinimap", label="optSkinMinimap", hint="optSkinMinimapHint", kind="toggle", default=true, apply=SkinApply},
+    {key="cdmAbove", label="optCdmAbove", hint="optCdmAboveHint", kind="toggle", default=true,
+      set=function(v) PetSkillScoutDB.cdmAbove = v; if v and PSS.Layout and PSS.Layout.PlaceCooldowns then PSS.Layout.PlaceCooldowns() end end},
     {key="skinMinimapBar", label="optMinimapBar", hint="optMinimapBarHint", kind="toggle", default=true,
       apply=function() if PSS.Layout and PSS.Layout.applied.minimap then PSS.Layout:SquareMinimapButtons() end end},
-    {key="skinMinimapSize", label="optMinimapSize", hint="optMinimapSizeHint", kind="choice", default=176,
-      options={{150,"sizeS"},{176,"sizeM"},{210,"sizeL"},{250,"sizeXL"}},
-      apply=function()
-        local LY = PSS.Layout
-        if LY and LY.applied.minimap then
-          LY:PlaceMinimap(); LY:RefreshMinimapButtons(); LY:SquareMinimapButtons()
-        end
-      end},
+    {key="mmButtonsFree", label="optMmFree", hint="optMmFreeHint", kind="toggle", default=false,
+      apply=function() if PSS.Layout and PSS.Layout.applied.minimap then PSS.Layout:SquareMinimapButtons() end end},
     {key="skinPlates", label="optSkinPlates", hint="optSkinPlatesHint", kind="toggle", default=true, apply=SkinApply},
+    {key="plateExtras", label="optPlateExtras", hint="optPlateExtrasHint", kind="toggle", default=true},
+    {key="plateStack", label="optPlateStack", hint="optPlateStackHint", kind="toggle", default=false,
+      set=function(v) PetSkillScoutDB.plateStack = v; PSS:ApplyPlateStacking() end},
     {key="skinParty", label="optSkinParty", hint="optSkinPartyHint", kind="toggle", default=true, apply=SkinApply},
     {key="skinBags", label="optSkinBags", hint="optSkinBagsHint", kind="toggle", default=true, apply=SkinApply},
     {key="skinFonts", label="optSkinFonts", hint="optSkinFontsHint", kind="toggle", default=true, apply=SkinApply},
@@ -3964,27 +5715,45 @@ local SETTINGS = {
     {key="skinReload", label="optSkinReload", hint="optSkinReloadHint", kind="action", button="skinReloadNow",
       run=function() if ReloadUI then ReloadUI() end end},
   }},
+  {id="sizes", title="setSizes", sub="setSizesSub", rows=SIZE_ROWS},
   {id="hunter", title="setHunter", sub="setHunterSub", rows={
-    {key="shotTimer", label="optShotTimer", hint="optShotTimerHint", kind="toggle", default=true},
-    {key="gearTooltip", label="optGearTooltip", hint="optGearTooltipHint", kind="toggle", default=true},
-    {key="gearQuest", label="optGearQuest", hint="optGearQuestHint", kind="toggle", default=true},
-    {key="gearRolls", label="optGearRolls", hint="optGearRollsHint", kind="toggle", default=true},
-    {key="gearBagArrows", label="optGearBagArrows", hint="optGearBagArrowsHint", kind="toggle", default=true,
+    {key="shotTimer", label="optShotTimer", hint="optShotTimerHint", kind="toggle", default=false},
+    {key="hawkTimer", label="optHawkTimer", hint="optHawkTimerHint", kind="toggle", default=false,
+      set=function(v) PetSkillScoutDB.hawkTimer = v; if PSS.HawkTimer then PSS.HawkTimer:Update() end end},
+    {key="fastLoot", label="optFastLoot", hint="optFastLootHint", kind="toggle", default=false,
+      text=function() local o = PSS.FastLoot and PSS.FastLoot:Other(); if o then return string.format(PSS:L("optFastLootOther"), o) end end},
+    {key="spellBarAuto", label="optSpellBar", hint="optSpellBarHint", kind="toggle", default=false},
+    {key="petBarAuto", label="optPetBar", hint="optPetBarHint", kind="toggle", default=false},
+    {key="gearTooltip", label="optGearTooltip", hint="optGearTooltipHint", kind="toggle", default=false},
+    {key="gearQuest", label="optGearQuest", hint="optGearQuestHint", kind="toggle", default=false},
+    {key="gearRolls", label="optGearRolls", hint="optGearRollsHint", kind="toggle", default=false},
+    {key="gearBagArrows", label="optGearBagArrows", hint="optGearBagArrowsHint", kind="toggle", default=false,
       apply=function() if PSS.GearCompare then PSS.GearCompare:MarkAllBags() end end},
+    {key="ownBags", label="optOwnBags", hint="optOwnBagsHint", kind="toggle", default=false,
+      apply=function() if PSS.Inventory and not PSS.Inventory:Enabled() then PSS.Inventory:Close() end end},
+    {key="bagsUI", label="optBagsUI", hint="optBagsUIHint", kind="toggle", default=false,
+      apply=function() if PSS.Bags then PSS.Bags:Refresh() end end},
   }},
   {id="quests", title="setQuests", sub="setQuestsSub", rows={
-    {key="questAlert", label="optQuestAlert", hint="optQuestAlertHint", kind="toggle", default=true},
-    {key="questWorth", label="optQuestWorth", hint="optQuestWorthHint", kind="toggle", default=true},
-    {key="questPins", label="optQuestPins", hint="optQuestPinsHint", kind="toggle", default=true,
+    {key="questAlert", label="optQuestAlert", hint="optQuestAlertHint", kind="toggle", default=false},
+    {key="questWorth", label="optQuestWorth", hint="optQuestWorthHint", kind="toggle", default=false},
+    {key="questPins", label="optQuestPins", hint="optQuestPinsHint", kind="toggle", default=false,
       apply=function() if PSS.QuestPins then PSS.QuestPins:Refresh() end end},
     {key="questPinsSkip", label="optQuestPinsSkip", hint="optQuestPinsSkipHint", kind="toggle", default=false,
       apply=function() if PSS.QuestPins then PSS.QuestPins:Refresh() end end},
+    {key="questLearn", label="optQuestLearn", hint="optQuestLearnHint", kind="toggle", default=true},
+    {key="questMinimap", label="optQuestMinimap", hint="optQuestMinimapHint", kind="toggle", default=false,
+      apply=function() if PSS.QuestPins then PSS.QuestPins:Refresh() end end},
+    {key="questObjPins", label="optQuestObj", hint="optQuestObjHint", kind="toggle", default=false,
+      apply=function() if PSS.QuestPins then PSS.QuestPins:Refresh() end end},
     {key="questAuto", label="optQuestAuto", hint="optQuestAutoHint", kind="choice", default="off",
       options={{"off","qAutoOff"},{"worth","qAutoWorth"},{"all","qAutoAll"}}},
+    {key="questTurnIn", label="optQuestTurnIn", hint="optQuestTurnInHint", kind="toggle", default=false},
+    {key="questDropGrey", label="optQuestDrop", hint="optQuestDropHint", kind="toggle", default=false},
   }},
   {id="map", title="setMap", sub="setMapSub", rows={
-    {key="rareMapPins", label="rareMapPins", hint="optMapPinsHint", kind="toggle", default=true, apply=RefreshRareMap},
-    {key="minimapPins", label="atlasMinimapOpt", hint="optMinimapHint", kind="toggle", default=true,
+    {key="rareMapPins", label="rareMapPins", hint="optMapPinsHint", kind="toggle", default=false, apply=RefreshRareMap},
+    {key="minimapPins", label="atlasMinimapOpt", hint="optMinimapHint", kind="toggle", default=false,
       apply=function() if PSS.Minimap then PSS.Minimap:Refresh() end end},
     {key="rareIconSize", label="optIconSize", hint="optIconSizeHint", kind="choice", default="s",
       options={{"s","sizeS"},{"m","sizeM"},{"l","sizeL"}}, apply=RefreshRareMap},
@@ -3992,19 +5761,24 @@ local SETTINGS = {
   {id="alerts", title="setAlerts", sub="setAlertsSub", rows={
     {key="rareRadarEnabled", label="optRadar", hint="optRadarHint", kind="toggle", default=true},
     {key="rareAlertPopup", label="rareAlertPopup", hint="optPopupHint", kind="toggle", default=true},
-    {key="rareSound", label="optSound", hint="optSoundHint", kind="toggle", default=false},
-    {key="rareChat", label="optChat", hint="optChatHint", kind="toggle", default=true},
+    {key="rareSound", label="optSound", hint="optSoundHint", kind="toggle", default=true},
+    {key="rareChat", label="optChat", hint="optChatHint", kind="toggle", default=false},
     {key="syncEnabled", label="optSync", hint="optSyncHint", kind="toggle", default=true},
-    {key="syncNotify", label="optSyncNotify", hint="optSyncNotifyHint", kind="choice", default="wanted",
+    {key="syncNotify", label="optSyncNotify", hint="optSyncNotifyHint", kind="choice", default="off",
       options={{"wanted","syncWanted"},{"all","syncAll"},{"off","syncOff"}}},
-    {key="rareTimerAlert", label="optTimerAlert", hint="optTimerAlertHint", kind="toggle", default=true},
+    {key="rareTimerAlert", label="optTimerAlert", hint="optTimerAlertHint", kind="toggle", default=false},
+    {key="tashkalBeacon", label="optTashkal", hint="optTashkalHint", kind="toggle", default=false},
+    {key="tashkalPins", label="optTashkalPins", hint="optTashkalPinsHint", kind="toggle", default=true},
+    {key="interactAura", label="optInteractAura", hint="optInteractAuraHint", kind="toggle", default=false},
   }},
   {id="network", title="setNet", sub="setNetSub", rows={
     {key="netEnabled", label="optNet", hint="optNetHint", kind="toggle", default=true,
       apply=function()
         if not PSS.Net then return end
-        if PetSkillScoutDB.netEnabled == false then PSS.Net:Leave() else PSS.Net:ShowConnect(true); PSS.Net:Hello(true) end
+        if PetSkillScoutDB.netEnabled == false then PSS.Net:Leave() else PSS.Net:ShowConnect(true); PSS.Net:Hello(true) end; PSS.Net:UpdateJoinButtons()
       end},
+    {key="netChatTab", label="optNetChat", hint="optNetChatHint", kind="toggle", default=false,
+      apply=function() PetSkillScoutDB.netChatMade = nil; if PSS.NetChat then PSS.NetChat.tried = nil; PSS.NetChat:Sync() end end},
     {key="netConnect", label="optNetConnect", hint="optNetConnectHint", kind="action", button="netConnectBtn",
       run=function() if PSS.Net and not PSS.Net:ShowConnect(true) then PSS:Print(PSS:L(PSS.Net:ChannelID() and "netJoined" or "netNoConnect")) end end},
     {key="netInfo", label="optNetInfo", hint="", kind="info",
@@ -4013,7 +5787,11 @@ local SETTINGS = {
         if not N then return "" end
         return PSS:Safe(string.format(L("netInfo"), N:OnlineCount(), N:ChannelID() and L("netConnected") or L("netOffline")))
       end},
-    {key="showcaseShare", label="optShowcase", hint="optShowcaseHint", kind="toggle", default=true,
+    {key="announceOn", label="optAnn", hint="optAnnHint", kind="toggle", default=false},
+    {key="announceRare", label="optAnnRare", hint="", kind="toggle", default=false},
+    {key="announceRank", label="optAnnRank", hint="", kind="toggle", default=false},
+    {key="announceMilestone", label="optAnnMile", hint="", kind="toggle", default=false},
+    {key="showcaseShare", label="optShowcase", hint="optShowcaseHint", kind="toggle", default=false,
       apply=function() if PSS.Showcase and PetSkillScoutDB.showcaseShare ~= false then PSS.Showcase:Send() end end},
     {key="queueEnabled", label="optQueue", hint="optQueueHint", kind="toggle", default=true,
       apply=function() if PSS.Queue then PSS.Queue:Tick() end end},
@@ -4042,24 +5820,23 @@ local SETTINGS = {
       run=function() if PSS.Ammo then PSS.Ammo:Go() end end},
   }},
   {id="tips", title="setTips", sub="setTipsSub", rows={
-    {key="tooltip", label="atlasTooltipOpt", hint="optTipHint", kind="toggle", default=true},
-    {key="tooltipSkills", label="optTipSkills", hint="optTipSkillsHint", kind="toggle", default=true},
-    {key="tooltipSeen", label="optTipSeen", hint="optTipSeenHint", kind="toggle", default=true},
+    {key="tooltip", label="atlasTooltipOpt", hint="optTipHint", kind="toggle", default=false},
+    {key="tooltipSkills", label="optTipSkills", hint="optTipSkillsHint", kind="toggle", default=false},
+    {key="tooltipSeen", label="optTipSeen", hint="optTipSeenHint", kind="toggle", default=false},
   }},
   {id="dungeon", title="setDungeon", sub="setDungeonSub", rows={
-    {key="guardFall", label="optGuardFall", hint="optGuardFallHint", kind="toggle", default=true},
-    {key="guardAggro", label="optGuardAggro", hint="optGuardAggroHint", kind="toggle", default=true},
-    {key="guardAggressive", label="optGuardAggressive", hint="optGuardAggressiveHint", kind="toggle", default=true,
+    {key="guardAggro", label="optGuardAggro", hint="optGuardAggroHint", kind="toggle", default=false},
+    {key="guardAggressive", label="optGuardAggressive", hint="optGuardAggressiveHint", kind="toggle", default=false,
       apply=function() if PSS.PetGuard then PSS.PetGuard.CheckStance() end end},
     {key="guardQuiet", label="optGuardQuiet", hint="optGuardQuietHint", kind="toggle", default=false},
-    {key="guardSound", label="optGuardSound", hint="optGuardSoundHint", kind="toggle", default=true},
+    {key="guardSound", label="optGuardSound", hint="optGuardSoundHint", kind="toggle", default=false},
     {key="guardKeys", label="optGuardKeys", hint="optGuardKeysHint", kind="info",
       text=function() return PSS.PetGuard and PSS.PetGuard:KeysText() or "" end},
     {key="guardTest", label="optGuardTest", hint="optGuardTestHint", kind="action", button="guardTestBtn",
       run=function() if PSS.PetGuard then PSS.PetGuard:Test("fall") end end},
   }},
   {id="care", title="setCare", sub="setCareSub", rows={
-    {key="petCareReminder", label="careReminderOpt", hint="optRemindHint", kind="toggle", default=true},
+    {key="petCareReminder", label="careReminderOpt", hint="optRemindHint", kind="toggle", default=false},
     {key="feedButton", label="optFeed", hint="optFeedHint", kind="choice", default="unhappy",
       options={{"unhappy","feedUnhappy"},{"always","feedAlways"},{"off","feedOff"}},
       get=function()
@@ -4140,10 +5917,16 @@ function UI:BuildSettings()
   self.sSub = Label(p, "", 12, C.muted, cw, "LEFT", true)
   self.sSub:SetPoint("TOPLEFT", p, "TOPLEFT", 226, -32)
   self.sSections = {}
+  local viewH = BODY_H - 60
   for _, sec in ipairs(SETTINGS) do
-    local box = CreateFrame("Frame", nil, p)
-    box:SetPoint("TOPLEFT", p, "TOPLEFT", 226, -60)
-    box:SetSize(cw, BODY_H - 60)
+    -- Rows scroll inside the window (mouse wheel + slim bar in the gap before the preview).
+    local sf = CreateFrame("ScrollFrame", nil, p)
+    sf:SetPoint("TOPLEFT", p, "TOPLEFT", 226, -60)
+    sf:SetSize(cw, viewH)
+    local box = CreateFrame("Frame", nil, sf)
+    box:SetSize(cw, viewH)
+    sf:SetScrollChild(box)
+    box.sf = sf
     box.rows = {}
     local y = 0
     for i, def in ipairs(sec.rows) do
@@ -4170,9 +5953,25 @@ function UI:BuildSettings()
         for j, opt in ipairs(def.options) do
           local b = MakeButton(row, "", bw, 28, function() SetOption(def, opt[1]) end, {size=12})
           b:SetPoint("TOPRIGHT", row, "TOPRIGHT", -14 - (n - j) * (bw + 4), -8)
-          b.value, b.key = opt[1], opt[2]
+          b.value, b.key, b.minW = opt[1], opt[2], bw
           row.options[j] = b
         end
+      elseif def.kind == "slider" then
+        local sl = CreateFrame("Slider", nil, row, "OptionsSliderTemplate")
+        sl:SetWidth(220); sl:SetPoint("TOPRIGHT", row, "TOPRIGHT", -70, -14)
+        sl:SetMinMaxValues(def.min, def.max); sl:SetValueStep(def.step)
+        if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+        for _, k in ipairs({"Low", "High", "Text"}) do local r = sl[k]; if r and r.SetText then r:SetText("") end end
+        row.value = Label(row, "", 12, C.cream, 50, "RIGHT", true)
+        row.value:SetPoint("TOPRIGHT", row, "TOPRIGHT", -14, -14)
+        sl:SetScript("OnValueChanged", function(_, v)
+          if row.busy then return end
+          v = math.floor(v / def.step + 0.5) * def.step
+          row.value:SetText(v .. (def.unit or ""))
+          if def.set then def.set(v) elseif PetSkillScoutDB then PetSkillScoutDB[def.key] = v end
+          if def.apply then def.apply() end
+        end)
+        row.slider = sl
       elseif def.kind == "action" then
         row.action = MakeButton(row, "", 150, 30, function() def.run() end, {size=12})
         row.action:SetPoint("RIGHT", row, "RIGHT", -14, 0)
@@ -4188,6 +5987,25 @@ function UI:BuildSettings()
       end
       box.rows[i] = row
     end
+    box:SetHeight(math.max(viewH, y - 8))
+    local bar = Solid(p, "OVERLAY", C.gold, 0.55)
+    bar:SetWidth(4)
+    sf.bar = bar
+    function sf:Range() return math.max(0, (box:GetHeight() or 0) - viewH) end
+    function sf:ScrollTo(v)
+      local range = self:Range()
+      v = math.max(0, math.min(range, v or 0))
+      self:SetVerticalScroll(v)
+      if range <= 0 then bar:Hide(); return end
+      local h = math.max(24, viewH * viewH / (viewH + range))
+      bar:SetHeight(h)
+      bar:ClearAllPoints()
+      bar:SetPoint("TOPLEFT", self, "TOPRIGHT", 6, -(viewH - h) * v / range)
+      bar:Show()
+    end
+    sf:EnableMouseWheel(true)
+    sf:SetScript("OnMouseWheel", function(f, delta) f:ScrollTo((f:GetVerticalScroll() or 0) - delta * 66) end)
+    sf:ScrollTo(0)
     self.sSections[sec.id] = box
   end
 
@@ -4249,7 +6067,7 @@ local PREVIEW_NPC = 1132 -- Timber (Dun Morogh): a rare wolf
 function UI:RefreshSettings()
   if not self.sNav then return end
   self.sTitle:SetText(L("settings"))
-  self.sVersion:SetText("PetSkillScout " .. tostring(PSS.version) .. "  ·  /pss")
+  self.sVersion:SetText("PetSkillScout " .. tostring(PSS.version) .. "  ·  " .. PSS:Credit(true) .. "  ·  /pss")
   local current
   for _, b in ipairs(self.sNav) do
     b:SetText(L(b.section.title))
@@ -4259,18 +6077,35 @@ function UI:RefreshSettings()
   current = current or SETTINGS[1]
   self.sHeading:SetText(L(current.title))
   self.sSub:SetText(L(current.sub))
-  for id, box in pairs(self.sSections) do Show(box, id == current.id) end
+  for id, box in pairs(self.sSections) do Show(box.sf, id == current.id) end
   local box = self.sSections[current.id]
+  if self.sShownSection ~= current.id then
+    self.sShownSection = current.id
+    box.sf:ScrollTo(0)
+  end
   for _, row in ipairs(box.rows) do
     local def = row.def
-    row.label:SetText(L(def.label))
+    row.label:SetText(def.labelFn and def.labelFn() or L(def.label))
     row.hint:SetText(def.text and def.text() or L(def.hint))
+    if row.slider then
+      local v = tonumber(OptionValue(def)) or def.min
+      row.busy = true; row.slider:SetValue(v); row.busy = false
+      row.value:SetText(v .. (def.unit or ""))
+    end
     if row.action then row.action:SetText(L(def.button)) end
     local value = OptionValue(def)
     if row.switch then row.switch:Set(value and true or false) end
-    for _, b in ipairs(row.options or {}) do
+    local x = -14
+    for j = #(row.options or {}), 1, -1 do
+      local b = row.options[j]
       b:SetText(L(b.key))
       SetActive(b, b.value == value)
+      local fs = b:GetFontString()
+      local w = math.max(b.minW or 74, math.ceil((fs and fs:GetStringWidth() or 0) + 18))
+      b:SetWidth(w)
+      b:ClearAllPoints()
+      b:SetPoint("TOPRIGHT", row, "TOPRIGHT", x, -8)
+      x = x - w - 4
     end
     if row.dd then row.dd:Sync() end
   end

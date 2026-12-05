@@ -1,0 +1,267 @@
+-- Copyright (c) 2025-2026 DarthRev1. All rights reserved. See LICENSE.txt.
+-- Own action bars for each spec (dual spec). WoW: Forever keeps one set of
+-- bars for both specs, so we keep a copy of every action slot per spec and,
+-- after a spec switch, put the new spec's copy back on the bars (spells,
+-- items, macros, equipment sets) the same way as dragging them there by hand.
+-- The first time a spec is used it starts with a copy of the bars you had.
+-- Off by default (it changes your action bars); never in combat.
+local PSS = PetSkillScout
+local SB = {}
+PSS.SpecBars = SB
+
+SB.SLOTS = 180 -- incl. Forever's bars 5-7 (slots 145-180)
+local function DB() return PetSkillScoutDB end
+local function Call(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local r = {pcall(fn, ...)}
+  if r[1] then return unpack(r, 2, 6) end
+end
+local function Plain(v)
+  if PSS.IsSecret and PSS.IsSecret(v) then return nil end
+  return v
+end
+local function InCombat() return InCombatLockdown and InCombatLockdown() end
+
+function SB:Enabled() local d = DB(); return d and d.specBars == true end
+
+function SB:Group()
+  local g = C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup
+    and Plain(Call(C_SpecializationInfo.GetActiveSpecGroup))
+  if not g then g = Plain(Call(GetActiveTalentGroup)) end
+  return tonumber(g) or 1
+end
+
+local function CharKey()
+  return (Plain(Call(UnitName, "player")) or "?") .. "-" .. (Plain(Call(GetRealmName)) or "")
+end
+
+-- What is on a slot, in a form that can be put back: false = empty.
+function SB:Read(slot)
+  local t, id, sub = Call(GetActionInfo, slot)
+  t, id, sub = Plain(t), Plain(id), Plain(sub)
+  if not t then return false end
+  if t == "macro" then
+    local name, _, body = Call(GetMacroInfo, id)
+    return {"macro", name, body}
+  end
+  return {t, id, sub}
+end
+
+local function Same(a, b)
+  if a == false or b == false then return a == b end
+  return a[1] == b[1] and a[2] == b[2]
+end
+
+-- Put one saved thing on the cursor. True when it is there.
+local function Pickup(e)
+  local t, id = e[1], e[2]
+  if t == "spell" then
+    if C_Spell and C_Spell.PickupSpell then Call(C_Spell.PickupSpell, id) else Call(PickupSpell, id) end
+  elseif t == "item" then
+    if C_Item and C_Item.PickupItem then Call(C_Item.PickupItem, id) else Call(PickupItem, id) end
+  elseif t == "macro" then
+    local idx = id and Call(GetMacroIndexByName, id)
+    if idx and idx > 0 then Call(PickupMacro, idx) end
+  elseif t == "equipmentset" then
+    local setID = C_EquipmentSet and Call(C_EquipmentSet.GetEquipmentSetID, id)
+    if setID then Call(C_EquipmentSet.PickupEquipmentSet, setID) end
+  end
+  return GetCursorInfo and Call(GetCursorInfo) ~= nil
+end
+
+function SB:Store()
+  local d = DB()
+  if not d then return nil end
+  d.specBarSets = d.specBarSets or {}
+  local k = CharKey()
+  d.specBarSets[k] = d.specBarSets[k] or {}
+  return d.specBarSets[k]
+end
+
+-- Copy of every slot for a spec.
+function SB:Snapshot(group)
+  local store = self:Store()
+  if not store then return end
+  local snap = {}
+  for s = 1, self.SLOTS do snap[s] = self:Read(s) end
+  store[group] = snap
+  return snap
+end
+
+-- Put a spec's copy on the bars; slots that already match are left alone.
+-- Returns how many slots changed.
+function SB:Apply(snap)
+  if not (snap and PlaceAction and PickupAction and ClearCursor) then return 0 end
+  self.restoring = true
+  local n = 0
+  for s = 1, self.SLOTS do
+    local want, cur = snap[s], self:Read(s)
+    if want ~= nil and not Same(want, cur) then
+      Call(ClearCursor)
+      if want == false then
+        Call(PickupAction, s)
+        n = n + 1
+      elseif Pickup(want) then
+        Call(PlaceAction, s) -- a button that was taken goes onto the cursor ...
+        n = n + 1
+      end
+      Call(ClearCursor)      -- ... and is dropped here
+    end
+  end
+  self.restoring = false
+  return n
+end
+
+-- After a switch: the new spec's own bars, or a copy of the bars you had.
+function SB:Switched()
+  if not self:Enabled() then self.switching = nil; return end
+  if InCombat() then self.pending = true; return end
+  self.pending = false
+  local store = self:Store()
+  local g = self:Group()
+  if store and store[g] then
+    self.last = self:Apply(store[g])
+  else
+    self:Snapshot(g)
+    self.last = 0
+  end
+  self:Log("switched to spec %d", g)
+  self.group = g
+  self.switching = nil
+  -- The game (and the spell bar helper) then learns the new spec's spells and
+  -- may push them onto free buttons a moment later: for a few seconds no
+  -- change is taken into the copy, and the copy is put back again.
+  self.settling = true
+  local function again(last)
+    if not self:Enabled() then self.settling = nil; return end -- turned off meanwhile
+    if not last and not self.settling then return end
+    local st = self:Store()
+    if st and st[g] and self:Group() == g and not InCombat() then self:Apply(st[g]) end
+    if last then self.settling = nil; self.doneAt = GetTime and GetTime() or 0 end
+  end
+  if C_Timer and C_Timer.After then
+    C_Timer.After(1, function() pcall(again, false) end)
+    C_Timer.After(3, function() pcall(again, false) end)
+    C_Timer.After(6, function() pcall(again, true) end)
+  else
+    self.settling = nil
+  end
+  self.doneAt = GetTime and GetTime() or 0
+end
+
+-- While a switch is under way (and a moment after) other modules leave the
+-- bars alone (the spell bar helper does not place "new" spells then).
+function SB:Busy()
+  if self.switching or self.restoring or self.settling then return true end
+  local now = GetTime and GetTime() or 0
+  return self.doneAt ~= nil and now - self.doneAt < 3
+end
+
+-- Last things that happened, for /pss specbars.
+SB.log = {}
+function SB:Log(fmt, ...)
+  local ok, line = pcall(string.format, fmt, ...)
+  local t = GetTime and GetTime() or 0
+  table.insert(self.log, string.format("%.1f %s", t - (self.doneAt or t), ok and line or fmt))
+  if #self.log > 40 then table.remove(self.log, 1) end
+end
+function SB:Print()
+  PSS:Print(string.format("spec bars: on=%s group=%s switching=%s settling=%s",
+    tostring(self:Enabled()), tostring(self:Group()), tostring(self.switching), tostring(self.settling)))
+  for _, l in ipairs(self.log) do PSS:Print("  " .. l) end
+end
+
+local function SpellOn(id, except)
+  for s = 1, SB.SLOTS do
+    if s ~= except then
+      local t, sid = Call(GetActionInfo, s)
+      if Plain(t) == "spell" and Plain(sid) == id then return s end
+    end
+  end
+end
+
+-- The game put a spell on a button by itself (a spell it counts as newly
+-- learned). Right after a spec switch, or when that spell is on the bars
+-- already, it is taken off again: the spec's own bars decide. A really new
+-- spell (a new level) stays.
+function SB:Pushed(spellID, slot)
+  if not self:Enabled() then return end
+  spellID, slot = tonumber(spellID), tonumber(slot)
+  if not (spellID and slot and slot >= 1 and slot <= self.SLOTS) then return end
+  local now = GetTime and GetTime() or 0
+  local recent = self.switching or self.settling or (self.doneAt and now - self.doneAt < 30)
+  local twice = SpellOn(spellID, slot)
+  self:Log("game pushed spell %d to slot %d (recent %s, also on %s)", spellID, slot, tostring(recent), tostring(twice))
+  if not (recent or twice) then return end
+  if InCombat() then self.pendingOff = self.pendingOff or {}; self.pendingOff[slot] = spellID; return end
+  -- The button is filled up to a few seconds after the event: try until then.
+  local tries = 0
+  local function try()
+    tries = tries + 1
+    local t, sid = Call(GetActionInfo, slot)
+    if Plain(t) == "spell" and Plain(sid) == spellID then
+      self.restoring = true
+      Call(ClearCursor); Call(PickupAction, slot); Call(ClearCursor)
+      self.restoring = false
+      self:Log("took spell %d off slot %d", spellID, slot)
+    elseif tries < 20 and C_Timer and C_Timer.After then
+      C_Timer.After(0.5, function() pcall(try) end)
+    end
+  end
+  try()
+end
+
+-- One slot changed by you (or the game): the current spec's copy follows.
+function SB:SlotChanged(slot)
+  if not self:Enabled() or self.restoring or self.switching or self.settling then return end
+  local store = self:Store()
+  local g = self.group or self:Group()
+  if not (store and store[g]) then self:Snapshot(g); return end
+  slot = tonumber(slot)
+  if slot and slot >= 1 and slot <= self.SLOTS then
+    store[g][slot] = self:Read(slot)
+  elseif slot == 0 or slot == nil then
+    self:Snapshot(g)
+  end
+end
+
+-- The talent frame's button: the bars as they are now belong to the old spec.
+if hooksecurefunc and C_SpecializationInfo and C_SpecializationInfo.SetActiveSpecGroup then
+  hooksecurefunc(C_SpecializationInfo, "SetActiveSpecGroup", function()
+    if not SB:Enabled() then return end
+    SB:Snapshot(SB.group or SB:Group())
+    SB.switching = true
+    -- A cancelled switch never sends the event: stop waiting after a while.
+    if C_Timer and C_Timer.After then C_Timer.After(20, function() if SB.switching then SB.switching = nil end end) end
+  end)
+end
+
+if CreateFrame then
+  local f = CreateFrame("Frame")
+  for _, e in ipairs({"PLAYER_LOGIN", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIONBAR_SLOT_CHANGED", "PLAYER_REGEN_ENABLED",
+                      "SPELL_PUSHED_TO_ACTIONBAR"}) do
+    pcall(f.RegisterEvent, f, e)
+  end
+  f:SetScript("OnEvent", function(_, event, a, b)
+    if event == "PLAYER_LOGIN" then
+      SB.group = SB:Group()
+      if SB:Enabled() then
+        local store = SB:Store()
+        if store and not store[SB.group] then pcall(SB.Snapshot, SB, SB.group) end
+      end
+    elseif event == "ACTIVE_TALENT_GROUP_CHANGED" then
+      pcall(SB.Switched, SB)
+    elseif event == "ACTIONBAR_SLOT_CHANGED" then
+      pcall(SB.SlotChanged, SB, a)
+    elseif event == "SPELL_PUSHED_TO_ACTIONBAR" then
+      -- The button is filled right after the event: look a moment later.
+      if C_Timer and C_Timer.After then C_Timer.After(0.1, function() pcall(SB.Pushed, SB, a, b) end)
+      else pcall(SB.Pushed, SB, a, b) end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+      if SB.pending then pcall(SB.Switched, SB) end
+      local off = SB.pendingOff
+      SB.pendingOff = nil
+      for slot, id in pairs(off or {}) do pcall(SB.Pushed, SB, id, slot) end
+    end
+  end)
+end

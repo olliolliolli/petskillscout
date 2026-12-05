@@ -1,3 +1,4 @@
+-- Copyright (c) 2025-2026 DarthRev1. All rights reserved. See LICENSE.txt.
 -- Hunter quests worth doing in WoW Forever: quest chains whose rewards are
 -- strong for a hunter (ranged weapons, quivers / ammo pouches).
 -- Quest giver, position, minimum level and faction come from PSS.QuestDB
@@ -49,7 +50,7 @@ PSS.QuestData = {
     tag="dungeon", inst="Razorfen Kraul", forever="new",
     name="The Crone of the Kraul", quests={1101}, final={1101, 1102}, items={274084},
     inames={[274084]="Quilboar Blaster"}},
-  {key="library", kind="ranged", lvl=30, req=40, zone="Stormwind City", forever="new", note="qNoteBooks",
+  {key="library", kind="ranged", lvl=30, req=40, zone="Stormwind City", forever="new", note="qNoteBooks", prereq="qBooks", prereqNote="qBooksNote",
     bySide={A={npc="Garion Wendell", zone="Stormwind City", x=49.0, y=86.3},
             H={npc="Owen Thadd", zone="Undercity", x=74.0, y=32.5}},
     name="Greater Friend of the Library", quests={82208}, items={277254}, inames={[277254]="Truthseeker's Bow"}},
@@ -66,7 +67,7 @@ PSS.QuestData = {
     inames={[17686]="Master Hunter's Bow", [17687]="Master Hunter's Rifle"}},
   {key="highland", kind="ranged", lvl=46, side="H", zone="The Hinterlands",
     name="Return to Primal Torntusk", quests={7847}, items={19114}, inames={[19114]="Highland Bow"}},
-  {key="maraudon", kind="ranged", lvl=45, zone="Desolace", tag="dungeon", inst="Maraudon", unconfirmed=true,
+  {key="maraudon", kind="ranged", lvl=45, zone="Desolace", tag="dungeon", inst="Maraudon",
     name="Corruption of Earth and Seed", quests={7064}, final={7064, 7065}, items={17753},
     inames={[17753]="Verdant Keeper's Aim"}},
   -- Levels 51-60 -------------------------------------------------------------
@@ -80,11 +81,11 @@ PSS.QuestData = {
     tag="raid", inst="Zul'Gurub, Ruins of Ahn'Qiraj", note="qNotePoison",
     name="The Perfect Poison", quests={9023}, items={22347}, inames={[22347]="Fahrad's Reloading Repeater"}},
   {key="lamina", kind="quiver", lvl=60, zone="Felwood",
-    tag="raid", inst="Molten Core", note="qNoteLeaf",
+    tag="raid", inst="Molten Core", note="qNoteLamina",
     name="Ancient Sinew Wrapped Lamina", quests={7634}, items={18714},
     inames={[18714]="Ancient Sinew Wrapped Lamina"}},
   {key="rhokdelar", kind="ranged", lvl=60, zone="Felwood",
-    tag="raid", inst="Molten Core", note="qNoteLeaf",
+    tag="raid", inst="Molten Core, Onyxia's Lair", note="qNoteRhok",
     name="Stave of the Ancients", quests={7635, 7636}, items={18713},
     inames={[18713]="Rhok'delar, Longbow of the Ancient Keepers"}},
 }
@@ -94,3 +95,11 @@ PSS.QuestZoneMaps = {
   ["Stormwind City"] = 1453, ["Undercity"] = 1458, ["Thunder Bluff"] = 1456,
   ["Ironforge"] = 1455, ["Orgrimmar"] = 1454, ["Darnassus"] = 1457,
 }
+
+-- Raid chains stay in the data (PSS.QuestDataRaid) but are not listed while
+-- raids are closed on WoW: Forever (PSS.RAIDS_OPEN).
+if not PSS.RAIDS_OPEN then
+  local keep, raid = {}, {}
+  for _, e in ipairs(PSS.QuestData) do table.insert(e.tag == "raid" and raid or keep, e) end
+  PSS.QuestData, PSS.QuestDataRaid = keep, raid
+end

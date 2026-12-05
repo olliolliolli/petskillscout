@@ -1,0 +1,1179 @@
+-- Behaviour checks of the newer features on the mock client: each block sets up
+-- what the game would give and checks what the addon does with it.
+-- Usage (from repo root): lua5.1 tools/tests/test_features.lua "$PWD/PetSkillScout"
+local dir = arg[1]
+arg = {[0] = arg[0], dir}
+dofile((arg[0]:match("(.*/)") or "") .. "load.lua")
+local PSS = PetSkillScout
+local pass, fail = 0, 0
+local function ok(cond, msg)
+  if cond then pass = pass + 1 else fail = fail + 1; print("FAIL: " .. msg) end
+end
+local function try(msg, fn)
+  local good, err = pcall(fn)
+  if not good then fail = fail + 1; print("FAIL: " .. msg .. " (error: " .. tostring(err) .. ")") end
+end
+PetSkillScoutDB = {language = "en"}
+PSS:InitializeDB()
+
+-- 1. Nameplate stacking: option off never writes the game's settings ----------
+try("stacking", function()
+  Enum = Enum or {}
+  Enum.NamePlateStackType = {Enemy = 1, Friendly = 2}
+  C_CVar = C_CVar or {}
+  C_CVar.GetCVar = function(k) return GetCVar(k) end
+  -- The player turned stacking on in the game's own options.
+  MOCK.cvars.nameplateMotion = "1"
+  MOCK.cvars.nameplateStackingTypes = "1"
+  MOCK.cvars["nameplateStackingTypes#1"] = "1"
+  MOCK.cvarWrites = {}
+  PetSkillScoutDB.plateStack = false
+  PSS:ApplyPlateStacking()
+  MOCK.Fire("PLAYER_REGEN_ENABLED"); MOCK.Fire("PLAYER_ENTERING_WORLD", false, false)
+  ok(#MOCK.cvarWrites == 0, "stacking off: no CVar written (got " .. table.concat(MOCK.cvarWrites, ",") .. ")")
+  ok(MOCK.cvars["nameplateStackingTypes#1"] == "1" and MOCK.cvars.nameplateMotion == "1", "the game's own stacking stays on")
+  PetSkillScoutDB.plateStack = true
+  PSS:ApplyPlateStacking()
+  ok(MOCK.cvars["nameplateStackingTypes#1"] == "1", "stacking on: enemy stacking bit set")
+  PetSkillScoutDB.plateStack = false
+end)
+
+-- 2. Nameplates: raid icon, quest icon, encounter boss -------------------------
+local P = PSS.Plates
+local function Plate(level, cls)
+  local uf = CreateFrame("Frame")
+  uf.healthBar = CreateFrame("StatusBar")
+  getmetatable(uf.healthBar).m_GetStatusBarColor = function() return 0.5, 0.5, 0.5 end
+  uf.HealthBarsContainer = CreateFrame("Frame")
+  uf.RaidTargetFrame = CreateFrame("Frame")
+  uf.PlayerLevelDiffFrame = CreateFrame("Frame")
+  -- The game's UpdateAnchors puts the raid icon left of its own bar.
+  uf.UpdateAnchors = function(self)
+    self.RaidTargetFrame:ClearAllPoints()
+    self.RaidTargetFrame:SetPoint("RIGHT", self.HealthBarsContainer, "LEFT", 0, 0)
+  end
+  uf.pssLevel, uf.pssClass = level, cls
+  return uf
+end
+try("plates", function()
+  P.on = true
+  PSS.Skin = PSS.Skin or {}
+  PSS.Skin.active = true
+  local oldLevel, oldCls, oldAtk = UnitLevel, UnitClassification, UnitCanAttack
+  local plates = {}
+  UnitExists = function(u) return plates[u] ~= nil or u == "player" end
+  UnitLevel = function(u) local uf = plates[u]; if uf then return uf.pssLevel end return MOCK.level end
+  UnitClassification = function(u) local uf = plates[u]; return uf and uf.pssClass or "normal" end
+  UnitCanAttack = function(_, u) return plates[u] ~= nil end
+  C_NamePlate = C_NamePlate or {}
+  C_NamePlate.GetNamePlateForUnit = function(u) local uf = plates[u]; return uf and {UnitFrame = uf} end
+  local boss, trash = Plate(47, "elite"), Plate(44, "elite")
+  plates.nameplate1, plates.nameplate2 = boss, trash
+
+  -- Raid icon moved off our bar, and back after the game's UpdateAnchors.
+  P:SquareStyle(boss, "nameplate1")
+  local pt = boss.RaidTargetFrame.points[1]
+  ok(pt and pt[1] == "RIGHT" and pt[3] == "LEFT" and pt[2] ~= boss.HealthBarsContainer, "raid icon left of our level box")
+  boss:UpdateAnchors()
+  pt = boss.RaidTargetFrame.points[1]
+  ok(pt and pt[2] ~= boss.HealthBarsContainer, "raid icon stays ours after the game's UpdateAnchors")
+
+  -- Quest icon follows C_QuestLog.UnitIsRelatedToActiveQuest.
+  C_QuestLog = C_QuestLog or {}
+  C_QuestLog.UnitIsRelatedToActiveQuest = function(u) return u == "nameplate2" end
+  P:SquareStyle(trash, "nameplate2"); P:SquareStyle(boss, "nameplate1")
+  local fb = P.Ours and P:Ours(boss)
+  ok(true, "quest icon styled without error")
+
+  -- Encounter: the top-level elite is the boss, only while it lasts.
+  PSS.inEncounter = false
+  ok(not PSS:IsBoss("nameplate1"), "no boss outside an encounter")
+  PSS.inEncounter = true
+  ok(PSS:IsBoss("nameplate1"), "top elite is the boss in an encounter")
+  ok(not PSS:IsBoss("nameplate2"), "lower elite is not the boss")
+  -- Urok Doomhowl (LBRS): the boss is a level 60 rare elite, his ogres 54 elites.
+  local urok, ogre = Plate(60, "rareelite"), Plate(54, "elite")
+  plates.nameplate3, plates.nameplate4 = urok, ogre
+  ok(PSS:IsBoss("nameplate3"), "rare elite boss in an encounter (Urok Doomhowl)")
+  ok(not PSS:IsBoss("nameplate4") and not PSS:IsBoss("nameplate1"), "his elites are not the boss")
+  plates.nameplate3, plates.nameplate4 = nil, nil
+  PSS.inEncounter = false
+  UnitLevel, UnitClassification, UnitCanAttack = oldLevel, oldCls, oldAtk
+  UnitExists = function() return false end
+end)
+
+-- 3. Beast Training: learned ranks read from the trainer window -------------
+try("beast training", function()
+  Enum.TrainerType = {Player = 1, Pet = 2}
+  C_Trainer = {GetTrainerType = function() return 2 end}
+  local L = {{"Bite", "Rank 3"}, {"Claw", "Rank 5"}, {"Growl", "Rank 2"}}
+  GetNumTrainerServices = function() return #L end
+  GetTrainerServiceInfo = function(i) return L[i][1], "used", nil, 1, L[i][2] end
+  PetSkillScoutDB.knownRanks = {Claw = 7}
+  MOCK.Fire("TRAINER_SHOW")
+  local k = PetSkillScoutDB.knownRanks
+  ok(k.Bite == 3, "Bite rank 3 read (got " .. tostring(k.Bite) .. ")")
+  ok(k.Claw == 7, "a higher known rank is never lowered")
+  ok(PSS.Route:KnownRank("Growl") == 2, "Route sees Growl 2")
+  -- A class trainer is not read.
+  C_Trainer.GetTrainerType = function() return 1 end
+  L[1] = {"Bite", "Rank 9"}
+  MOCK.Fire("TRAINER_SHOW")
+  ok(PetSkillScoutDB.knownRanks.Bite == 3, "class trainer ignored")
+  GetNumTrainerServices, GetTrainerServiceInfo, C_Trainer = nil, nil, nil
+end)
+
+-- 4. Trainer position (Route.lua TRAINER_SHOW), with and without a position ---
+try("trainer position", function()
+  local old = PSS.Nav.PlayerPos
+  UnitGUID = function(u) if u == "npc" then return "Creature-0-1-1-1-3352-0000ABCD" end end
+  PSS.Nav.PlayerPos = function() return nil end
+  MOCK.Fire("TRAINER_SHOW")
+  ok(true, "no position: no error")
+  PSS.Nav.PlayerPos = function() return 1411, 0.5, 0.25 end
+  PetSkillScoutDB.trainersSeen = nil
+  MOCK.Fire("TRAINER_SHOW")
+  local t = PetSkillScoutDB.trainersSeen and PetSkillScoutDB.trainersSeen[3352]
+  ok(t and t.x == 50 and t.y == 25 and t.m == 1411, "trainer saved at 50, 25")
+  PSS.Nav.PlayerPos = old
+  UnitGUID = function() return nil end
+end)
+
+-- 5. Careful Aim: the spell text holds the top rank ---------------------------
+try("careful aim", function()
+  C_ClassTalents = {GetActiveConfigID = function() return 7 end}
+  C_Traits = {
+    GetConfigInfo = function() return {treeIDs = {1}} end,
+    GetTreeNodes = function() return {11} end,
+    GetNodeInfo = function() return {activeRank = 1, maxRanks = 5, activeEntry = {entryID = 21}} end,
+    GetEntryInfo = function() return {definitionID = 31} end,
+    GetDefinitionInfo = function() return {spellID = 1223984} end,
+  }
+  C_Spell = C_Spell or {}
+  C_Spell.GetSpellName = function() return "Careful Aim" end
+  C_Spell.GetSpellDescription = function() return "Increases your Attack Power by 100% of your Intellect." end
+  MOCK.Fire("TRAIT_CONFIG_UPDATED")
+  ok(PSS.Gear:CarefulAimPct() == 20, "rank 1 / 5 at 100% text = 20% (got " .. tostring(PSS.Gear:CarefulAimPct()) .. ")")
+  C_Traits.GetNodeInfo = function() return {activeRank = 5, maxRanks = 5, activeEntry = {entryID = 21}} end
+  MOCK.Fire("TRAIT_CONFIG_UPDATED")
+  ok(PSS.Gear:CarefulAimPct() == 100, "rank 5 = 100%")
+  local W = PSS.Gear.WEIGHTS.BM
+  local base = PSS.Gear:Score({int = 10}, "other", "BM")
+  ok(math.abs(base - 10 * (W.int + 1.0 * W.rap)) < 0.01, "10 int scored with Careful Aim")
+  C_ClassTalents, C_Traits = nil, nil
+  MOCK.Fire("TRAIT_CONFIG_UPDATED")
+end)
+
+-- 6. Report: code without names ------------------------------------------------
+try("report", function()
+  local text = PSS:ReportText()
+  ok(text:find("v=") and text:find("opts:"), "report text has version and options")
+  ok(not text:find("Tester") and not text:find("Realm"), "report text has no character or realm name")
+  PSS:Report()
+  local f = _G.PetSkillScoutReport
+  ok(f and f.code and f.code:find("^PSS1:"), "report window holds the PSS1 code")
+end)
+
+-- 7. Map pin: the game's user waypoint at the right spot -----------------------
+try("map pin", function()
+  local set, tracked
+  C_Map.CanSetUserWaypointOnMap = function() return true end
+  C_Map.SetUserWaypoint = function(p) set = p end
+  UiMapPoint = {CreateFromCoordinates = function(m, x, y) return {m = m, x = x, y = y} end}
+  C_SuperTrack = {SetSuperTrackedUserWaypoint = function(v) tracked = v end}
+  ok(PSS:SetMapPin(1429, 42.5, 66.0, "Vendor") == true, "pin set")
+  ok(set and set.m == 1429 and math.abs(set.x - 0.425) < 1e-6 and math.abs(set.y - 0.66) < 1e-6, "pin at 42.5, 66 on 1429")
+  ok(tracked == true, "pin tracked")
+  C_Map.CanSetUserWaypointOnMap = function() return false end
+  ok(PSS:SetMapPin(1, 1, 1) == false, "no pin where the map does not allow it")
+end)
+
+-- 8. Rare alert: window and sound on for a new player ---------------------------
+try("rare alert default", function()
+  local saved = PetSkillScoutDB
+  PetSkillScoutDB = {language = "en"}
+  PSS:InitializeDB()
+  ok(PetSkillScoutDB.rareAlertPopup ~= false, "new player: rare alert window on")
+  ok(PetSkillScoutDB.rareSound ~= false, "new player: rare sound on")
+  ok(PetSkillScoutDB.rareChat == false, "new player: rare chat line stays opt-in")
+  PetSkillScoutDB = {language = "en", rareAlertPopup = false}
+  PSS:InitializeDB()
+  ok(PetSkillScoutDB.rareAlertPopup == false, "a saved 'off' is kept")
+  PetSkillScoutDB = saved
+end)
+
+-- 9. Settings > Sizes and positions: sliders write what Layout reads --------------
+try("size sliders", function()
+  local UI = PSS.UI
+  SlashCmdList.PETSKILLSCOUT("")
+  UI:ShowView("settings")
+  UI.settingsSection = "sizes"
+  UI:RefreshSettings()
+  local box = UI.sSections and UI.sSections.sizes
+  ok(box and #box.rows >= 13, "sizes section has its rows")
+  local scaleRow, chatRow
+  for _, row in ipairs(box and box.rows or {}) do
+    if row.def.key == "scale_player" then scaleRow = row end
+    if row.def.key == "chatW" then chatRow = row end
+  end
+  ok(scaleRow and scaleRow.slider, "player size is a slider")
+  ok(scaleRow and scaleRow.label:GetText() == "Size: player frame", "slider label names the part (got " .. tostring(scaleRow and scaleRow.label:GetText()) .. ")")
+  scaleRow.slider.scripts.OnValueChanged(scaleRow.slider, 127)
+  ok(PetSkillScoutDB.layoutScale and math.abs(PetSkillScoutDB.layoutScale.player - 1.25) < 1e-6, "player size saved as 1.25")
+  chatRow.slider.scripts.OnValueChanged(chatRow.slider, 604)
+  ok(PetSkillScoutDB.chatW == 600, "chat width saved (step 10)")
+  local w = PSS.Layout:ChatSize()
+  ok(w == 600, "Layout uses the slider width")
+  for _, row in ipairs(box.rows) do if row.def.key == "layoutResetSizes" then row.def.run() end end
+  ok(PetSkillScoutDB.layoutScale == nil and PetSkillScoutDB.chatW == nil, "reset sizes clears them")
+  for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
+    local t = PSS.Locale[lang] or {}
+    ok(t.setSizes and t.part_shot and t.optResetSizesBtn, "sizes strings in " .. lang)
+  end
+end)
+
+-- 10. Hawk timer moves with /pss move (report "Can't Move Frames") -------------
+try("hawk timer move", function()
+  PetSkillScoutDB.hawkTimer = true
+  local H = PSS.HawkTimer
+  pcall(H.Update, H)
+  local f = _G.PetSkillScoutHawkTimer
+  ok(f ~= nil, "hawk timer frame built")
+  ok(PSS.Layout.movables.hawk and PSS.Layout.movables.hawk.frame == f, "hawk timer is one of the /pss move frames")
+  local moved = false
+  getmetatable(f).m_StartMoving = function() moved = true end
+  PSS.Layout.unlocked = false
+  f.scripts.OnDragStart(f)
+  ok(not moved, "locked: plain drag does not move it")
+  PSS.Layout.unlocked = true
+  f.scripts.OnDragStart(f)
+  ok(moved, "unlocked: plain drag moves it")
+  PSS.Layout.unlocked = false
+  ok((PSS.Locale.uk or {}).slot_hawk and (PSS.Locale.ru or {}).slot_hawk, "hawk label in the move frame")
+end)
+
+-- 11. Gossip quest titles written in black inside the text ---------------------
+try("gossip dark text codes", function()
+  local T = PSS.SkinText
+  local fs = CreateFrame("Frame")
+  fs:SetText("|cff000000Our Man in Theramore|r")
+  T.FixCodes(fs)
+  local t = fs:GetText()
+  ok(not t:find("|cff000000", 1, true) and t:find("Our Man in Theramore", 1, true), "black code replaced (got " .. t .. ")")
+  fs:SetText("|cffffd100Gold title|r")
+  T.FixCodes(fs)
+  ok(fs:GetText() == "|cffffd100Gold title|r", "light codes are kept")
+end)
+
+-- 12. Rewards made from a quest reward (Ancient Rune Etched Stave -> Rhok'delar) --
+try("upgraded quest rewards", function()
+  local G = PSS.Gear
+  local r = G:Get(18713)
+  ok(r and r.slot == "ranged" and #G:Sources(r) > 0, "Rhok'delar is a ranged quest reward in the Gear tab")
+  local q = PSS.QuestDB[7636]
+  local has = false
+  for _, v in ipairs(q and q.i or {}) do if v == 18713 then has = true end end
+  ok(has, "Stave of the Ancients lists Rhok'delar")
+  -- A raid quest: its rewards follow the "Raids" switch, both of them alike.
+  local lok = G:Get(18715)
+  ok(r.raid and lok and lok.raid, "Rhok'delar and Lok'delar are raid rewards")
+  -- One quest written for both factions: two quests, real name, each its side.
+  local h, a2 = PSS.QuestDB[7064], PSS.QuestDB[7065]
+  ok(h and a2 and h.s == "H" and a2.s == "A", "Corruption of Earth and Seed: a quest per faction")
+  ok(h and h.n == "Corruption of Earth and Seed", "no (H) in the quest name")
+end)
+
+-- 13. Newer version notice (same scheme as OneButtonRotation) --------------------
+try("version notice", function()
+  local U = PSS.Update
+  local oldVer, sent = PSS.version, {}
+  PSS.version = "3.7.214"
+  C_ChatInfo = C_ChatInfo or {}
+  C_ChatInfo.SendAddonMessage = function(prefix, msg, dist) sent[#sent + 1] = prefix .. " " .. msg .. " " .. dist end
+  C_ChatInfo.RegisterAddonMessagePrefix = function() end
+  local inInst = false
+  IsInInstance = function() return inInst end
+  local function prints() return #MOCK.prints end
+  MOCK.prints = {}
+  -- An older player in the guild: we answer with ours, nothing in our chat.
+  MOCK.Fire("CHAT_MSG_ADDON", "PSSver1", "V~3.7.100", "GUILD", "Old-Realm")
+  ok(sent[#sent] == "PSSver1 V~3.7.214 GUILD", "older sender gets our version back (got " .. tostring(sent[#sent]) .. ")")
+  ok(prints() == 0, "nothing printed for an older version")
+  -- A made-up far version: ignored.
+  MOCK.Fire("CHAT_MSG_ADDON", "PSSver1", "V~9.0.0", "GUILD", "Liar-Realm")
+  ok(prints() == 0 and PetSkillScoutDB.newerVersion == nil, "a version two majors ahead is ignored")
+  -- A newer one: one line, remembered.
+  MOCK.Fire("CHAT_MSG_ADDON", "PSSver1", "V~3.7.220", "PARTY", "New-Realm")
+  MOCK.Fire("CHAT_MSG_ADDON", "PSSver1", "V~3.7.221", "PARTY", "New2-Realm")
+  ok(prints() == 1 and MOCK.prints[1]:find("3.7.220", 1, true), "one chat line for a newer version")
+  ok(PetSkillScoutDB.newerVersion == "3.7.221", "newest seen is remembered")
+  -- Inside an instance: nothing is sent.
+  inInst = true
+  local n = #sent
+  U.Send("RAID")
+  ok(#sent == n, "nothing sent inside an instance")
+  inInst = false
+  -- Updated since: the reminder clears itself; still older: it reminds.
+  PSS.version = "3.7.222"; U.Remind()
+  ok(PetSkillScoutDB.newerVersion == nil, "reminder cleared after updating")
+  PSS.version = oldVer
+  local en = PSS.Locale.en.newVersion
+  ok(en and select(2, en:gsub("%%s", "")) == 2 and (PSS.Locale.ru or {}).newVersion, "newVersion text in every language")
+end)
+
+-- 14. Ta'shkal figurine / usable objects: aura on the object's own plate ------
+try("interact aura", function()
+  local T = PSS.Tashkal
+  local yards = {}
+  local oldDist, oldName = PSS.Nav.DistanceTo, UnitName
+  PSS.Nav.DistanceTo = function(_, m, x, y) return yards[x .. "," .. y] end
+  local soft, plate = nil, CreateFrame("Frame", "NamePlate9", UIParent)
+  UnitName = function(u) if u == "softinteract" then return soft end return "Tester" end
+  C_NamePlate = {GetNamePlateForUnit = function(u) if u == "softinteract" and soft then return plate end end}
+  -- Defaults: aura off, pins on.
+  ok(not T:Enabled() and T:PinsOn(), "defaults: golden aura off, map pins on")
+  PetSkillScoutDB.tashkalBeacon = true
+  local fk, lk = T.FIGURINE.x .. "," .. T.FIGURINE.y, T.LANTERN.x .. "," .. T.LANTERN.y
+  MOCK.cvars.SoftTargetInteract = "1"; MOCK.cvars.SoftTargetNameplateInteract = "0"
+  MOCK.warnings = {}; MOCK.cvarWrites = {}
+  local function shown() return T.aura and T.aura:IsShown() and T.aura.kind end
+  -- Far, option for all objects off: the game's settings are not touched.
+  yards[fk] = 2000; soft = "Copper Vein"; T:Tick()
+  ok(#MOCK.cvarWrites == 0, "far: game settings untouched")
+  ok(not shown(), "far: no aura")
+  -- Near the figurine: object picking with plates on.
+  yards[fk] = 200; soft = nil; T:Tick()
+  ok(MOCK.cvars.SoftTargetInteract == "3" and MOCK.cvars.SoftTargetNameplateInteract == "1" and MOCK.cvars.SoftTargetIconGameObject == "1", "near: object picking + plates on")
+  ok(not shown() and #MOCK.warnings == 0, "nothing picked yet: no aura, no warning")
+  -- Right on the spot but the figurine is not there (not picked): still silent.
+  yards[fk] = 10; T:Tick(); soft = "Copper Vein"; T:Update()
+  ok(#MOCK.warnings == 0, "on the spot without the figurine: no warning, no sound")
+  -- Another object picked: no aura (all-objects option off).
+  soft = "Copper Vein"; T:Update()
+  ok(not shown(), "other object: no aura while the option is off")
+  -- The figurine picked: big golden aura on its plate, its name, one warning.
+  soft = "Corrupted Cat Figurine"; T:Update(); T:Update()
+  ok(shown() == "fig" and T.aura:GetParent() == plate, "figurine: aura on the figurine's plate")
+  ok(T.aura.label:GetText() == "Corrupted Cat Figurine", "figurine: name above the aura")
+  ok(#MOCK.warnings == 1, "figurine: one golden warning")
+  -- In the bags: the lantern gets it.
+  MOCK.owned[T.ITEM] = 1; yards[lk] = 100; soft = "Lonely Lantern"; T:Tick()
+  ok(shown() == "lantern", "with the figurine: aura on the Lonely Lantern")
+  -- Away: aura off, the player's settings back.
+  yards[lk] = 5000; T:Tick()
+  ok(not shown(), "away: aura off")
+  ok(MOCK.cvars.SoftTargetInteract == "1" and MOCK.cvars.SoftTargetNameplateInteract == "0" and PetSkillScoutDB.interactSaved == nil, "away: the player's game settings put back")
+  -- All usable objects on: any picked object gets the bright aura, anywhere.
+  PetSkillScoutDB.interactAura = true; soft = "Copper Vein"; T:Tick()
+  ok(shown() == "any" and MOCK.cvars.SoftTargetInteract == "3", "all objects: bright aura on any usable object")
+  PetSkillScoutDB.interactAura = nil; T:Tick()
+  ok(not shown() and MOCK.cvars.SoftTargetInteract == "1", "all objects off again: aura off, settings back")
+  -- Ta'shkal option off: nothing near the figurine.
+  MOCK.owned[T.ITEM] = nil; PetSkillScoutDB.tashkalBeacon = false; yards[fk] = 100; soft = "Corrupted Cat Figurine"; T:Tick()
+  ok(not shown() and MOCK.cvars.SoftTargetInteract == "1", "option off: no aura, settings untouched")
+  PetSkillScoutDB.tashkalBeacon = true
+  ok(PSS.Locale.uk.tashkalNear and PSS.Locale.ru.optInteractAuraHint and PSS.Locale.en.optTashkalHint, "texts present")
+  -- World map: 8 figurine spots + the lantern on Mount Hyjal, nothing elsewhere.
+  local canvas = CreateFrame("Frame", "MapCanvas", UIParent)
+  local placed = {}
+  local oldInfo, oldPlace = PSS.Map.GetCanvasInfo, PSS.Map.Place
+  local mapNow = 2482
+  PSS.Map.GetCanvasInfo = function() return canvas, mapNow, 1000, 700, 1 end
+  PSS.Map.Place = function(_, pin, c, x, y) placed[#placed + 1] = {pin = pin, x = x, y = y} end
+  T:UpdateMap()
+  local function has(x, y) for _, p in ipairs(placed) do if p.x == x and p.y == y and p.pin:IsShown() then return true end end end
+  ok(#placed == 9, "map: 9 pins on Mount Hyjal (got " .. #placed .. ")")
+  ok(has(43.2, 75.2) and has(48.2, 78.1) and has(43.8, 83.3), "map: pins on the figurine spots")
+  ok(has(26.5, 65.2), "map: pin on the Lonely Lantern")
+  ok(placed[1].pin.title == "1. Corrupted Cat Figurine" and placed[9].pin.title == "2. Lonely Lantern", "map: pin names as steps 1 and 2")
+  ok(placed[9].pin.step2 and placed[9].pin.sub == PSS:L("tashkalUseHere") and PSS.Locale.uk.tashkalUseHere, "map: lantern is step 2, 'use the figurine here'")
+  ok(placed[9].pin.icon:GetTexture() == "Interface\\Icons\\INV_Misc_Lantern_01", "map: lantern icon on the lantern")
+  mapNow = 1429; T:UpdateMap()
+  ok(not placed[1].pin:IsShown(), "map: no pins on another map")
+  PetSkillScoutDB.tashkalPins = false; mapNow = 2482; placed = {}; T:UpdateMap()
+  ok(#placed == 0, "map: pins option off, no pins")
+  PetSkillScoutDB.tashkalPins = nil
+  PSS.Map.GetCanvasInfo, PSS.Map.Place = oldInfo, oldPlace
+  -- Minimap: the same 9, even with the other minimap pins off.
+  local oldPos = PSS.Nav.PlayerPos
+  PSS.Nav.PlayerPos = function() return 2482, 46, 76 end
+  Minimap.GetZoom = function() return 0 end
+  Minimap.GetWidth = function() return 140 end
+  Minimap.GetViewRadius = function() return 100000 end
+  local function mmShown()
+    local n, lantern = 0, false
+    for _, p in ipairs(PSS.Minimap._pins) do
+      if p:IsShown() then n = n + 1; if p.sub == PSS:L("tashkalUseHere") then lantern = true end end
+    end
+    return n, lantern
+  end
+  PetSkillScoutDB.minimapPins = false
+  PSS.Minimap._update()
+  local n, lantern = mmShown()
+  ok(n == 9 and lantern, "minimap: 8 spots + lantern with other pins off (got " .. n .. ")")
+  PetSkillScoutDB.tashkalPins = false; PSS.Minimap._update()
+  ok(mmShown() == 0, "minimap: Ta'shkal off and pins off, nothing")
+  PetSkillScoutDB.tashkalPins = nil; PetSkillScoutDB.minimapPins = nil; PetSkillScoutDB.tashkalBeacon = nil
+  local np = #MOCK.prints; T:Debug()
+  ok(#MOCK.prints == np + 3, "/pss tashkal prints 3 lines")
+  PSS.Nav.PlayerPos = oldPos
+  PSS.Nav.DistanceTo, UnitName, C_NamePlate = oldDist, oldName, nil
+end)
+
+-- 15. Feed button: hungry pet, food in the bags or none ---------------------------
+try("feed button", function()
+  local PC = PSS.PetCare
+  local oldExists = UnitExists
+  local bags = {}
+  UnitExists = function(u) return u == "pet" end
+  C_PetInfo = {GetPetHappiness = function() return 1 end, GetPetFoodTypes = function() return {"Meat", "Fish"} end}
+  C_Container = {
+    GetContainerNumSlots = function(b) return b == 0 and 4 or 0 end,
+    GetContainerItemInfo = function(b, s) local id = bags[s]; if id then return {itemID = id, stackCount = 5, iconFileID = 1} end end,
+  }
+  local oldLevel = UnitLevel
+  UnitLevel = function() return 57 end
+  PetSkillScoutDB.feedButton = nil
+  -- Hungry, nothing it eats: grey button with no action.
+  PC:UpdateButton()
+  local b = PetSkillScoutFeedButton
+  ok(b and b:IsShown(), "hungry, no food: the button is shown")
+  ok(b and b.food == nil and (b.attr or {}).type == nil, "hungry, no food: button does nothing")
+  -- Meat for level 55 in bag slot 2: a working button.
+  bags[2] = 8952
+  MOCK.Fire("BAG_UPDATE_DELAYED")
+  PC:UpdateButton()
+  ok(b:IsShown() and b.food and b.food.id == 8952, "hungry with meat: feeds that meat")
+  ok((b.attr or {}).type == "spell" and b.attr["target-bag"] == 0 and b.attr["target-slot"] == 2, "button casts Feed Pet on bag 0 slot 2")
+  -- A Forever-only steak (from the client's own pet food data) is food too.
+  bags[2] = 287973
+  MOCK.Fire("BAG_UPDATE_DELAYED")
+  PC:UpdateButton()
+  ok(b.food and b.food.id == 287973, "Forever item Tender Wolf Steak (287973) is meat for the pet")
+  -- Raw meat in the reagent bag (bag 5), nothing in the normal bags.
+  bags[2] = nil
+  C_Container.GetContainerNumSlots = function(b) return (b == 0 or b == 5) and 4 or 0 end
+  C_Container.GetContainerItemInfo = function(b, s)
+    if b == 5 and s == 3 then return {itemID = 12208, stackCount = 3, iconFileID = 1} end
+  end
+  MOCK.Fire("BAG_UPDATE_DELAYED")
+  PC:UpdateButton()
+  ok(b.food and b.food.id == 12208 and b.attr["target-bag"] == 5 and b.attr["target-slot"] == 3, "Tender Wolf Meat in the reagent bag: feeds from bag 5")
+  -- Happy: hidden.
+  C_PetInfo.GetPetHappiness = function() return 3 end
+  PC:UpdateButton()
+  ok(not b:IsShown(), "happy pet: no button")
+  UnitExists, UnitLevel, C_PetInfo, C_Container = oldExists, oldLevel, nil, nil
+end)
+
+-- 16. Quests written for both factions keep the shared rewards (ATT pairs) ----
+try("paired quest rewards", function()
+  local q = PSS.QuestDB and PSS.QuestDB[84148]
+  local has = false
+  for _, id in ipairs(q and q.i or {}) do if id == 226885 then has = true end end
+  ok(has, "An Earnest Proposition (hunter, 84148) rewards Beastmaster's Bindings")
+  q = PSS.QuestDB and PSS.QuestDB[84156]
+  ok(q and q.i and q.i[1] == 226885, "Horde copy (84156) has the same reward")
+  -- ATT notes are not quest names (gen.lua CleanQuestName).
+  local noted = 0
+  for _, r in pairs(PSS.QuestDB) do
+    if type(r) == "table" and type(r.n) == "string" and (r.n:find("Contributor", 1, true) or r.n:find("^TODO") or r.n:find("completes with", 1, true)) then noted = noted + 1 end
+  end
+  ok(noted == 0, "no quest name is an ATT note (" .. noted .. ")")
+  -- Hidden quest triggers are no quests: no entry with a note for a name.
+  for _, id in ipairs({93463, 99582, 95600, 92822, 93451, 909}) do
+    local r = PSS.QuestDB[id]
+    ok(not (r and r.n), "hidden quest trigger " .. id .. " has no made-up name")
+  end
+end)
+
+-- 17. Own action bars for each spec (Forever keeps one set for both) ------------
+try("spec bars", function()
+  local SB = PSS.SpecBars
+  -- A small model of the game's action bars and cursor.
+  local bars, cursor = {}, nil
+  GetActionInfo = function(s) local a = bars[s]; if a then return a[1], a[2] end end
+  ClearCursor = function() cursor = nil end
+  GetCursorInfo = function() return cursor and cursor[1] end
+  PickupAction = function(s) cursor = bars[s]; bars[s] = nil end
+  PlaceAction = function(s) local old = bars[s]; bars[s] = cursor; cursor = old end
+  C_Spell = C_Spell or {}
+  local oldPick = C_Spell.PickupSpell
+  C_Spell.PickupSpell = function(id) cursor = {"spell", id} end
+  local function fire(e, ...) MOCK.Fire(e, ...) end
+  MOCK.specGroup = 1
+  -- Off by default: a switch changes nothing.
+  ok(not SB:Enabled(), "spec bars: off by default")
+  bars[1] = {"spell", 75}; bars[2] = {"spell", 1978}
+  MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+  ok(bars[1][2] == 75 and bars[2][2] == 1978, "off: bars untouched on a switch")
+  -- On, in spec 1: bars as they are.
+  MOCK.specGroup = 1; SB.group = 1
+  bars[150] = {"spell", 5384} -- Feign Death on bar 5 (Forever's slots 145-180)
+  PetSkillScoutDB.specBars = true; PetSkillScoutDB.specBarSets = nil
+  SB:Snapshot(1)
+  -- Switch to spec 2 (talent frame button, then the game's event): a copy.
+  C_SpecializationInfo.SetActiveSpecGroup(2)
+  ok(SB.switching, "switch started: other changes wait")
+  MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+  ok(bars[1][2] == 75 and bars[2][2] == 1978, "first time in spec 2: a copy of the bars")
+  -- The game pushes a "newly learned" spell onto a free button right after the
+  -- switch: it is taken off again and not kept in the copy.
+  bars[7] = {"spell", 75}; fire("ACTIONBAR_SLOT_CHANGED", 7)
+  MOCK.RunTimers()
+  ok(bars[7] == nil, "a spell the game pushed after the switch is removed again")
+  -- Set up spec 2 differently: Arcane Shot off slot 2, Aimed Shot on slot 3.
+  PickupAction(2); ClearCursor(); fire("ACTIONBAR_SLOT_CHANGED", 2)
+  PickupAction(150); ClearCursor(); fire("ACTIONBAR_SLOT_CHANGED", 150)
+  bars[3] = {"spell", 19434}; fire("ACTIONBAR_SLOT_CHANGED", 3)
+  -- Back to spec 1: its bars come back.
+  C_SpecializationInfo.SetActiveSpecGroup(1)
+  MOCK.specGroup = 1; fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2); MOCK.RunTimers()
+  ok(bars[1][2] == 75 and bars[2] and bars[2][2] == 1978 and bars[3] == nil and bars[7] == nil and bars[150], "spec 1 bars back (slot 2 filled, slot 3 empty, no pushed spell, bar 5 too)")
+  ok(cursor == nil, "nothing left on the cursor")
+  -- And spec 2 again: its own layout.
+  C_SpecializationInfo.SetActiveSpecGroup(2)
+  MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1); MOCK.RunTimers()
+  ok(bars[2] == nil and bars[3] and bars[3][2] == 19434 and bars[7] == nil and bars[150] == nil, "spec 2 bars back (slot 2 empty, Aimed Shot on 3, no pushed spell, bar 5 empty)")
+  -- During a switch the game takes a spell off (talent gone): spec 2's copy keeps it.
+  C_SpecializationInfo.SetActiveSpecGroup(1)
+  bars[3] = nil; fire("ACTIONBAR_SLOT_CHANGED", 3)
+  MOCK.specGroup = 1; fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+  C_SpecializationInfo.SetActiveSpecGroup(2)
+  MOCK.specGroup = 2; fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+  ok(bars[3] and bars[3][2] == 19434, "a change made by the game mid-switch does not spoil the copy")
+  -- The game pushes Bestial Wrath (19574) onto slot 9 right after a switch: off again.
+  MOCK.RunTimers() -- the switch's own re-checks are done; only the push is left
+  SB.doneAt = GetTime()
+  -- As in game: the event first, the button filled a moment later.
+  fire("SPELL_PUSHED_TO_ACTIONBAR", 19574, 9, 1)
+  C_Timer.After(0, function() bars[9] = {"spell", 19574} end)
+  MOCK.RunTimers()
+  ok(bars[9] == nil, "a spell the game pushes after a switch is taken off")
+  -- Long after a switch: a new spell (new level) stays ...
+  SB.doneAt = -1000; SB.settling = nil; SB.switching = nil
+  bars[10] = {"spell", 3044}; fire("SPELL_PUSHED_TO_ACTIONBAR", 3044, 10, 1); MOCK.RunTimers()
+  ok(bars[10] and bars[10][2] == 3044, "a really new spell pushed by the game stays")
+  -- ... but one already on the bars (a second copy) is taken off.
+  bars[11] = {"spell", 3044}; fire("SPELL_PUSHED_TO_ACTIONBAR", 3044, 11, 1); MOCK.RunTimers()
+  ok(bars[11] == nil and bars[10], "a second copy pushed by the game is taken off")
+  bars[10] = nil; fire("ACTIONBAR_SLOT_CHANGED", 10)
+  local np = #MOCK.prints; SB:Print()
+  ok(#MOCK.prints > np + 1, "/pss specbars prints the log")
+  -- In combat: waits for the end of combat.
+  C_SpecializationInfo.SetActiveSpecGroup(1)
+  MOCK.combat = true; MOCK.specGroup = 1; fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+  ok(bars[3] and bars[3][2] == 19434, "in combat: bars not touched")
+  MOCK.combat = false; fire("PLAYER_REGEN_ENABLED")
+  ok(bars[3] == nil and bars[2] and bars[2][2] == 1978, "after combat: spec 1 bars")
+  ok(PSS.Locale.uk.optSpecBars and PSS.Locale.ru.optSpecBarsHint, "spec bars texts present")
+  PetSkillScoutDB.specBars = nil; MOCK.specGroup = nil
+  C_Spell.PickupSpell = oldPick
+  GetActionInfo, PickupAction, PlaceAction, ClearCursor, GetCursorInfo = nil, nil, nil, nil, nil
+end)
+
+-- 18. Spell bar helper: never puts another spell in place of yours ---------------
+try("spell bar helper", function()
+  local H = PSS.SpellBar
+  local bars, cursor, sub = {}, nil, {}
+  HasAction = function(s) return bars[s] ~= nil end
+  GetActionInfo = function(s) local a = bars[s]; if a then return "spell", a end end
+  ClearCursor = function() cursor = nil end
+  GetCursorInfo = function() if cursor then return "spell", 1, "spell", cursor end end
+  PlaceAction = function(s) bars[s] = cursor; cursor = nil end
+  local pickAs -- what the game puts on the cursor for a pickup (nil = the asked spell)
+  C_Spell = C_Spell or {}
+  local saved = {C_Spell.PickupSpell, C_Spell.GetSpellName, C_Spell.GetSpellSubtext, H.Book}
+  C_Spell.PickupSpell = function(id) cursor = pickAs or id end
+  C_Spell.GetSpellName = function(id) return ({[25294] = "Multi-Shot", [14290] = "Multi-Shot", [19574] = "Bestial Wrath"})[id] end
+  C_Spell.GetSpellSubtext = function(id) return sub[id] end
+  H.Book = function() return {["Multi-Shot"] = {index = 7, name = "Multi-Shot", rank = 5, id = 25294}} end
+  local realGetTime, clock = GetTime, 5000
+  GetTime = function() return clock end
+  PetSkillScoutDB.spellBarAuto = true
+  PetSkillScoutDB.spellBarKnown = nil
+  bars[3] = 14290 -- Multi-Shot rank 4
+  -- Rank text not read yet (right after a spec switch): left alone.
+  sub[14290] = nil
+  H:Update()
+  ok(bars[3] == 14290, "rank not known yet: Multi-Shot left as it is")
+  -- The cursor gets another spell (stale spellbook position): nothing placed.
+  sub[14290] = "Rank 4"; pickAs = 19574
+  H:Update()
+  ok(bars[3] == 14290, "the cursor holds Bestial Wrath: Multi-Shot is not replaced")
+  ok(cursor == nil, "nothing left on the cursor")
+  -- Right after a spec switch: waits.
+  pickAs = nil
+  MOCK.Fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+  clock = clock + 2
+  H:Update()
+  ok(bars[3] == 14290, "right after a spec switch: no change")
+  -- A real new rank, later: placed.
+  clock = clock + 60
+  H:Update()
+  ok(bars[3] == 25294, "a new rank of Multi-Shot replaces rank 4")
+  -- Bestial Wrath is learned (new to the helper) but a macro on slot 5 casts
+  -- it already: not put on the bars a second time.
+  local macros = {[1] = 19574}
+  GetActionInfo = function(s) local a = bars[s]; if a == "m1" then return "macro", 1 elseif a then return "spell", a end end
+  HasAction = function(s) return bars[s] ~= nil end
+  GetMacroSpell = function(i) return macros[i] end
+  bars[5] = "m1"
+  H.Book = function() return {["Multi-Shot"] = {index = 7, name = "Multi-Shot", rank = 5, id = 25294},
+    ["Bestial Wrath"] = {index = 9, name = "Bestial Wrath", rank = 0, id = 19574}} end
+  clock = clock + 60
+  H:Update()
+  local n = 0
+  for _, v in pairs(bars) do if v == 19574 then n = n + 1 end end
+  ok(n == 0 and bars[5] == "m1", "Bestial Wrath already cast by a macro: not added again")
+  -- ... or as a spell on bar 5 (slot 150, Forever's extra bars 145-180).
+  bars[5] = nil; bars[150] = 19574
+  for _, known in pairs(PetSkillScoutDB.spellBarKnown or {}) do known["Bestial Wrath"] = nil end -- new again
+  clock = clock + 60
+  H:Update()
+  n = 0
+  for _, v in pairs(bars) do if v == 19574 then n = n + 1 end end
+  ok(n == 1 and bars[150] == 19574, "Bestial Wrath on bar 5 (slot 150): not added again")
+  -- The game itself pushes Bestial Wrath onto slot 20 (spec switch): the extra
+  -- copy is taken off; a spell that is nowhere else stays.
+  PickupAction = function(s2) cursor = bars[s2]; bars[s2] = nil end
+  -- As in game: the event first, the button filled 1.3 s later.
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19574, 20, 1); MOCK.RunTimers()
+  bars[20] = 19574; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 20)
+  ok(bars[20] == nil and bars[150] == 19574, "a copy the game pushes (filled later) is taken off (Bestial Wrath stays on bar 5)")
+  bars[21] = 19577; MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19577, 21, 1); MOCK.RunTimers()
+  ok(bars[21] == 19577, "a new spell the game pushes stays")
+  bars[22] = 19574; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 22)
+  local logged = false
+  for _, l in ipairs(PetSkillScoutDB.spellBarLog or {}) do if l:find("slot 22 now spell 19574", 1, true) then logged = true end end
+  ok(logged, "a button change is written to the saved log")
+  H.log = {}; PetSkillScoutDB.spellBarLog = {"old line"}
+  MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 22)
+  ok(PetSkillScoutDB.spellBarLog[1] == "old line" and #PetSkillScoutDB.spellBarLog >= 3, "the saved log goes on after a reload")
+  bars[22] = nil
+  local np = #MOCK.prints; H:Print()
+  ok(#MOCK.prints > np + 1, "/pss spellbar prints the log")
+  PickupAction = nil
+  GetMacroSpell = nil
+  GetTime = realGetTime
+  C_Spell.PickupSpell, C_Spell.GetSpellName, C_Spell.GetSpellSubtext, H.Book = saved[1], saved[2], saved[3], saved[4]
+  HasAction, GetActionInfo, ClearCursor, GetCursorInfo, PlaceAction = nil, nil, nil, nil, nil
+  PetSkillScoutDB.spellBarAuto = nil
+end)
+
+-- 20. Attack power from Strength is not the item's (Warbear Woolies) -------------
+try("gear attack power", function()
+  local G = PSS.Gear
+  local stats, tips = {}, {}
+  local oldStats, oldTip = C_Item.GetItemStats, C_TooltipInfo
+  C_Item.GetItemStats = function(link) return stats[link] end
+  C_TooltipInfo = {GetHyperlink = function(link)
+    local lines = {}
+    for _, t in ipairs(tips[link] or {}) do lines[#lines + 1] = {leftText = t} end
+    return {lines = lines}
+  end}
+  -- Warbear Woolies: the client says 56 AP for +28 Strength; only the enchant has AP.
+  stats["item:15065:1"] = {ITEM_MOD_STRENGTH_SHORT = 28, ITEM_MOD_AGILITY_SHORT = 18, ITEM_MOD_STAMINA_SHORT = 12, ITEM_MOD_ATTACK_POWER_SHORT = 56}
+  tips["item:15065:1"] = {"Warbear Woolies", "+28 Strength", "+18 Agility", "+12 Stamina", "Enchanted: +6 Attack Power and +24 Armor"}
+  local w = G.RuntimeStats("item:15065:1")
+  -- Same item when the client gives the attack power without a Strength key.
+  stats["item:15065:2"] = {ITEM_MOD_AGILITY_SHORT = 18, ITEM_MOD_STAMINA_SHORT = 12, ITEM_MOD_ATTACK_POWER_SHORT = 56}
+  tips["item:15065:2"] = tips["item:15065:1"]
+  ok(G.RuntimeStats("item:15065:2").ap == nil, "attack power not printed on the item is dropped even without Strength")
+  local np = #MOCK.prints; G:Why("item:15065:2")
+  ok(#MOCK.prints >= np + 3 and MOCK.prints[np + 1]:find("ATTACK_POWER=56", 1, true), "/pss gearwhy shows what the game gives")
+  ok(w and w.str == 28 and w.agi == 18 and w.ap == nil, "Warbear Woolies: no attack power from Strength (ap " .. tostring(w and w.ap) .. ")")
+  -- An item with real attack power keeps it; ranged attack power too.
+  stats["item:1:1"] = {ITEM_MOD_ATTACK_POWER_SHORT = 24}
+  tips["item:1:1"] = {"Belt", "Equip: +24 Attack Power."}
+  ok(G.RuntimeStats("item:1:1").ap == 24, "real attack power kept")
+  stats["item:2:1"] = {ITEM_MOD_RANGED_ATTACK_POWER_SHORT = 18}
+  tips["item:2:1"] = {"Ring", "Equip: Increases ranged attack power by 18."}
+  ok(G.RuntimeStats("item:2:1").rap == 18, "ranged attack power kept")
+  -- Another client language: real AP stays, AP equal to 2 x Strength goes.
+  stats["item:3:1"] = {ITEM_MOD_ATTACK_POWER_SHORT = 30}
+  tips["item:3:1"] = {"Gürtel", "Anlegen: +30 Angriffskraft."}
+  ok(G.RuntimeStats("item:3:1").ap == 30, "other language: real attack power kept")
+  stats["item:4:1"] = {ITEM_MOD_STRENGTH_SHORT = 10, ITEM_MOD_ATTACK_POWER_SHORT = 20}
+  tips["item:4:1"] = {"Hose", "+10 Stärke"}
+  ok(G.RuntimeStats("item:4:1").ap == nil, "other language: attack power from Strength dropped")
+  -- Our item data says "ap 56" for Warbear Woolies (wrong): not filled in,
+  -- since no line of the item shows 56 (G:FillFromData, used by the tooltip).
+  local rec = G:Get(15065)
+  ok(rec and rec.st and rec.st.ap == 56, "test premise: item data has ap 56 for Warbear Woolies")
+  local filled = G:FillFromData(G.RuntimeStats("item:15065:2"), rec, "item:15065:2")
+  ok(filled.ap == nil, "wrong attack power from item data not filled in (ap " .. tostring(filled.ap) .. ")")
+  local beltRec = {st = {ap = 24}}
+  stats["item:5:1"] = {ITEM_MOD_STAMINA_SHORT = 5}
+  tips["item:5:1"] = {"Belt", "+5 Stamina", "Equip: +24 Attack Power."}
+  ok(G:FillFromData(G.RuntimeStats("item:5:1"), beltRec, "item:5:1").ap == 24, "attack power from item data filled in when the item shows it")
+  -- So for a hunter Warbear Woolies are worse than Shadowcraft Pants.
+  local sc = {agi = 25, sta = 14, spi = 14, armor = 150}
+  for _, spec in ipairs({"BM", "MM", "SV"}) do
+    ok(G:Score(w, "other", spec) < G:Score(sc, "other", spec), "Warbear Woolies below Shadowcraft Pants (" .. spec .. ")")
+  end
+  C_Item.GetItemStats, C_TooltipInfo = oldStats, oldTip
+end)
+
+-- 21. Map buttons in our window: the map must not open under it -----------------
+try("map over our window", function()
+  local oldWM, oldOpen, oldGP = WorldMapFrame, OpenWorldMap, PSS.GamepadUI
+  WorldMapFrame = CreateFrame("Frame", "WorldMapFrame", UIParent); WorldMapFrame:Hide()
+  local opened
+  OpenWorldMap = function(m) opened = m; WorldMapFrame:Show() end
+  PSS.GamepadUI = function() return false end
+  PSS.mapCloseHooked = nil
+  local own = _G.PetSkillScoutFrame or CreateFrame("Frame", "PetSkillScoutFrame", UIParent)
+  own:Show()
+  ok(PSS:OpenWorldMap(1446) == true and opened == 1446, "map opened on the zone")
+  ok(not own:IsShown(), "our window steps aside while the map is open")
+  WorldMapFrame:Hide(); WorldMapFrame.scripts.OnHide()
+  ok(own:IsShown(), "our window comes back when the map closes")
+  -- Opened while our window is closed: it stays closed.
+  own:Hide(); PSS:OpenWorldMap(1446); WorldMapFrame.scripts.OnHide()
+  ok(not own:IsShown(), "our window not opened when it was closed")
+  WorldMapFrame, OpenWorldMap, PSS.GamepadUI = oldWM, oldOpen, oldGP
+end)
+
+-- 22. Gear: no raid items while raids are closed; the armory view ----------------
+try("gear armory", function()
+  local G = PSS.Gear
+  -- Raid items: a Molten Core drop, a craft from Molten Core materials, a raid
+  -- quest reward. A dungeon drop is not one.
+  ok(G:IsRaid(G:Get(16846)), "Giantstalker's Helmet (Molten Core) is a raid item")
+  ok(G:IsRaid(G:Get(16982)), "Corehound Boots (Fiery Core, Lava Core) count as raid items")
+  ok(G:IsRaid(G:Get(18713)), "Rhok'delar (raid quest) is a raid item")
+  ok(not G:IsRaid(G:Get(888)), "Naga Battle Gloves (Blackfathom Deeps) is not")
+  ok(not PSS.RAIDS_OPEN and not G:IncludeRaids(), "raids closed: the switch cannot bring them back")
+  PetSkillScoutDB.gearRaids = true
+  ok(not G:IncludeRaids() and not G:Allowed(G:Get(16846), 60, true), "raid item never offered while raids are closed")
+  PetSkillScoutDB.gearRaids = nil
+  -- The T0.5 set boxes: their pieces are the quest's rewards.
+  local has = false
+  for _, v in ipairs(PSS.QuestDB[84196].i or {}) do if v == 226887 then has = true end end
+  ok(has, "Saving the Best for Last gives Beastmaster's Cap (from the set box)")
+  -- Upgrades over all slots: empty slots first, then the biggest gain; your
+  -- own item and changes under 0.5 % are left out.
+  local function E(id, key, gain, better, wearing)
+    return {pick = {rec = {id = id, lvl = 50, slot = key}, score = 100 + id}, slot = G:SlotDef(key), gain = gain,
+      better = better, wearing = wearing, equipped = {}}
+  end
+  local fake = {head = {E(1, "head", 12, true), E(2, "head", 30, true)}, legs = {E(3, "legs", nil, true)},
+    feet = {E(4, "feet", 0.2, true), E(5, "feet", nil, false, true)}}
+  fake.legs[1].pick.score = 1 -- weakest item, still first: the slot is empty
+  fake.head[2].pick.score = 50 -- bigger gain, lower score: gain decides
+  local oldList = G.SlotList
+  G.SlotList = function(_, key) return fake[key] or {} end
+  local _, ups = G:Overview("now", "MM")
+  ok(#ups == 3 and ups[1].pick.rec.id == 3 and ups[2].pick.rec.id == 2 and ups[3].pick.rec.id == 1,
+    "upgrades: new slot first, then by gain (got " .. #ups .. ")")
+  -- The tab: slots, the list, trying on, keeping, the whole set.
+  local UI = PSS.UI
+  UI.gearCache = nil -- the data was swapped behind the tab's back (in game: the item events)
+  UI:ShowView("gear")
+  local n = 0
+  for _ in pairs(UI.gearSlots or {}) do n = n + 1 end
+  ok(n == 17 and #UI.gearRows > 5, "17 slots on the character and a list (" .. n .. ")")
+  ok(UI.gearRows[1].entry and UI.gearRows[1].entry.pick.rec.id == 3, "all slots: the upgrades are listed")
+  UI:GearPickSlot("legs")
+  ok(UI.gearState.slot == "legs" and UI.gearRows[1].entry and UI.gearRows[1].entry.pick.rec.id == 3,
+    "slot picked from the list: the items of that slot")
+  UI:GearPickSlot("all")
+  ok(UI.gearState.slot == nil and UI.gearRows[1].entry.pick.rec.id == 3, "all slots picked again: the upgrades")
+  local m, tried = UI.gearModel, {}
+  m.TryOn = function(_, link) tried[#tried + 1] = link; return 0 end
+  UI.gearState.slot = "head"; UI:UpdateGear()
+  local row = UI.gearRows[1]
+  ok(row.entry and row.entry.pick.rec.id == 1, "slot list: the items of the slot")
+  row.scripts.OnEnter(row)
+  ok(#tried == 1 and tried[1]:find("item:1", 1, true), "hover tries the item on")
+  row.scripts.OnClick(row)
+  ok(UI.gearState.pinned[1] == 1, "click keeps it on the model")
+  row.scripts.OnClick(row)
+  ok(UI.gearState.pinned[1] == nil, "second click takes it off")
+  local oldSetOf, oldSetItems = G.SetOf, G.SetItems
+  G.SetOf = function(_, id) if id == 16846 or id == 16845 then return 217 end end
+  G.SetItems = function() return {16845, 16846} end
+  UI:GearWearSet(16846)
+  ok(UI.gearState.pinned[1] == 16846 and UI.gearState.pinned[5] == 16845, "Set puts every piece on the model")
+  UI:GearResetModel()
+  ok(next(UI.gearState.pinned) == nil, "Reset takes everything off")
+  -- Opening the tab: the model loads, the game dresses it as you look (with
+  -- your transmog); the addon puts only kept items on over it.
+  local dressed = 0
+  m.Dress = function() dressed = dressed + 1 end
+  tried = {}
+  MOCK.equipped[1] = "item:16846"
+  m.unitSet = nil
+  UI:GearDress()
+  ok(dressed == 0 and type(m.onLoaded) == "function", "nothing is done before the model has loaded")
+  m.onLoaded()
+  ok(dressed == 1 and #tried == 0, "loaded: dressed as you look (transmog), your items are not put on over it")
+  m.onLoaded()
+  ok(dressed == 1, "loaded twice (event and timer): dressed once")
+  UI.gearState.pinned[1] = 16846
+  UI:GearDress()
+  ok(dressed == 2 and tried[1] and tried[1]:find("16846", 1, true), "a kept item goes on over your look")
+  UI.gearState.pinned = {}
+  UI:GearRevert(1)
+  ok(dressed == 3, "a slot back: your own look again")
+  -- The fallback dressed a model still loading: when it loads, dressed again.
+  MOCK.timers = {}
+  m.unitSet = nil
+  local before = dressed
+  UI:GearDress()
+  MOCK.RunTimers()
+  local early = dressed
+  m.onLoaded()
+  ok(early == before + 1 and dressed == early + 1, "loaded after the fallback: dressed again (" .. before .. ", " .. early .. ", " .. dressed .. ")")
+  -- Hidden and shown again: no new SetUnit (no reload of the character).
+  local units = 0
+  m.SetUnit = function() units = units + 1 end
+  m.scripts.OnHide(m)
+  UI:GearDress()
+  ok(units == 0 and dressed == early + 2, "opening the tab again does not load the character anew")
+  ok(m.pssAutoDress == true, "the game dresses the model as you look (auto-dress, with your transmog)")
+  -- Shown only when its geometry is ready (not bare, armour coming piece by piece).
+  local geo = false
+  m.IsGeoReady = function() return geo end
+  MOCK.timers = {}
+  UI:GearDress()
+  ok(m:GetAlpha() == 0, "dressed again on a new showing: hidden while it is dressed")
+  for _ = 1, 6 do local tm = MOCK.timers; MOCK.timers = {}; for _, fn in ipairs(tm) do fn() end end
+  ok(m:GetAlpha() == 0, "geometry not ready (0.6 s): still hidden")
+  geo = true
+  for _ = 1, 10 do MOCK.RunTimers() end
+  ok(m:GetAlpha() == 1, "geometry ready: shown")
+  m.IsGeoReady = nil
+  local log = PetSkillScoutDB.gearModelLog or {}
+  local seen = {}
+  for _, l in ipairs(log) do for _, k in ipairs({"dress", "SetUnit", "apply", "shown"}) do if l:find(k, 1, true) then seen[k] = true end end end
+  ok(seen.dress and seen.SetUnit and seen.apply and seen.shown, "the gear model log records dress, SetUnit, apply and shown")
+  m.SetUnit = nil
+  -- A kept item still loading (data pending) is put on again until it is there.
+  tried = {}
+  local answers = {3, 3, 0}
+  m.TryOn = function(_, link) tried[#tried + 1] = link; return table.remove(answers, 1) or 0 end
+  UI.gearState.pinned[1] = 16846
+  MOCK.timers = {}
+  UI:GearDress()
+  for _ = 1, 4 do MOCK.RunTimers() end
+  ok(#tried >= 3 and tried[3]:find("16846", 1, true), "a kept piece still loading is tried again (" .. #tried .. " tries)")
+  UI.gearState.pinned = {}
+  m.Dress = nil
+  MOCK.equipped[1] = nil
+  G.SetOf, G.SetItems, G.SlotList = oldSetOf, oldSetItems, oldList
+  UI.gearState.slot = nil
+  m.TryOn = nil
+end)
+
+-- 24. Items the server does not have drop out of the gear tab ---------------------
+try("gear items missing on the server", function()
+  local G = PSS.Gear
+  local bow = G:Get(20663) -- Deep Strike Bow (Abyssal Council, later content)
+  ok(bow ~= nil and not G:Missing(20663), "test premise: the bow is in the data")
+  local allowedBefore = G:Allowed(bow, 60, true)
+  G:Request(20663)
+  G.frame.scripts.OnEvent(G.frame, "ITEM_DATA_LOAD_RESULT", 20663, false)
+  ok(G:Missing(20663) and not G:Allowed(bow, 60, true), "server says no such item: never offered")
+  ok(allowedBefore, "it was offered before the server answered")
+  -- A loaded item is not marked.
+  G:Request(888)
+  G.frame.scripts.OnEvent(G.frame, "ITEM_DATA_LOAD_RESULT", 888, true)
+  ok(not G:Missing(888), "an item that loads stays")
+  PetSkillScoutDB.gearMissing = nil
+end)
+
+-- 25. Every theme has its own details, not only colours --------------------------
+try("theme details", function()
+  local UI = PSS.UI
+  local old = PetSkillScoutDB.theme
+  local seen = {}
+  local dir = (arg[1] or "PetSkillScout") .. "/Textures/Theme/"
+  local function exists(path)
+    local name = path:match("Theme\\(.+)$")
+    local f = name and io.open(dir .. name .. ".tga", "rb")
+    if f then f:close() end
+    return f ~= nil
+  end
+  PetSkillScoutDB.themeAnim = true -- the animations of each theme (the header button turns them on)
+  for _, theme in ipairs({"journal", "moonglade", "classic", "blizzard", "campfire"}) do
+    PetSkillScoutDB.theme = theme
+    UI:ApplyTheme()
+    local tr, tl, br = UI.corners.TOPRIGHT, UI.corners.TOPLEFT, UI.corners.BOTTOMRIGHT
+    local sig = tostring(UI.headerTrim.texture) .. "|" .. tostring(br.texture)
+    ok(not seen[sig], theme .. ": own trim and corners")
+    local key = UI.Deco().key
+    ok(tostring(br.texture):find(key, 1, true) and tostring(tr.texture):find(key, 1, true)
+      and tostring(UI.headerTrim.texture):find(key, 1, true), theme .. ": corners and trim are the theme's")
+    seen[sig] = true
+    ok(exists(UI.headerTrim.texture) and exists(br.texture) and exists(tr.texture), theme .. ": textures exist")
+    if UI.decoBg.shown then ok(exists(UI.decoBg.texture), theme .. ": background exists") end
+    -- Panels and rows follow: their small corners are the theme's own.
+    local row = UI.gearRows and UI.gearRows[1]
+    local pc = row and row.pssPanel and row.pssPanel.corners[1]
+    ok(pc and tostring(pc.texture):find(UI.Deco().key .. "PanelCorner", 1, true), theme .. ": panel corners follow")
+    local edge = row and row.pssPanel and row.pssPanel.edges.T
+    ok(edge and tostring(edge.texture):find(key .. "EdgeT", 1, true) and exists(edge.texture), theme .. ": panel edges are the theme's")
+    ok(not UI.ribbon.shown, theme .. ": no bookmark ribbon (the journal is a forest now)")
+    ok((UI.forest[2].shown and true or false) == (theme == "journal"), theme .. ": fireflies and leaves only in the journal forest")
+    ok((UI.lake[2].shown and true or false) == (theme == "moonglade"), theme .. ": wisps over the lake only in Moonglade")
+    ok((UI.lake[#UI.lake].shown and true or false) == (theme == "moonglade"), theme .. ": petals only in Moonglade")
+    for _, side in ipairs({"T", "B", "L", "R"}) do
+      local b = UI.branches and UI.branches[side]
+      if not b or (b.shown and true or false) ~= (theme == "moonglade") then ok(false, theme .. ": branch " .. side .. " of the frame only in Moonglade") end
+      if b and theme == "moonglade" and not exists(b.texture) then ok(false, "branch texture of side " .. side .. " exists") end
+    end
+    ok((UI.logo.shown and true or false) == (theme ~= "moonglade" and theme ~= "blizzard"), theme .. ": the crescent replaces the logo only in Moonglade")
+    ok(tostring(tl.texture):find(theme == "moonglade" and "MoongladeMoon" or "Corner", 1, true) and exists(tl.texture), theme .. ": the top left corner")
+    do -- Warcraft III plates on the buttons (gold on the active tab) and the title in its letters
+      local plates, gold = 0, 0
+      for _, tab in ipairs(UI.tabs) do
+        local p = tab.pssPlate
+        if p and p.shown then
+          plates = plates + 1
+          if not exists(p.texture) then ok(false, "plate texture exists: " .. tostring(p.texture)) end
+          if tostring(p.texture):find("On$") then gold = gold + 1 end
+          if (tostring(p.texture):find("On$") ~= nil) ~= (tab.pssActive and true or false) then ok(false, theme .. ": the gold plate is the active tab's") end
+        end
+      end
+      ok(plates == (theme == "moonglade" and #UI.tabs or 0) and gold <= 1, theme .. ": plates on the tabs only in Moonglade (" .. plates .. ")")
+      ok((UI.title.font == "Fonts\\FRIZQT__.TTF") == (theme == "moonglade"), theme .. ": the Warcraft III letters of the title only in Moonglade")
+      do -- the first tab starts after the title (Moonglade: after its plate, 84 + 144)
+        local p = UI.tabs[1].points[#UI.tabs[1].points]
+        ok(p and p[4] >= (theme == "moonglade" and 84 + 144 or 204), theme .. ": the first tab clears the title (x " .. tostring(p and p[4]) .. ")")
+      end
+      if theme == "moonglade" then
+        ok(UI.title.fontSize <= 16 and UI.title:GetStringWidth() <= 126, "the title fits its plate (size " .. tostring(UI.title.fontSize) .. ")")
+        ok(not UI.corners.TOPRIGHT.shown, "no emblem over the close button (top right)")
+        local r = UI.branches.R.points[1]
+        ok(r and r[4] == 40 - 12, "the right branch is only 12 px inside the window (" .. tostring(r and r[4]) .. ")")
+      end
+      local tp = UI.titlePlate
+      ok((tp and tp.shown and true or false) == (theme == "moonglade") and (theme ~= "moonglade" or exists(tp.texture)), theme .. ": the title's plate only in Moonglade")
+    end
+    do -- texts over the bright painting get a dark shadow, only in Moonglade
+      local sx = UI.title:GetShadowOffset()
+      ok((sx > 1.2) == (theme == "moonglade") and (theme == "moonglade" or sx == 1), theme .. ": text shadow (title " .. tostring(sx) .. ")")
+    end
+    ok(UI.moonFalls ~= nil and UI.moonFalls.flipbook ~= nil and UI.moonFalls.anim ~= nil, theme .. ": the waterfalls of Moonglade flow")
+    ok((UI.moonFalls and UI.moonFalls.shown and true or false) == (theme == "moonglade"), theme .. ": the waterfalls flow only in Moonglade")
+    ok((UI.moonHalo and UI.moonHalo.anim and UI.moonHalo.shown and true or false) == (theme == "moonglade"), theme .. ": the moon glows only in Moonglade")
+    ok(#(UI.moonLights or {}) == #UI.MOON_LIGHTS, theme .. ": a glow for every window and the portal of Moonglade")
+    for n, l in ipairs(UI.moonLights or {}) do
+      if not l.anim or (l.shown and true or false) ~= (theme == "moonglade") then ok(false, theme .. ": Moonglade light " .. n .. " pulses only in Moonglade") end
+    end
+    for _, name in ipairs({"MoongladeFalls", "MoongladeArt"}) do
+      local f = io.open(dir .. name .. ".tga", "rb")
+      ok(f ~= nil, name .. ".tga exists"); if f then f:close() end
+    end
+    ok(UI.tavernFire ~= nil and UI.tavernFire.flipbook ~= nil and UI.tavernFire.anim ~= nil, theme .. ": the hearth's flames are animated")
+    ok((UI.tavernFire and UI.tavernFire.shown and true or false) == (theme == "classic"), theme .. ": the hearth's flames only in the WoW theme")
+    ok((UI.tavernHearth and UI.tavernHearth.anim and UI.tavernHearth.shown and true or false) == (theme == "classic"), theme .. ": the hearth's glow flickers only in the WoW theme")
+    ok(#(UI.tavernCandles or {}) == #UI.TAVERN_CANDLES and #UI.TAVERN_CANDLES >= 10, theme .. ": a glow for every candle of the painting")
+    for n, t in ipairs(UI.tavernCandles or {}) do
+      if not t.anim or (t.shown and true or false) ~= (theme == "classic") then ok(false, theme .. ": candle " .. n .. " flickers only in the WoW theme") end
+    end
+    for _, name in ipairs({"TavernFire", "ClassicArt"}) do
+      local f = io.open(dir .. name .. ".tga", "rb")
+      ok(f ~= nil, name .. ".tga exists"); if f then f:close() end
+    end
+    ok((UI.sky[1].shown and true or false) == (theme == "moonglade"), theme .. ": twinkling stars only over Moonglade")
+    ok((UI.embers[2].shown and true or false) == (theme == "campfire"), theme .. ": sparks of the fire only at the camp")
+    local slot = UI.gearSlots.head
+    ok((slot.nNormal.shown and true or false) == (theme == "blizzard") and (slot.bg.shown and true or false) == (theme ~= "blizzard"),
+      theme .. ": the game's own slot frames only in the classic theme")
+    if theme == "blizzard" then
+      ok(not tl.shown and not UI.decoBg.shown, "classic theme: medallion corner and its stone stay")
+      ok(UI.gearRaceBg.TL.shown and tostring(UI.gearRaceBg.TL.texture):find("DressUpBackground-", 1, true),
+        "classic theme: the race background of the character window")
+    else
+      ok(tl.shown and UI.decoBg.shown, theme .. ": all corners and the background shown")
+    end
+  end
+  PetSkillScoutDB.theme = old
+  UI:ApplyTheme()
+end)
+
+-- 26. Gamepad mode: the map opens through a secure click on the game's button ---
+try("map button in gamepad mode", function()
+  local oldGP, oldWM, oldQL = PSS.GamepadUI, WorldMapFrame, QuestLogMicroButton
+  PSS.GamepadUI = function() return true end
+  WorldMapFrame = CreateFrame("Frame", "WorldMapFrame", UIParent); WorldMapFrame:Hide()
+  local mapSet
+  WorldMapFrame.SetMapID = function(_, id) mapSet = id end
+  QuestLogMicroButton = CreateFrame("Button", "QuestLogMicroButton", UIParent)
+  local opened = 0
+  local btn = CreateFrame("Button", nil, UIParent)
+  btn:SetScript("OnClick", function() if PSS:OpenWorldMap(1451) then opened = opened + 1 end end)
+  PSS:SecureMapButton(btn)
+  btn.scripts.OnEnter(btn)
+  local c = PSS.MapClicker()
+  ok(c and c.shown and c.attr.clickbutton == QuestLogMicroButton and c.attr.type == "click",
+    "the secure clicker covers the map button and clicks the game's quest log button")
+  -- The secure click opened the map; our button's work runs on it.
+  WorldMapFrame:Show()
+  MOCK.timers = {}
+  c.scripts.PostClick(c, "LeftButton", true)
+  c.scripts.PostClick(c, "LeftButton", false)
+  MOCK.RunTimers()
+  ok(opened == 1 and mapSet == 1451, "map shows the zone once (got " .. opened .. ", " .. tostring(mapSet) .. ")")
+  ok(not c.shown, "the clicker is gone after the click")
+  -- Map not opened (no secure click): a hint, no forbidden call.
+  WorldMapFrame:Hide()
+  ok(PSS:OpenWorldMap(1451) == false, "gamepad mode without the secure click: not opened from addon code")
+  PSS.GamepadUI, WorldMapFrame, QuestLogMicroButton = oldGP, oldWM, oldQL
+end)
+
+-- 27. Gear list: no other classes' sets, no replaced classic items, real set pieces
+try("gear duplicates and sets", function()
+  local G = PSS.Gear
+  ok(G:Get(226772) == nil and G:Get(226789) == nil, "druid T0.5 pieces (class quests) are not offered to a hunter")
+  local cap = G:Get(226887)
+  ok(cap ~= nil, "Beastmaster's Cap (Forever T0.5) is offered")
+  ok(G:Get(22013) == nil, "classic Beastmaster's Cap (not in Forever) is gone from the data")
+  ok(G:Get(227002) == nil and G:Get(227013) == nil and G:Get(227021) == nil,
+    "shaman T0.5 (Alliance quests without a class in the data) is not offered")
+  ok(not G:Get(888).replaced, "items without a Forever twin stay")
+  -- "Classes: Shaman" in the tooltip: not for a hunter.
+  local oldTI, oldFmt, oldUC = C_TooltipInfo, ITEM_CLASSES_ALLOWED, UnitClass
+  ITEM_CLASSES_ALLOWED = "Classes: %s"
+  UnitClass = function() return "Hunter", "HUNTER" end
+  C_TooltipInfo = {GetItemByID = function(id)
+    return {lines = {{leftText = "Item " .. id}, {leftText = id == 888 and "Classes: Shaman" or "Classes: Hunter, Rogue"}}}
+  end}
+  ok(not G:ClassAllowed(888) and G:ClassAllowed(756), "class-locked items: only the hunter's")
+  ok(not G:Allowed(G:Get(888), 60, true), "a shaman-only item is never offered")
+  C_TooltipInfo, ITEM_CLASSES_ALLOWED, UnitClass = oldTI, oldFmt, oldUC
+  ok(G:IsRaid(G:Get(22347) or {id = 22347, src = {}}), "Fahrad's Reloading Repeater (The Perfect Poison, raid drops) is a raid item")
+  -- Set pieces: our items of the set, not the game's other versions.
+  local oldSetOf, oldLJ = G.SetOf, C_LootJournal
+  G.SetOf = function(_, id) if id == 226887 or id == 226886 then return 500 end end
+  C_LootJournal = {GetItemSetItems = function() return {{itemID = 999}} end}
+  local ids = table.concat(G:SetItems(500, 226887), ",")
+  ok(ids:find("226886", 1, true) and ids:find("226887", 1, true) and not ids:find("999", 1, true),
+    "set pieces are our own items (got " .. ids .. ")")
+  G.SetOf, C_LootJournal = oldSetOf, oldLJ
+end)
+
+-- 28. Header: the chips never push over the tabs --------------------------------
+try("header chips fit", function()
+  local UI = PSS.UI
+  UI:RefreshHeader()
+  ok(UI.chip.shown ~= false, "room enough: the level / zone chip is shown")
+  local oldL = PSS.L
+  PSS.L = function(self, k)
+    if k:find("^tab") or k == "rarePets" or k == "myPet" then return string.rep("W", 26) end
+    return oldL(self, k)
+  end
+  UI:RefreshHeader()
+  ok(UI.chip.shown == false, "tabs take the room: the chip steps aside instead of covering them")
+  PSS.L = oldL
+  UI:RefreshHeader()
+  ok(UI.chip.shown ~= false, "back to normal tabs: the chip is back")
+end)
+
+-- 23. Addon button bar: buttons never jump back onto the minimap -------------------
+try("button bar keeps its buttons", function()
+  local LY = PSS.Layout
+  local oldApplied, oldBar, oldLib, oldBarOpt = LY.applied.minimap, LY.bar, LibStub, PetSkillScoutDB.skinMinimapBar
+  LY.applied.minimap = true
+  PetSkillScoutDB.skinMinimapBar = nil
+  LY.bar = CreateFrame("Frame", nil, UIParent)
+  -- LibDBIcon refresh after login would put every button on the ring: not called with the bar.
+  local refreshed = 0
+  LibStub = function() return {GetButtonList = function() return {"X"} end, Refresh = function() refreshed = refreshed + 1 end} end
+  LY:RefreshMinimapButtons()
+  ok(refreshed == 0, "no LibDBIcon refresh while the bar holds the buttons")
+  -- An addon moves its bar button onto the minimap: it goes straight back.
+  local b = CreateFrame("Button", "LibDBIcon10_Test", UIParent)
+  local rels = {}
+  b.SetPoint = function(_, _, rel) rels[#rels + 1] = rel end
+  LY.barButtons[b] = true
+  b.pssBarAt = {0, 2, 26, 1}
+  PSS.HookSecure(b, "SetPoint", LY.BarButtonMoved)
+  b:SetPoint("CENTER", Minimap, "CENTER", 50, 50)
+  ok(#rels == 2 and rels[2] == LY.bar, "button moved by its addon is put back into the bar at once")
+  LY.barButtons[b] = nil
+  LY.applied.minimap, LY.bar, LibStub, PetSkillScoutDB.skinMinimapBar = oldApplied, oldBar, oldLib, oldBarOpt
+end)
+
+try("theme animations: off by default, the header button turns them on", function()
+  local UI = PSS.UI
+  local oldTheme, oldAnim = PetSkillScoutDB.theme, PetSkillScoutDB.themeAnim
+  PetSkillScoutDB.theme, PetSkillScoutDB.themeAnim = "moonglade", nil
+  UI:ApplyTheme()
+  ok(UI.animButton ~= nil and UI.animButton.shown, "the animations button is in the window's header")
+  ok(not UI:AnimOn() and not (UI.moonFalls and UI.moonFalls.shown) and not (UI.sky[1] and UI.sky[1].shown), "off by default: falls and stars stand still")
+  UI.animButton.scripts.OnClick(UI.animButton)
+  ok(PetSkillScoutDB.themeAnim == true and UI.moonFalls and UI.moonFalls.shown and UI.sky[1].shown, "a click turns them on")
+  UI.animButton.scripts.OnClick(UI.animButton)
+  ok(PetSkillScoutDB.themeAnim == false and not UI.moonFalls.shown, "another click turns them off")
+  PetSkillScoutDB.theme = "classic"; UI:ApplyTheme()
+  ok(not (UI.tavernFire and UI.tavernFire.shown), "off: the tavern's fire stands still too")
+  for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
+    local t = PSS.Locale[lang]
+    if not (t and t.themeAnimOn and t.themeAnimOff) then ok(false, lang .. ": the animations button's tooltip") end
+  end
+  PetSkillScoutDB.theme, PetSkillScoutDB.themeAnim = oldTheme, oldAnim
+  UI:ApplyTheme()
+end)
+
+try("gear: content not in Forever yet is not offered", function()
+  local G = PSS.Gear
+  local rec
+  for _, r in ipairs(PSS.GearData) do if r.id == 22690 then rec = r end end
+  ok(rec and rec.nf == true, "Leggings of the Plague Hunter (Naxxramas patch quest reward) is marked nf")
+  ok(rec and not G:Allowed(rec, 60, true), "and the Gear tab does not offer it")
+  -- Rare creatures drop their items, they are no vendors.
+  ok(PSS.VendorDB[17922] == nil and PSS.VendorDB[1215] == nil, "drops of rares (Lionfur Armor, Support Girdle) are not vendor items")
+  ok(PSS.VendorDB[1041] and PSS.VendorDB[1041][1] == 3362, "a real vendor item stays (1041 from 3362)")
+end)
+
+try("gear tab: the upgrades are worked out over several frames", function()
+  local UI = PSS.UI
+  if not UI.gearRows then return end
+  local clock = 0
+  local oldProf = _G.debugprofilestop
+  _G.debugprofilestop = function() clock = clock + 5; return clock end -- every call takes 5 ms
+  UI.view = "gear"
+  UI.gearCache, UI.gearJob = nil, nil
+  MOCK.timers = {}
+  UI:UpdateGear()
+  ok(UI.gearCache == nil and UI.gearJob ~= nil, "not all in one frame: the work goes on later")
+  for _ = 1, 40 do MOCK.RunTimers() end
+  ok(UI.gearCache ~= nil and UI.gearJob == nil, "done after a few frames")
+  local c = UI.gearCache
+  UI:UpdateGear("view")
+  ok(UI.gearCache == c and UI.gearJob == nil, "opening the tab again: nothing worked out again")
+  PSS.Gear.frame:GetScript("OnEvent")(PSS.Gear.frame, "PLAYER_LEVEL_UP")
+  ok(c.stale == true, "a level up (tab closed too): the last result is out of date")
+  UI:UpdateGear("view")
+  for _ = 1, 40 do MOCK.RunTimers() end
+  ok(UI.gearCache ~= c and not UI.gearCache.stale, "opened after it: worked out again")
+  _G.debugprofilestop = oldProf
+end)
+
+try("boss diagnostic: an enemy plate in a dungeon is written down before the pull", function()
+  local P = PSS.Plates
+  if not P.BossDiag then ok(false, "BossDiag exists") return end
+  local saved = {IsInInstance, UnitExists, UnitCanAttack, UnitLevel, UnitClassification}
+  _G.IsInInstance = function() return true, "party" end
+  _G.UnitExists = function() return true end
+  _G.UnitCanAttack = function() return true end
+  _G.UnitLevel = function() return 47 end
+  _G.UnitClassification = function() return "elite" end
+  PetSkillScoutDB.bossDiag = nil
+  P:BossDiag("nameplate3", "add")
+  local log = PetSkillScoutDB.bossDiag or {}
+  ok(#log == 1 and log[1]:find("lvl=47", 1, true) and log[1]:find("cls=elite", 1, true), "plate written with level and classification")
+  P:BossDiag("nameplate3", "add")
+  ok(#log == 1, "the same plate again within 30 s: not written twice")
+  _G.IsInInstance = function() return false end
+  P:BossDiag("nameplate4", "add")
+  ok(#log == 1, "outside an instance nothing is written")
+  _G.IsInInstance, _G.UnitExists, _G.UnitCanAttack, _G.UnitLevel, _G.UnitClassification = unpack(saved)
+end)
+
+print(string.format("passed %d, failed %d", pass, fail))
+if fail > 0 then os.exit(1) end
