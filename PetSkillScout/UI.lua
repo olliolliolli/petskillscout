@@ -3552,6 +3552,8 @@ local function GearFillRow(row, e, st, mode)
   local name, color = G:Name(rec)
   row.icon:SetTexture(G:Icon(rec.id))
   row.icon:SetDesaturated(e.upcoming and true or false)
+  -- One slot shown: its place in the list (1 = the best item for the slot).
+  if st.slot and e.rank and not e.upcoming then name = e.rank .. ". " .. name end
   row.name:SetText(name)
   row.name:SetTextColor(color[1], color[2], color[3])
   local where = G:SourceShort(rec)

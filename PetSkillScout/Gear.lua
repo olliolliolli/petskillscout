@@ -891,6 +891,14 @@ function G:SlotList(key, mode, spec, limit)
     local cands = self:Candidates(def, spec, level, limit or 40)
     if #cands == 0 and not eqId then cands = self:Candidates(def, spec, level, limit or 40, true) end
     for _, c in ipairs(cands) do list[#list + 1] = self:Entry(c, def, eqId, eqLink, eqScore, eqSt) end
+    -- Best first, by the value the gain comes from: the worn item by what it
+    -- gives you now (enchant too), so better items are always above it.
+    for _, e in ipairs(list) do e.value = (e.wearing and eqScore) or e.pick.score end
+    table.sort(list, function(a, b)
+      if a.value ~= b.value then return a.value > b.value end
+      return a.pick.rec.id < b.pick.rec.id
+    end)
+    for i, e in ipairs(list) do e.rank = i end
     if #list == 0 and not eqId and mode ~= "max" then
       local best
       for _, c in ipairs(self:Candidates(def, spec, self:MaxLevel(), nil, true)) do

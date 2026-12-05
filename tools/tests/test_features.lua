@@ -1216,6 +1216,26 @@ try("gear spec from talents, survival melee", function()
   PetSkillScoutDB.gearSpec, PetSkillScoutDB.gearSpecTalent = nil, nil
 end)
 
+try("gear slot list: best first, worn item in its place, ranks", function()
+  local G = PSS.Gear
+  local oldEq, oldCands = G.Equipped, G.Candidates
+  local function rec(id) return {id = id, lvl = 60, slot = "twohand"} end
+  -- Worn item 2 scores 120 with its enchant (100 as a bare item).
+  G.Equipped = function() return 2, "link2", 120, {} end
+  G.Candidates = function() return {{rec = rec(1), score = 130}, {rec = rec(3), score = 110}, {rec = rec(2), score = 100}, {rec = rec(4), score = 90}} end
+  local list = G:SlotList("mainhand", "now", "SV")
+  local ids = {}
+  for i, e in ipairs(list) do ids[i] = e.pick.rec.id end
+  ok(table.concat(ids, ",") == "1,2,3,4", "best first, the worn item by its real value (" .. table.concat(ids, ",") .. ")")
+  ok(list[1].rank == 1 and list[4].rank == 4, "ranks 1..n")
+  local signs = true
+  for _, e in ipairs(list) do
+    if not e.wearing and ((e.rank < 2 and not (e.gain > 0)) or (e.rank > 2 and not (e.gain < 0))) then signs = false end
+  end
+  ok(signs, "above the worn item only gains, below only losses")
+  G.Equipped, G.Candidates = oldEq, oldCands
+end)
+
 try("gear: content not in Forever yet is not offered", function()
   local G = PSS.Gear
   local rec
