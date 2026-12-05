@@ -780,7 +780,10 @@ try("gear attack power", function()
   ok(G:FillFromData(G.RuntimeStats("item:5:1"), beltRec, "item:5:1").ap == 24, "attack power from item data filled in when the item shows it")
   -- So for a hunter Warbear Woolies are worse than Shadowcraft Pants.
   local sc = {agi = 25, sta = 14, spi = 14, armor = 150}
-  for _, spec in ipairs({"BM", "MM", "SV"}) do
+  -- (Survival is melee first: Strength is melee attack power, so for it the
+  -- Woolies' 28 Strength + 18 Agility beat 25 Agility.)
+  ok(G:Score(w, "other", "SV") > G:Score(sc, "other", "SV"), "Survival (melee): Warbear Woolies above Shadowcraft Pants")
+  for _, spec in ipairs({"BM", "MM"}) do
     ok(G:Score(w, "other", spec) < G:Score(sc, "other", spec), "Warbear Woolies below Shadowcraft Pants (" .. spec .. ")")
   end
   C_Item.GetItemStats, C_TooltipInfo = oldStats, oldTip
@@ -1212,6 +1215,14 @@ try("gear spec from talents, survival melee", function()
   ok(G:Score(spear, "twohand", "SV") > G:Score(stick, "twohand", "SV"), "Survival: the melee weapon's damage counts")
   ok(G:Score(stick, "twohand", "MM") > G:Score(spear, "twohand", "MM"), "Marksmanship: agility counts more than melee damage")
   ok(G.WEIGHTS.SV.map > G.WEIGHTS.MM.map and G.WEIGHTS.SV.str > G.WEIGHTS.MM.str, "Survival values melee attack power and strength")
+  -- Survival is melee first: melee AP above ranged AP, the melee weapon's damage above the bow's.
+  local W = G.WEIGHTS.SV
+  ok(W.map > W.rap and W.str >= W.map, "Survival: melee attack power and strength count more than ranged attack power")
+  ok(G.MELEE_DPS.SV > G.RANGED_DPS.SV and G.RANGED_DPS.MM > G.MELEE_DPS.MM, "Survival: melee weapon damage first; Marksmanship: the bow first")
+  local strBelt = {str = 20}
+  local rapBelt = {rap = 20}
+  ok(G:Score(strBelt, "waist", "SV") > G:Score(rapBelt, "waist", "SV") and G:Score(rapBelt, "waist", "MM") > G:Score(strBelt, "waist", "MM"),
+    "a strength item beats a ranged-AP item for Survival, the other way for Marksmanship")
   SI.GetSpecializationInfo = oldInfo; G:ForgetTalents()
   PetSkillScoutDB.gearSpec, PetSkillScoutDB.gearSpecTalent = nil, nil
 end)

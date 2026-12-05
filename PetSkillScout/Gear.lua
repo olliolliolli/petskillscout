@@ -35,17 +35,21 @@ G.WEIGHTS = {
     str = 0.1, armor = 0.01, mp5 = 1.5, res = 0.05},
   BM = {agi = 2.5, ap = 1.05, rap = 1.0, map = 0.1, crit = 24, hit = 22, haste = 15, int = 0.6, spi = 0.15, sta = 0.4,
     str = 0.1, armor = 0.01, mp5 = 2.0, res = 0.05},
-  -- Survival on Forever fights in melee a good part of the time (Raptor Strike,
-  -- Mongoose Bite, Strider Kick, auto attack: about 40 % of its damage in the
-  -- sims, December 2026): melee attack power and strength count, agility twice.
-  SV = {agi = 3.2, ap = 1.6, rap = 1.0, map = 0.7, crit = 26, hit = 22, haste = 15, int = 0.5, spi = 0.15, sta = 0.4,
-    str = 0.6, armor = 0.01, mp5 = 1.5, res = 0.05},
+  -- Survival on Forever is a melee spec first (Raptor Strike, Mongoose Bite,
+  -- Strider Kick, auto attack), the bow second: its weights are in MELEE
+  -- attack power. Strength = 1 melee AP; agility = 1 melee AP + 2 ranged AP
+  -- (worth less here) + crit; attack power on items counts for both.
+  SV = {agi = 2.4, ap = 1.4, rap = 0.4, map = 1.0, crit = 26, hit = 22, haste = 15, int = 0.3, spi = 0.15, sta = 0.4,
+    str = 1.0, armor = 0.01, mp5 = 1.0, res = 0.05},
 }
 -- A change under 0.5 % of the equipped item's value is no change.
 G.MIN_UPGRADE = 0.005
 -- BM and MM fight at range: their melee weapon damage counts for little.
--- Survival's melee weapon makes its auto attack and melee strikes.
-G.RANGED_DPS, G.MELEE_DPS = 14, {MM = 1.2, BM = 1.2, SV = 10}
+-- Survival's melee weapon makes its auto attack and every melee strike (the
+-- weapon's damage is in Raptor Strike, Mongoose Bite, Strider Kick): its main
+-- stat; the ranged weapon comes second.
+G.RANGED_DPS = {MM = 14, BM = 14, SV = 6}
+G.MELEE_DPS = {MM = 1.2, BM = 1.2, SV = 20}
 
 -- Slots shown in the tab, with the inventory slot of each.
 G.SLOTS = {
@@ -597,7 +601,7 @@ function G:Score(st, slot, spec)
     if pct > 0 then s = s + st.int * pct / 100 * (w.rap or 1) end
   end
   if st.dps then
-    if slot == "ranged" then s = s + st.dps * self.RANGED_DPS
+    if slot == "ranged" then s = s + st.dps * self.RANGED_DPS[spec or self:Spec()]
     else s = s + st.dps * self.MELEE_DPS[spec or self:Spec()] end
   end
   return s
