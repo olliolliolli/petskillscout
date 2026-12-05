@@ -531,10 +531,16 @@ function G:MarkMissing(id)
   if type(id) == "number" then MissingTable()[id] = true end
 end
 
-local requested = {}
+local requested, askedAt = {}, {}
+-- An item asked once ("got") is asked again when the game has dropped it from
+-- its cache (at most every 10 s): its stats come back, the list keeps it.
 function G:Request(id)
-  if not id or requested[id] then return end
+  if not id then return end
+  local now = GetTime and GetTime() or 0
+  if requested[id] == true then return end
+  if requested[id] == "got" and now - (askedAt[id] or 0) < 10 then return end
   requested[id] = true
+  askedAt[id] = now
   if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id)
   else Call(GetItemInfo, id) end
 end
@@ -781,7 +787,8 @@ function G:Allowed(rec, maxLevel, relaxed)
   -- Forever quest rewards only once the game has told us their stats.
   if rec.forever then
     local st = self:Stats(rec.id)
-    if not (st and st.live and next(st)) then return false end
+    -- A BiS item (relaxed) stays even while the game loads its stats.
+    if not (st and st.live and next(st)) and not relaxed then return false end
   end
   local fac = Faction()
   if rec.fac and fac and rec.fac ~= fac then return false end

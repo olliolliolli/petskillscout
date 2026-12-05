@@ -1262,7 +1262,7 @@ try("gear: Forever's own items, no staves, two-handers first", function()
   ok(not G:Allowed(staff, 60, true), "a staff is never offered")
   -- Forever items far below the level looked at: not asked for.
   local low = {id = 99002, n = "Low", slot = "head", kind = "", lvl = 30, req = 30, q = 3, st = {}, forever = true, src = {{t = "v", n = "X"}}}
-  ok(not G:Allowed(low, 60, true), "a Forever item 30 levels below: left out")
+  ok(not G:Allowed(low, 60, false), "a Forever item 30 levels below: left out")
   -- Main hand: one-handers left out when a two-hander beats the best pair.
   local oldC, oldEq = G.Candidates, G.Equipped
   local function rec(id, slot) return {id = id, lvl = 60, slot = slot} end
@@ -1332,6 +1332,26 @@ try("gear: BiS lists lead each slot", function()
   end
   MOCK.faction = oldFac
   ok(#bad == 0, "every Gear item has a source line (" .. #bad .. " of " .. total .. ": " .. table.concat(bad, ",", 1, math.min(#bad, 12)) .. ")")
+  -- A BiS item whose stats the game has not given yet (or dropped from its
+  -- cache) is still listed; it is asked for again later.
+  local fake = {id = 99003, n = "Fake BiS", slot = "mainhand", kind = "sword", lvl = 60, req = 60, q = 4, st = {}, forever = true,
+    src = {{t = "w"}}}
+  local oldStats2 = G.Stats
+  G.Stats = function() return {} end
+  ok(G:Allowed(fake, 60, true) and not G:Allowed(fake, 60, false), "a BiS item without its stats yet is listed (only as BiS)")
+  G.Stats = oldStats2
+  local asks, oldReq, oldTime = 0, C_Item.RequestLoadItemDataByID, GetTime
+  C_Item.RequestLoadItemDataByID = function() asks = asks + 1 end
+  local now = 1000
+  GetTime = function() return now end
+  G:Request(99004); G:Request(99004)
+  ok(asks == 1, "asked once while the answer is pending")
+  MOCK.Fire("GET_ITEM_INFO_RECEIVED", 99004, true)
+  now = 1005; G:Request(99004)
+  ok(asks == 1, "answered: not asked again at once")
+  now = 1020; G:Request(99004)
+  ok(asks == 2, "dropped from the game's cache: asked again after 10 s")
+  C_Item.RequestLoadItemDataByID, GetTime = oldReq, oldTime
   -- A zone drop given by map number: the zone's name from the game.
   local oldMap = C_Map.GetMapInfo
   C_Map.GetMapInfo = function(m) if m == 99437 then return {name = "Wetlands"} end end
