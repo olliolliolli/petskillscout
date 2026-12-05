@@ -4,6 +4,7 @@
 -- after a spec switch, put the new spec's copy back on the bars (spells,
 -- items, macros, equipment sets) the same way as dragging them there by hand.
 -- The first time a spec is used it starts with a copy of the bars you had.
+-- Also (own option): after a talent reset, spells you no longer know come off.
 -- Off by default (it changes your action bars); never in combat.
 local PSS = PetSkillScout
 local SB = {}
@@ -225,6 +226,100 @@ function SB:SlotChanged(slot)
   end
 end
 
+-- Talents reset and learned anew (option pruneSpells, off by default): spells
+-- you no longer know (the old build's talent spells) come off the bars.
+-- Items, macros and every spell you still know stay where they are. It waits
+-- until all talent points are spent (or 30 s without a talent change), never
+-- in combat; turning the option on cleans the bars at once.
+function SB:PruneOn() local d = DB(); return d and d.pruneSpells == true end
+
+local PLAYER_BANK = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+local PET_BANK = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet) or 1
+-- Unknown = no way of reading it says known (an unsure answer keeps the button).
+function SB:Known(id)
+  local SBK = C_SpellBook
+  local function yes(fn, ...) if type(fn) ~= "function" then return false end local v = Call(fn, ...); return v == nil or Plain(v) ~= false end
+  if SBK then
+    if SBK.IsSpellKnown and (yes(SBK.IsSpellKnown, id, PLAYER_BANK) or yes(SBK.IsSpellKnown, id, PET_BANK)) then return true end
+    if SBK.IsSpellKnownOrInSpellBook and (yes(SBK.IsSpellKnownOrInSpellBook, id, PLAYER_BANK) or yes(SBK.IsSpellKnownOrInSpellBook, id, PET_BANK)) then return true end
+  end
+  if IsPlayerSpell and yes(IsPlayerSpell, id) then return true end
+  if IsSpellKnown and yes(IsSpellKnown, id) then return true end
+  -- A talent that replaces the spell on the button: the replacement counts.
+  local over = C_Spell and C_Spell.GetOverrideSpell and Plain(Call(C_Spell.GetOverrideSpell, id))
+  if over and over ~= id and self:Known(over) then return true end
+  -- An older rank on the button while you know a newer one: the same spell by name.
+  if not self.byName and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellInfo then
+    local name = Plain(Call(C_Spell.GetSpellName, id))
+    local info = name and Plain(Call(C_Spell.GetSpellInfo, name))
+    local cur = type(info) == "table" and Plain(info.spellID)
+    if cur and cur ~= id then
+      self.byName = true
+      local k = self:Known(cur)
+      self.byName = nil
+      if k then return true end
+    end
+  end
+  -- Nothing to ask the game at all: keep it.
+  return not (SBK and (SBK.IsSpellKnown or SBK.IsSpellKnownOrInSpellBook)) and not IsPlayerSpell and not IsSpellKnown
+end
+
+function SB:Prune()
+  if not (GetActionInfo and PickupAction and ClearCursor) or InCombat() then return 0 end
+  self.restoring = true
+  local n = 0
+  for s = 1, self.SLOTS do
+    local t, id = Call(GetActionInfo, s)
+    t, id = Plain(t), Plain(id)
+    if t == "spell" and type(id) == "number" and not self:Known(id) then
+      Call(ClearCursor); Call(PickupAction, s); Call(ClearCursor)
+      n = n + 1
+    end
+  end
+  self.restoring = false
+  if n > 0 then
+    -- Own spec bars on: the copy of this spec follows.
+    if self:Enabled() then self:Snapshot(self.group or self:Group()) end
+    self:Log("took %d spells you no longer know off the bars", n)
+    local text = PSS.L and PSS:L("pruneDone")
+    if type(text) ~= "string" or text == "pruneDone" then text = "%d spells you no longer know were taken off the action bars." end
+    if PSS.Print then pcall(PSS.Print, PSS, string.format(text, n)) end
+  end
+  return n
+end
+
+local function Unspent()
+  local g = SB:Group()
+  local v = Plain(Call(GetUnspentTalentPoints, false, false, g))
+  if v == nil then v = Plain(Call(UnitCharacterPoints, "player")) end
+  return tonumber(v) or 0
+end
+
+-- A talent changed: look 2 s later (all points spent) and 31 s later (anyway).
+function SB:TalentsChanged()
+  if not self:PruneOn() then return end
+  local now = GetTime and GetTime() or 0
+  self.talentAt = now
+  local function check(late)
+    if not self:PruneOn() then return end
+    if InCombat() then self.prunePending = true; return end
+    local t = GetTime and GetTime() or 0
+    if late then
+      if self.talentAt and t - self.talentAt < 30 then return end -- changed again meanwhile
+    elseif Unspent() > 0 then
+      return
+    end
+    self.prunePending = nil
+    self:Prune()
+  end
+  if C_Timer and C_Timer.After then
+    C_Timer.After(2, function() pcall(check, false) end)
+    C_Timer.After(31, function() pcall(check, true) end)
+  else
+    pcall(check, false)
+  end
+end
+
 -- The talent frame's button: the bars as they are now belong to the old spec.
 if hooksecurefunc and C_SpecializationInfo and C_SpecializationInfo.SetActiveSpecGroup then
   hooksecurefunc(C_SpecializationInfo, "SetActiveSpecGroup", function()
@@ -239,7 +334,7 @@ end
 if CreateFrame then
   local f = CreateFrame("Frame")
   for _, e in ipairs({"PLAYER_LOGIN", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIONBAR_SLOT_CHANGED", "PLAYER_REGEN_ENABLED",
-                      "SPELL_PUSHED_TO_ACTIONBAR"}) do
+                      "SPELL_PUSHED_TO_ACTIONBAR", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE"}) do
     pcall(f.RegisterEvent, f, e)
   end
   f:SetScript("OnEvent", function(_, event, a, b)
@@ -251,6 +346,9 @@ if CreateFrame then
       end
     elseif event == "ACTIVE_TALENT_GROUP_CHANGED" then
       pcall(SB.Switched, SB)
+      pcall(SB.TalentsChanged, SB)
+    elseif event == "CHARACTER_POINTS_CHANGED" or event == "PLAYER_TALENT_UPDATE" then
+      pcall(SB.TalentsChanged, SB)
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
       pcall(SB.SlotChanged, SB, a)
     elseif event == "SPELL_PUSHED_TO_ACTIONBAR" then
@@ -259,6 +357,7 @@ if CreateFrame then
       else pcall(SB.Pushed, SB, a, b) end
     elseif event == "PLAYER_REGEN_ENABLED" then
       if SB.pending then pcall(SB.Switched, SB) end
+      if SB.prunePending and SB:PruneOn() then SB.prunePending = nil; pcall(SB.Prune, SB) end
       local off = SB.pendingOff
       SB.pendingOff = nil
       for slot, id in pairs(off or {}) do pcall(SB.Pushed, SB, id, slot) end

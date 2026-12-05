@@ -572,6 +572,77 @@ try("spec bars", function()
   GetActionInfo, PickupAction, PlaceAction, ClearCursor, GetCursorInfo = nil, nil, nil, nil, nil
 end)
 
+-- 17b. Talents reset: spells you no longer know come off the bars ------------
+try("spell prune after a talent change", function()
+  local SB = PSS.SpecBars
+  local bars, cursor = {}, nil
+  GetActionInfo = function(s) local a = bars[s]; if a then return a[1], a[2] end end
+  ClearCursor = function() cursor = nil end
+  PickupAction = function(s) cursor = bars[s]; bars[s] = nil end
+  local known = {[75] = true, [3044] = true, [5384] = true}
+  local oldSB = C_SpellBook
+  C_SpellBook = {IsSpellKnown = function(id) return known[id] == true end}
+  local unspent = 0
+  GetUnspentTalentPoints = function() return unspent end
+  local function setup()
+    bars = {}
+    bars[1] = {"spell", 75}       -- Auto Shot: known
+    bars[2] = {"spell", 19574}    -- Bestial Wrath: the old build's talent
+    bars[3] = {"item", 13446}     -- a potion: never touched
+    bars[4] = {"macro", "Feed"}   -- a macro: never touched
+    bars[150] = {"spell", 1293241} -- Summon Hawk on bar 5: old talent
+    bars[151] = {"spell", 3044}   -- Arcane Shot: known
+  end
+  setup()
+  ok(not SB:PruneOn(), "prune: off by default")
+  MOCK.Fire("CHARACTER_POINTS_CHANGED"); MOCK.RunTimers()
+  ok(bars[2] and bars[150], "off: nothing taken off")
+  PetSkillScoutDB.pruneSpells = true
+  -- Points still to spend: waits.
+  unspent = 5
+  MOCK.Fire("CHARACTER_POINTS_CHANGED"); MOCK.RunTimers()
+  ok(bars[2] and bars[150], "points left to spend: bars untouched for now")
+  -- All spent: the old talent spells go, everything else stays.
+  unspent = 0
+  MOCK.Fire("PLAYER_TALENT_UPDATE"); MOCK.RunTimers()
+  ok(bars[2] == nil and bars[150] == nil, "spells you no longer know are taken off (bar 5 too)")
+  ok(bars[1] and bars[151] and bars[3] and bars[4], "known spells, items and macros stay")
+  ok(cursor == nil, "nothing left on the cursor")
+  -- In combat: after combat.
+  setup(); MOCK.combat = true
+  MOCK.Fire("CHARACTER_POINTS_CHANGED"); MOCK.RunTimers()
+  ok(bars[2], "in combat: not touched")
+  MOCK.combat = false; MOCK.Fire("PLAYER_REGEN_ENABLED")
+  ok(bars[2] == nil and bars[1], "after combat: taken off")
+  -- A talent that replaces the spell: the replacement is known, the button stays.
+  setup()
+  local oldOver = C_Spell and C_Spell.GetOverrideSpell
+  C_Spell = C_Spell or {}
+  C_Spell.GetOverrideSpell = function(id) if id == 19574 then return 3044 end return id end
+  SB:Prune()
+  ok(bars[2] and bars[150] == nil, "a spell replaced by a known one stays")
+  C_Spell.GetOverrideSpell = oldOver
+  -- An older rank (Arcane Shot rank 1, 3044) while rank 8 (14287) is known: stays.
+  setup(); known[3044] = nil; known[14287] = true
+  local oldName, oldInfo = C_Spell.GetSpellName, C_Spell.GetSpellInfo
+  C_Spell.GetSpellName = function(id) if id == 3044 or id == 14287 then return "Arcane Shot" end end
+  C_Spell.GetSpellInfo = function(n) if n == "Arcane Shot" then return {spellID = 14287} end end
+  SB:Prune()
+  ok(bars[151] and bars[2] == nil, "an older rank of a spell you know stays")
+  C_Spell.GetSpellName, C_Spell.GetSpellInfo = oldName, oldInfo
+  known[3044] = true; known[14287] = nil
+  -- Turning the option on cleans at once (the settings row).
+  setup(); PetSkillScoutDB.pruneSpells = false
+  PetSkillScoutDB.pruneSpells = true
+  local n = SB:Prune()
+  ok(n == 2, "turning it on: cleaned at once (" .. tostring(n) .. ")")
+  ok(PSS.Locale.uk.optPruneSpells and PSS.Locale.ru.pruneDone and PSS.Locale.pt.optPruneSpellsHint, "prune texts present")
+  ok(select(2, PSS.Locale.uk.pruneDone:gsub("%%d", "")) == 1 and select(2, PSS.Locale.de.pruneDone:gsub("%%d", "")) == 1, "one %d in the message")
+  PetSkillScoutDB.pruneSpells = nil
+  C_SpellBook = oldSB; GetUnspentTalentPoints = nil
+  GetActionInfo, PickupAction, ClearCursor = nil, nil, nil
+end)
+
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------
 try("spell bar helper", function()
   local H = PSS.SpellBar

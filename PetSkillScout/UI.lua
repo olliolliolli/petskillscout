@@ -5695,6 +5695,8 @@ local SETTINGS = {
     {key="skinBars", label="optSkinBars", hint="optSkinBarsHint", kind="toggle", default=true, apply=SkinApply},
     {key="specBars", label="optSpecBars", hint="optSpecBarsHint", kind="toggle", default=false,
       apply=function() local S = PSS.SpecBars; if S and S:Enabled() then pcall(S.Snapshot, S, S:Group()) end end},
+    {key="pruneSpells", label="optPruneSpells", hint="optPruneSpellsHint", kind="toggle", default=false,
+      apply=function() local S = PSS.SpecBars; if S and S:PruneOn() then pcall(S.Prune, S) end end},
     {key="skinChat", label="optSkinChat", hint="optSkinChatHint", kind="toggle", default=true, apply=SkinApply},
     {key="skinMinimap", label="optSkinMinimap", hint="optSkinMinimapHint", kind="toggle", default=true, apply=SkinApply},
     {key="cdmAbove", label="optCdmAbove", hint="optCdmAboveHint", kind="toggle", default=true,

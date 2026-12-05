@@ -96,6 +96,8 @@ local ROWS = {
   {key = "skinBars", label = "optSkinBars", hint = "optSkinBarsHint", apply = SkinApply},
   {key = "specBars", label = "optSpecBars", hint = "optSpecBarsHint", default = false,
     apply = function() local S = R.SpecBars; if S and S:Enabled() then pcall(S.Snapshot, S, S:Group()) end end},
+  {key = "pruneSpells", label = "optPruneSpells", hint = "optPruneSpellsHint", default = false,
+    apply = function() local S = R.SpecBars; if S and S:PruneOn() then pcall(S.Prune, S) end end},
   {key = "cdmAbove", label = "optCdmAbove", hint = "optCdmAboveHint",
     apply = function() if R.Layout and R.Layout.PlaceCooldowns then pcall(R.Layout.PlaceCooldowns) end end},
   {key = "skinChat", label = "optSkinChat", hint = "optSkinChatHint", apply = SkinApply},

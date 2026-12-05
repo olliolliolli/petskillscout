@@ -65,7 +65,7 @@ KEYS = ["ttTameable", "rareCreature", "plateKick", "skinConflict", "skinReload",
         "optMove", "optMoveHint", "moveBtn", "optSkinReload", "optSkinReloadHint", "optTheme", "optThemeHint",
         "themeJournal", "themeWoW", "themeMoon", "sizeS", "sizeM", "sizeL", "sizeXL", "setInterface",
         "optOwnBags", "optOwnBagsHint", "optBagsUI", "optBagsUIHint", "optClassPower", "optClassPowerHint",
-        "optSpecBars", "optSpecBarsHint"]
+        "optSpecBars", "optSpecBarsHint", "optPruneSpells", "optPruneSpellsHint", "pruneDone"]
 
 def lua_str(v):
     return '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\n") + '"'
