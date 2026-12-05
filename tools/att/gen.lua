@@ -2,6 +2,22 @@
 dofile("driver.lua")
 local out = arg[2]
 local Q = __quests
+-- Dungeon names from the comments of ATT's files ("instanceroot(230, {	-- Dire Maul").
+INSTNAME = {}
+do
+  local p = io.popen('find "' .. arg[1] .. '/forever" -name "*.lua" -not -path "*/.config/*"')
+  for f in p:lines() do
+    local fh = io.open(f, "rb")
+    if fh then
+      for line in fh:lines() do
+        local iid, inm = line:match("inst[a-z]*%((%d+)%s*,.-%-%-%s*(.-)%s*$")
+        if iid and inm ~= "" and not INSTNAME[tonumber(iid)] then INSTNAME[tonumber(iid)] = inm end
+      end
+      fh:close()
+    end
+  end
+  p:close()
+end
 local function removed(tl)
   if type(tl) ~= "table" then return false end
   local last = tl[#tl]
@@ -108,6 +124,8 @@ for _, id in ipairs(ids) do
     elseif n.minReputation then f[#f + 1] = "mr={0,0}" end
     -- d=1 dungeon, d=2 raid (ATT isRaid on the instance).
     if ctx.inst or ctx.root == "Instances" then f[#f + 1] = ctx.raid and "d=2" or "d=1" end
+    -- The dungeon's name (from ATT's comments), for "where is this quest".
+    if ctx.inst and INSTNAME[ctx.inst] then f[#f + 1] = string.format("iz=%q", INSTNAME[ctx.inst]) end
     -- Objectives (n kill, i item, o object, other) and the first objective position; rewards.
     local obj, ox, items = {}, nil, {}
     for _, ch in ipairs(rawget(n, "groups") or {}) do
@@ -190,7 +208,7 @@ fh:write("-- Data: AllTheThings by the ATT team (https://github.com/ATTWoWAddon/
 fh:write("-- Forever database, MIT licence - the licence text is in QuestDB-LICENSE.txt.\n")
 fh:write("-- Source commit " .. (arg[3] or "?") .. ". Fields: g quest giver NPC, ob start object, x/y/m giver position (0-100, uiMapID),\n")
 fh:write("-- l minimum level, s faction, rc races, cl classes, p previous quests (pn: how many of them),\n")
-fh:write("-- a alternative quests, b breadcrumb, r repeatable, sk skill line needed, mr {faction, reputation}, d dungeon / raid,\n")
+fh:write("-- a alternative quests, b breadcrumb, r repeatable, sk skill line needed, mr {faction, reputation}, d dungeon / raid (iz its name),\n")
 fh:write("-- o objectives (n kill, i item, o object, x other), ox/oy/om first objective position, i rewards, hol holiday event ID (calendar; -1 unknown), n name.\n")
 fh:write("local PSS = PetSkillScout\nPSS.QuestDB = {\n")
 fh:write(table.concat(lines, "\n"))

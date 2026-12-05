@@ -1197,16 +1197,75 @@ function G:QuestName(s)
   if type(t) == "string" and t ~= "" then return t end
   return L("gearKindQuest")
 end
+-- Where a reward quest starts: its giver and place, and the quests before it.
+local questByName
+function G:QuestID(s)
+  if s.id then return s.id end
+  if not s.n then return nil end
+  if not questByName then
+    questByName = {}
+    for id, r in pairs(PSS.QuestDB or {}) do
+      if type(r) == "table" and r.n and not questByName[r.n] then questByName[r.n] = id end
+    end
+  end
+  return questByName[s.n]
+end
+local function QuestPlace(self, r)
+  local who = r.g and PSS.QuestNPC and PSS.QuestNPC[r.g]
+  local where = r.iz or self:MapName(r.m)
+  if where and r.x and r.y then where = string.format("%s (%.1f, %.1f)", where, r.x, r.y) end
+  if who and where then return who .. "  ·  " .. where end
+  return who or where
+end
+-- Lines under a quest source: "Quest giver: X · place" and the chain of
+-- earlier quests (each with its giver), at most 4 back.
+function G:QuestHow(s)
+  local Q = PSS.QuestDB or {}
+  local id = self:QuestID(s)
+  local r = id and Q[id]
+  if type(r) ~= "table" then return {} end
+  local lines = {}
+  local place = QuestPlace(self, r)
+  if place then lines[#lines + 1] = string.format(L("qGiver"), place) end
+  local chain, seen, cur = {}, {}, r
+  for _ = 1, 4 do
+    local prev = type(cur.p) == "table" and cur.p[1]
+    local pr = prev and not seen[prev] and Q[prev]
+    if type(pr) ~= "table" then break end
+    seen[prev] = true
+    local nm = pr.n or (PSS.QuestWorth and PSS.QuestWorth.Title and Plain(Call(PSS.QuestWorth.Title, PSS.QuestWorth, prev))) or ("#" .. prev)
+    local pl = QuestPlace(self, pr)
+    table.insert(chain, 1, pl and (nm .. " (" .. pl .. ")") or nm)
+    cur = pr
+  end
+  if #chain > 0 then
+    chain[#chain + 1] = r.n or self:QuestName(s)
+    lines[#lines + 1] = L("qChain") .. " " .. table.concat(chain, " -> ")
+  end
+  return lines
+end
 -- "text  ·  chance" only when the chance is known.
 local function WithChance(self, text, c)
   if c == nil then return text end
   return text .. "  ·  " .. self:Chance(c)
 end
 
+-- Sources to show: one line per quest name (both factions' copies are one).
+function G:ShownSources(rec)
+  local out, seen = {}, {}
+  for _, s in ipairs(self:Sources(rec, true)) do
+    local key = s.t == "q" and ("q:" .. tostring(s.n or s.id)) or nil
+    if not (key and seen[key]) then
+      if key then seen[key] = true end
+      out[#out + 1] = s
+    end
+  end
+  return out
+end
 function G:SourceShort(rec)
-  local s = self:Sources(rec, true)[1]
+  local s = self:ShownSources(rec)[1]
   if not s then return nil end
-  local more = #self:Sources(rec, true) - 1
+  local more = #self:ShownSources(rec) - 1
   local tail = more > 0 and ("  ·  " .. string.format(L("gearMore"), more)) or ""
   local rep = ""
   if rec.rep then
@@ -1266,7 +1325,7 @@ function G:SourceLines(rec)
     table.insert(lines, string.format(L("gearRep"), self:RepName(rec.rep),
       rank and rank ~= ("gearRepRank" .. rec.rr) and rank or ""))
   end
-  for _, s in ipairs(self:Sources(rec, true)) do
+  for _, s in ipairs(self:ShownSources(rec)) do
     if s.t == "d" then
       local where = s.i or s.z or self:MapName(s.m) or (s.l and string.format(L("gearLevelN"), s.l)) or "?"
       local who = s.n .. ((s.r == 2 or s.r == 4) and (" (" .. L("gearRare") .. ")") or "")
@@ -1289,6 +1348,7 @@ function G:SourceLines(rec)
       else
         table.insert(lines, string.format(L("gearSrcQuestShort"), self:QuestName(s)))
       end
+      for _, l in ipairs(self:QuestHow(s)) do table.insert(lines, "   " .. l) end
     elseif s.t == "v" then
       table.insert(lines, string.format(L("gearSrcVendor"), s.n .. (s.i and (" (" .. s.i .. ")") or "")))
     elseif s.t == "c" and not s.s then

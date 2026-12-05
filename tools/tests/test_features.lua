@@ -1352,6 +1352,13 @@ try("gear: BiS lists lead each slot", function()
   now = 1020; G:Request(99004)
   ok(asks == 2, "dropped from the game's cache: asked again after 10 s")
   C_Item.RequestLoadItemDataByID, GetTime = oldReq, oldTime
+  -- A quest reward says where the quest starts and what comes before it.
+  local how = table.concat(G:QuestHow({t = "q", n = "The Treasure of the Shen'dralar"}), " | ")
+  ok(how:find("The Madness Within", 1, true) and how:find("Shen'dralar Ancient", 1, true) and how:find("Dire Maul", 1, true),
+    "Backwood Helm's quest: after The Madness Within (Shen'dralar Ancient, Dire Maul) (" .. how .. ")")
+  local lines = table.concat(G:SourceLines(G:Get(18421)), " | ")
+  local _, n = lines:gsub("The Treasure of the Shen'dralar", "")
+  ok(lines:find("Shen'dralar Ancient", 1, true), "the item's tooltip shows the quest's start")
   -- A zone drop given by map number: the zone's name from the game.
   local oldMap = C_Map.GetMapInfo
   C_Map.GetMapInfo = function(m) if m == 99437 then return {name = "Wetlands"} end end
