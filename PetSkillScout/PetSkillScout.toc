@@ -53,6 +53,7 @@ Showcase.lua
 Planner.lua
 GearData.lua
 GearForever.lua
+GearBiS.lua
 CraftData.lua
 VendorDB.lua
 CraftPatterns.lua

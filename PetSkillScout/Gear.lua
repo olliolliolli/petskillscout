@@ -150,6 +150,20 @@ local function Index()
     end
   end
   pcall(AddQuestRewards)
+  -- BiS items the lists above lack, and the faction of one-side BiS items.
+  local B = PSS.GearBiS or {}
+  for id, it in pairs(B.items or {}) do
+    if not byId[id] and it.slot then
+      local rec = {id = id, n = it.n, slot = it.slot, kind = it.kind, lvl = it.lvl, req = it.lvl, q = it.q, st = {},
+        forever = true, pvp = it.pvp, src = {{t = "b"}}}
+      byId[id] = rec
+      bySlot[rec.slot] = bySlot[rec.slot] or {}
+      table.insert(bySlot[rec.slot], rec)
+    end
+  end
+  for id, f in pairs(B.fac or {}) do
+    if byId[id] and not byId[id].fac then byId[id].fac = f end
+  end
   -- WoW Forever replaced some classic rewards with its own items of the same
   -- name (the T0.5 sets: Beastmaster's Cap 22013 -> 226887): the classic item
   -- is no longer given.
@@ -744,7 +758,7 @@ function G:Allowed(rec, maxLevel, relaxed)
   if rec.kind == "thrown" or rec.kind == "staff" then return false end
   -- Forever's own items (stats asked from the server one by one): only those
   -- near the level you look at.
-  if rec.forever and rec.lvl < maxLevel - self.FOREVER_WINDOW and not (rec.src and rec.src[1] and rec.src[1].t == "q") then return false end
+  if rec.forever and not relaxed and rec.lvl < maxLevel - self.FOREVER_WINDOW and not (rec.src and rec.src[1] and rec.src[1].t == "q") then return false end
   -- Only items the game client knows: the classic list also holds items that
   -- do not exist in Forever (shown as "?"). GetItemInfoInstant answers from
   -- the client database without a server query.
@@ -767,18 +781,40 @@ function G:Allowed(rec, maxLevel, relaxed)
   return relaxed or self:IncludeRare() or self:Practical(rec)
 end
 
+-- BiS lists (GearBiS.lua): for each spec and slot the best items, best
+-- first; they lead the slot's list in that order, the rest follow by score.
+-- Slot keys: head ... finger, trinket, mainhand, offhand, ranged.
+local function BisList(spec, slotKey)
+  local b = PSS.GearBiS and PSS.GearBiS[spec]
+  return b and b[(slotKey:gsub("%d", ""))]
+end
+function G:BisRank(spec, slotKey, id)
+  local l = BisList(spec or self:Spec(), slotKey)
+  if not l then return nil end
+  for i, v in ipairs(l) do if v == id then return i end end
+end
+-- A spec whose BiS fights with two one-handers (Survival).
+function G:DualWield(spec)
+  local b = PSS.GearBiS and PSS.GearBiS[spec or self:Spec()]
+  return b and b.dual == true or false
+end
+
 -- Ranked candidates for a slot key at a level.
 function G:Candidates(slotDef, spec, maxLevel, limit, relaxed)
   Index()
+  spec = spec or self:Spec()
   local list = {}
   for _, kind in ipairs(slotDef.kinds) do
     for _, rec in ipairs(bySlot[kind] or {}) do
-      if self:Allowed(rec, maxLevel, relaxed) then
-        list[#list + 1] = {rec = rec, score = self:Score(self:Stats(rec.id), rec.slot, spec)}
+      local bis = self:BisRank(spec, slotDef.key, rec.id)
+      -- A BiS item is shown whatever its source (rare drop, raid quest...).
+      if self:Allowed(rec, maxLevel, relaxed or bis ~= nil) then
+        list[#list + 1] = {rec = rec, score = self:Score(self:Stats(rec.id), rec.slot, spec), bis = bis}
       end
     end
   end
   table.sort(list, function(a, b)
+    if (a.bis or 1e9) ~= (b.bis or 1e9) then return (a.bis or 1e9) < (b.bis or 1e9) end
     if a.score ~= b.score then return a.score > b.score end
     return a.rec.id < b.rec.id
   end)
@@ -853,7 +889,8 @@ function G:Plan(mode, spec)
       ohBest = oh.alts[1]
     end
     local dual = (best1h and best1h.score or 0) + (canDual and ohBest and ohBest.score or 0)
-    if best2h and best2h.score >= dual then
+    local wantDual = canDual and self:DualWield(spec) and best1h ~= nil
+    if best2h and best2h.score >= dual and not wantDual then
       mh.pick, oh.pick, oh.twoHand = best2h, nil, true
     else
       mh.pick = best1h or mh.pick
@@ -886,6 +923,10 @@ function G:Entry(c, def, eqId, eqLink, eqScore, eqSt)
   e.wearing = eqId ~= nil and eqId == c.rec.id
   if eq > 0 and not e.wearing then e.gain = (c.score - eq) / eq * 100 end
   e.better = not e.wearing and (c.score > eq + 0.5 or not eqId)
+  if c.bis and not e.wearing then
+    local wornRank = eqId and def and self:BisRank(nil, def.key, eqId)
+    if not wornRank or c.bis < wornRank then e.better = true end
+  end
   return e
 end
 -- Every item for one slot at the level of the mode, best first. An empty
@@ -905,7 +946,7 @@ function G:SlotList(key, mode, spec, limit)
     if #cands == 0 and not eqId then cands = self:Candidates(def, spec, level, limit or 40, true) end
     -- Main hand: a one-hander is worth it only with a second one; when the best
     -- two-hander beats the best pair, the one-handers are left out.
-    if key == "mainhand" and level >= self.DUAL_WIELD_LEVEL then
+    if key == "mainhand" and level >= self.DUAL_WIELD_LEVEL and not self:DualWield(spec) then
       local best2h, best1h, ohBest
       for _, c in ipairs(cands) do
         if c.rec.slot == "twohand" then best2h = best2h or c else best1h = best1h or c end
@@ -926,6 +967,8 @@ function G:SlotList(key, mode, spec, limit)
     -- gives you now (enchant too), so better items are always above it.
     for _, e in ipairs(list) do e.value = (e.wearing and eqScore) or e.pick.score end
     table.sort(list, function(a, b)
+      local ab, bb = a.pick.bis or 1e9, b.pick.bis or 1e9
+      if ab ~= bb then return ab < bb end
       if a.value ~= b.value then return a.value > b.value end
       return a.pick.rec.id < b.pick.rec.id
     end)

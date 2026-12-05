@@ -32,7 +32,7 @@ do
   end
 end
 -- Required level and item level from the client's item table (ItemSearchName).
-local req, ilvl = {}, {}
+local req, ilvl, qual = {}, {}, {}
 do
   local fh = assert(io.open(ISN))
   local head = fh:read("*l")
@@ -43,6 +43,7 @@ do
       local f = {}
       for v in (rest .. ","):gmatch("([^,]*),") do f[#f + 1] = v end
       req[tonumber(id)] = tonumber(f[6]) or 0
+      qual[tonumber(id)] = tonumber(f[1])
       ilvl[tonumber(id)] = tonumber(f[10]) or 0
     end
   end
@@ -66,7 +67,8 @@ local function usable(id)
   if not d or not d.equippable then return nil end
   local slot = SLOT[d.inventoryType or 0]
   if not slot then return nil end
-  if (d.q or 0) < 2 or type(d.name) ~= "string" or d.name == "" or d.name:find("^Monster %-") then return nil end
+  local q = d.q or qual[id] or 0
+  if q < 2 or type(d.name) ~= "string" or d.name == "" or d.name:find("^Monster %-") then return nil end
   if type(d.classes) == "table" then
     local ok = false
     for _, c in ipairs(d.classes) do if c == 3 then ok = true end end
@@ -185,7 +187,11 @@ for k, v in pairs(AllTheThings) do
 end
 
 local PROF = {[164] = "Blacksmithing", [165] = "Leatherworking", [197] = "Tailoring", [202] = "Engineering",
-  [171] = "Alchemy", [333] = "Enchanting"}
+  [171] = "Alchemy", [333] = "Enchanting",
+  -- specialisations: their profession
+  [9787] = "Blacksmithing", [9788] = "Blacksmithing", [17039] = "Blacksmithing", [17040] = "Blacksmithing",
+  [17041] = "Blacksmithing", [10656] = "Leatherworking", [10658] = "Leatherworking", [10660] = "Leatherworking",
+  [20219] = "Engineering", [20222] = "Engineering"}
 local ids = {}
 for id in pairs(found) do ids[#ids + 1] = id end
 table.sort(ids)
@@ -234,7 +240,7 @@ for _, id in ipairs(ids) do
     for _, x in ipairs(found[id]) do if not x.raid then allRaid = false end end
     if #src > 0 then
       local line = string.format("{id=%d,n=%q,slot=%q,kind=%q,req=%d,lvl=%d,il=%d,q=%d,st={},forever=true,%ssrc={%s}},",
-        id, d.name, slot, kind or "", r, lvl, il, d.q, allRaid and "raid=true," or "", table.concat(src, ","))
+        id, d.name, slot, kind or "", r, lvl, il, d.q or qual[id] or 2, allRaid and "raid=true," or "", table.concat(src, ","))
       fh:write(line, "\n")
       n = n + 1
       byslot[slot] = (byslot[slot] or 0) + 1

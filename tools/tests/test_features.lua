@@ -1271,7 +1271,7 @@ try("gear: Forever's own items, no staves, two-handers first", function()
     if def.key == "offhand" then return {{rec = rec(5, "onehand"), score = 40}} end
     return {{rec = rec(1, "twohand"), score = 100}, {rec = rec(2, "onehand"), score = 50}, {rec = rec(3, "twohand"), score = 80}}
   end
-  local list = G:SlotList("mainhand", "now", "SV")
+  local list = G:SlotList("mainhand", "now", "MM")
   local ids = {}
   for i, e in ipairs(list) do ids[i] = e.pick.rec.id end
   ok(table.concat(ids, ",") == "1,3", "two-hander beats the pair: only two-handers (" .. table.concat(ids, ",") .. ")")
@@ -1279,9 +1279,41 @@ try("gear: Forever's own items, no staves, two-handers first", function()
     if def.key == "offhand" then return {{rec = rec(5, "onehand"), score = 60}} end
     return {{rec = rec(1, "twohand"), score = 100}, {rec = rec(2, "onehand"), score = 50}}
   end
-  list = G:SlotList("mainhand", "now", "SV")
+  list = G:SlotList("mainhand", "now", "MM")
   ok(#list == 2, "the pair beats the two-hander: one-handers stay")
   G.Candidates, G.Equipped = oldC, oldEq
+end)
+
+try("gear: BiS lists lead each slot", function()
+  local G = PSS.Gear
+  ok(PSS.GearBiS and PSS.GearBiS.SV.dual and not PSS.GearBiS.MM.dual, "Survival's BiS is two one-handers")
+  ok(G:Get(1728) and G:Get(1728).slot == "mainhand" and G:Get(18392) and G:Get(18392).slot == "offhand",
+    "Teebu's Blazing Longsword and Distracting Dagger are in the data")
+  ok(G:Get(272106) and G:Get(272106).fac == "H" and G:Get(271956).fac == "A", "one-faction BiS items carry their faction")
+  ok(G:BisRank("SV", "mainhand", 1728) == 1 and G:BisRank("BM", "mainhand", 250619) == 1, "rank 1: Teebu's (SV), Legionite Glaive (BM)")
+  ok(G:BisRank("SV", "finger2", 272408) == 2, "both ring slots share one list")
+  -- Real ranking: the BiS items first in their order, even with lower numbers.
+  local oldAllowed, oldStats = G.Allowed, G.Stats
+  G.Allowed = function() return true end
+  G.Stats = function(_, id) return {str = (id == 1728 or id == 6622) and 1 or 999} end
+  local c = G:Candidates(G:SlotDef("mainhand"), "SV", 60, 5)
+  ok(c[1] and c[1].rec.id == 1728 and c[2].rec.id == 6622, "Survival main hand: Teebu's, then Sword of Zeal, above higher numbers")
+  G.Allowed, G.Stats = oldAllowed, oldStats
+  -- Survival plan: two one-handers even when a two-hander scores higher.
+  local oldCand = G.Candidates
+  local function rec(id, slot) return {id = id, lvl = 60, slot = slot} end
+  G.Equipped = function() return nil end
+  G.Candidates = function(_, d)
+    if d.key == "offhand" then return {{rec = rec(18392, "offhand"), score = 10, bis = 1}} end
+    if d.key == "mainhand" then return {{rec = rec(1728, "mainhand"), score = 20, bis = 1}, {rec = rec(7, "twohand"), score = 500}} end
+    return {}
+  end
+  local mh = G:SlotList("mainhand", "now", "SV")
+  ok(mh[1] and mh[1].pick.rec.id == 1728 and #mh == 2, "Survival main hand: the BiS one-hander first, the two-hander kept below")
+  ok(mh[1].better, "a BiS item counts as an upgrade even when the numbers say less")
+  local bm = G:SlotList("mainhand", "now", "BM")
+  ok(bm[1] and bm[1].pick.rec.id == 7 and #bm == 1, "Beast Mastery (one weapon): the two-hander, no one-handers")
+  G.Candidates, G.Equipped = oldCand, oldEq
 end)
 
 try("gear: content not in Forever yet is not offered", function()

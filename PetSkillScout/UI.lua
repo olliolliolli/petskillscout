@@ -3564,6 +3564,11 @@ local function GearFillRow(row, e, st, mode)
   -- Gain over what you wear, in percent (an empty slot: "new").
   if e.wearing then
     row.gain:SetText(L("gearWearing")); row.gain:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+  elseif e.pick.bis then
+    -- On the BiS list: its place there (and the gain when it is one).
+    local t = "BiS " .. e.pick.bis
+    if e.gain and e.gain > 0 then t = t .. string.format("  %+.1f%%", e.gain) end
+    row.gain:SetText(t); row.gain:SetTextColor(1, 0.82, 0)
   elseif e.gain then
     row.gain:SetText(string.format("%+.1f%%", e.gain))
     local cc = e.gain > 0 and C.green or C.red
