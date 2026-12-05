@@ -1190,6 +1190,32 @@ try("theme animations: off by default, the header button turns them on", functio
   UI:ApplyTheme()
 end)
 
+-- Gear spec follows the talents; Survival values its melee weapon -----------
+try("gear spec from talents, survival melee", function()
+  local G = PSS.Gear
+  local SI = C_SpecializationInfo
+  local oldInfo = SI.GetSpecializationInfo
+  local pts = {0, 5, 31}
+  SI.GetSpecializationInfo = function(i) return 250 + i, "Tree" .. i, "", 0, "DAMAGER", 2, pts[i] end
+  PetSkillScoutDB.gearSpec, PetSkillScoutDB.gearSpecTalent = "MM", nil
+  G:ForgetTalents()
+  ok(G:Spec() == "SV", "31 points in Survival: gear spec SV (" .. tostring(G:Spec()) .. ")")
+  G:SetSpec("MM")
+  ok(G:Spec() == "MM", "a spec picked by hand stays")
+  pts = {31, 20, 0}; MOCK.Fire("CHARACTER_POINTS_CHANGED")
+  ok(G:Spec() == "BM", "new talents: the gear spec follows them")
+  pts = {0, 0, 3}; G:ForgetTalents(); PetSkillScoutDB.gearSpec, PetSkillScoutDB.gearSpecTalent = "MM", nil
+  ok(G:Spec() == "MM", "under 5 points: no guess")
+  -- Survival: a high-damage polearm beats an agility stick; BM/MM: the other way.
+  local spear = {speed = 3.6, dps = 53.9, agi = 10}
+  local stick = {speed = 2.0, dps = 40, agi = 25}
+  ok(G:Score(spear, "twohand", "SV") > G:Score(stick, "twohand", "SV"), "Survival: the melee weapon's damage counts")
+  ok(G:Score(stick, "twohand", "MM") > G:Score(spear, "twohand", "MM"), "Marksmanship: agility counts more than melee damage")
+  ok(G.WEIGHTS.SV.map > G.WEIGHTS.MM.map and G.WEIGHTS.SV.str > G.WEIGHTS.MM.str, "Survival values melee attack power and strength")
+  SI.GetSpecializationInfo = oldInfo; G:ForgetTalents()
+  PetSkillScoutDB.gearSpec, PetSkillScoutDB.gearSpecTalent = nil, nil
+end)
+
 try("gear: content not in Forever yet is not offered", function()
   local G = PSS.Gear
   local rec

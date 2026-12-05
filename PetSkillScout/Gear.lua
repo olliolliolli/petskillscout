@@ -35,13 +35,17 @@ G.WEIGHTS = {
     str = 0.1, armor = 0.01, mp5 = 1.5, res = 0.05},
   BM = {agi = 2.5, ap = 1.05, rap = 1.0, map = 0.1, crit = 24, hit = 22, haste = 15, int = 0.6, spi = 0.15, sta = 0.4,
     str = 0.1, armor = 0.01, mp5 = 2.0, res = 0.05},
-  SV = {agi = 2.8, ap = 1.0, rap = 1.0, map = 0.25, crit = 26, hit = 22, haste = 15, int = 0.5, spi = 0.15, sta = 0.4,
-    str = 0.15, armor = 0.01, mp5 = 1.5, res = 0.05},
+  -- Survival on Forever fights in melee a good part of the time (Raptor Strike,
+  -- Mongoose Bite, Strider Kick, auto attack: about 40 % of its damage in the
+  -- sims, December 2026): melee attack power and strength count, agility twice.
+  SV = {agi = 3.2, ap = 1.6, rap = 1.0, map = 0.7, crit = 26, hit = 22, haste = 15, int = 0.5, spi = 0.15, sta = 0.4,
+    str = 0.6, armor = 0.01, mp5 = 1.5, res = 0.05},
 }
 -- A change under 0.5 % of the equipped item's value is no change.
 G.MIN_UPGRADE = 0.005
--- Hunters fight at range: melee weapon damage counts for little.
-G.RANGED_DPS, G.MELEE_DPS = 14, {MM = 1.2, BM = 1.2, SV = 2.0}
+-- BM and MM fight at range: their melee weapon damage counts for little.
+-- Survival's melee weapon makes its auto attack and melee strikes.
+G.RANGED_DPS, G.MELEE_DPS = 14, {MM = 1.2, BM = 1.2, SV = 10}
 
 -- Slots shown in the tab, with the inventory slot of each.
 G.SLOTS = {
@@ -183,7 +187,33 @@ function G:Get(id) Index(); return byId[id] end
 
 -- Settings -----------------------------------------------------------------
 local function DB() return PetSkillScoutDB or {} end
+-- Talent tree with the most points (hunter trees: 1 Beast Mastery,
+-- 2 Marksmanship, 3 Survival); nil below 5 points or on a tie. Cached until
+-- the talents change.
+local SPEC_BY_TAB = {"BM", "MM", "SV"}
+local talentSpec
+function G:TalentSpec()
+  if talentSpec ~= nil then return talentSpec or nil end
+  talentSpec = false
+  local SI = C_SpecializationInfo
+  if not (SI and SI.GetSpecializationInfo) then return nil end
+  local best, bestN, tie = nil, 0, false
+  for i = 1, 3 do
+    local n = tonumber(Plain((select(7, Call(SI.GetSpecializationInfo, i))))) or 0
+    if n > bestN then best, bestN, tie = SPEC_BY_TAB[i], n, false
+    elseif n == bestN and n > 0 then tie = true end
+  end
+  if best and not tie and bestN >= 5 then talentSpec = best end
+  return talentSpec or nil
+end
+function G:ForgetTalents() talentSpec = nil end
 function G:Spec()
+  -- New talents: the gear spec follows them (a hand-picked one stays until then).
+  local t = self:TalentSpec()
+  if t and PetSkillScoutDB and PetSkillScoutDB.gearSpecTalent ~= t then
+    PetSkillScoutDB.gearSpecTalent = t
+    PetSkillScoutDB.gearSpec = t
+  end
   local s = DB().gearSpec
   if s == "BM" or s == "MM" or s == "SV" then return s end
   return "MM"
@@ -545,9 +575,11 @@ end
 local aimEv = CreateFrame("Frame")
 for _, e in ipairs({"PLAYER_ENTERING_WORLD", "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE",
     "CHARACTER_POINTS_CHANGED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED"}) do pcall(aimEv.RegisterEvent, aimEv, e) end
-aimEv:SetScript("OnEvent", function()
+aimEv:SetScript("OnEvent", function(_, event)
   aimPct = nil
+  G:ForgetTalents()
   if PSS.GearCompare and PSS.GearCompare.Reset then PSS.GearCompare:Reset() end
+  if event ~= "PLAYER_ENTERING_WORLD" and G.Redraw then pcall(G.Redraw) end
 end)
 
 function G:Score(st, slot, spec)
