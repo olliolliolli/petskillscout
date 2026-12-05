@@ -32,14 +32,17 @@ do
   end
 end
 -- Required level and item level from the client's item table (ItemSearchName).
-local req, ilvl, qual = {}, {}, {}
+local req, ilvl, qual, iname = {}, {}, {}, {}
 do
   local fh = assert(io.open(ISN))
   local head = fh:read("*l")
   for l in fh:lines() do
     -- ID,"Name",Quality,Expansion,MinFaction,MinRep,AllowableClass,RequiredLevel,...,ItemLevel,...
-    local id, rest = l:match("^(%d+),\"[^\"]*\",(.*)$")
+    -- The name is quoted only when it has spaces or commas.
+    local id, nm, rest = l:match("^(%d+),\"([^\"]*)\",(.*)$")
+    if not id then id, nm, rest = l:match("^(%d+),([^,\"]*),(.*)$") end
     if id then
+      iname[tonumber(id)] = nm
       local f = {}
       for v in (rest .. ","):gmatch("([^,]*),") do f[#f + 1] = v end
       req[tonumber(id)] = tonumber(f[6]) or 0
@@ -51,6 +54,30 @@ do
 end
 
 local IDB = (_ and _.ItemDB) or ItemDB or (AllTheThings and AllTheThings.ItemDB) or {}
+-- Items ATT's item export lacks (older classic items it only names in its
+-- source files): class, slot and quality from the game's item tables.
+local ITEMCSV = ISN and ISN:gsub("ItemSearchName", "Item")
+local CSV = {}
+do
+  local fh = ITEMCSV and io.open(ITEMCSV)
+  if fh then
+    fh:read("*l")
+    for l in fh:lines() do
+      -- ID,ClassID,SubclassID,Material,InventoryType,...
+      local id, cl, sc, _, inv = l:match("^(%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),")
+      if id then CSV[tonumber(id)] = {class = tonumber(cl), subclass = tonumber(sc), inventoryType = tonumber(inv)} end
+    end
+    fh:close()
+  end
+end
+local function ItemInfo(id)
+  local d = IDB[id]
+  if d then return d end
+  local c = CSV[id]
+  if not (c and iname[id] and (c.inventoryType or 0) > 0) then return nil end
+  return {class = c.class, subclass = c.subclass, inventoryType = c.inventoryType, equippable = 1,
+    name = iname[id], q = qual[id], iLvl = ilvl[id]}
+end
 -- Slot of an inventory type, as the Gear tab names it.
 local SLOT = {[1] = "head", [2] = "neck", [3] = "shoulder", [5] = "chest", [20] = "chest", [6] = "waist",
   [7] = "legs", [8] = "feet", [9] = "wrist", [10] = "hands", [11] = "finger", [12] = "trinket",
@@ -63,7 +90,7 @@ local WEAPON = {[0] = "axe", [1] = "axe", [2] = "bow", [3] = "gun", [6] = "polea
 local ARMOR = {[0] = true, [1] = true, [2] = true, [3] = true}
 
 local function usable(id)
-  local d = IDB[id]
+  local d = ItemInfo(id)
   if not d or not d.equippable then return nil end
   local slot = SLOT[d.inventoryType or 0]
   if not slot then return nil end
@@ -224,7 +251,7 @@ for _, id in ipairs(ids) do
         f = s.n and string.format("{t=\"q\",n=%q}", s.n) or "{t=\"q\"}"
       elseif s.t == "c" then
         local p = PROF[s.skill or 0]
-        if p then f = string.format("{t=\"c\",p=%q,s=%d}", p, tonumber(s.s) or 1) end
+        if p then f = tonumber(s.s) and string.format("{t=\"c\",p=%q,s=%d}", p, tonumber(s.s)) or string.format("{t=\"c\",p=%q}", p) end
       elseif s.t == "v" then
         f = string.format("{t=\"v\",n=%q}", s.n)
       elseif s.t == "w" then

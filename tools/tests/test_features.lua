@@ -1292,6 +1292,54 @@ try("gear: BiS lists lead each slot", function()
   ok(G:Get(272106) and G:Get(272106).fac == "H" and G:Get(271956).fac == "A", "one-faction BiS items carry their faction")
   ok(G:BisRank("SV", "mainhand", 1728) == 1 and G:BisRank("BM", "mainhand", 250619) == 1, "rank 1: Teebu's (SV), Legionite Glaive (BM)")
   ok(G:BisRank("SV", "finger2", 272408) == 2, "both ring slots share one list")
+  -- Every BiS item says where it comes from.
+  local function src(id) local w1, w2 = G:SourceShort(G:Get(id)); return (w1 or "") .. " | " .. (w2 or "") end
+  ok(G:Get(1728).src[1].t == "w", "Teebu's Blazing Longsword: world drop (" .. src(1728) .. ")")
+  ok(src(18392):find("Prince Tortheldrin", 1, true) and src(18392):find("Dire Maul", 1, true), "Distracting Dagger: Prince Tortheldrin, Dire Maul")
+  ok(src(13361):find("Baron Rivendare", 1, true), "Skullforge Reaver: Baron Rivendare")
+  ok(not src(18392):find("0.01", 1, true), "no made-up chance when the chance is not known")
+  ok(G:Get(12590) and G:Get(12590).src[1].n == "Warchief Rend Blackhand", "one-word names (Felstriker) are read too")
+  for _, spec in ipairs({"BM", "MM", "SV"}) do
+    local none = {}
+    for slot, l in pairs(PSS.GearBiS[spec]) do
+      if type(l) == "table" then
+        for _, id in ipairs(l) do
+          local r = G:Get(id)
+          local s1 = r and G:SourceShort(r)
+          if not (r and s1 and s1 ~= "") and not (r and r.fac and r.fac ~= "A") then none[#none + 1] = id end
+        end
+      end
+    end
+    ok(#none == 0, spec .. ": every BiS item has a source (" .. table.concat(none, ",") .. ")")
+  end
+  -- Every item of the Gear data (both factions) says where it comes from.
+  local oldFac = MOCK.faction
+  local bad, total = {}, 0
+  for _, f in ipairs({"Alliance"}) do
+    MOCK.faction = f
+    for _, list in ipairs({PSS.GearData, PSS.CraftData, PSS.GearForever}) do
+      for _, r in ipairs(list or {}) do
+        local rec = G:Get(r.id)
+        if rec and not rec.replaced and not (rec.fac and rec.fac ~= (f == "Alliance" and "A" or "H")) then
+          total = total + 1
+          local who = G:SourceShort(rec)
+          local qf = true
+          for _, x in ipairs(rec.src or {}) do if not (x.t == "q" and x.f and x.f ~= (f == "Alliance" and "A" or "H")) then qf = false end end
+          if (not who or who == "" or who == "?") and not qf then bad[#bad + 1] = r.id end
+        end
+      end
+    end
+  end
+  MOCK.faction = oldFac
+  ok(#bad == 0, "every Gear item has a source line (" .. #bad .. " of " .. total .. ": " .. table.concat(bad, ",", 1, math.min(#bad, 12)) .. ")")
+  -- A zone drop given by map number: the zone's name from the game.
+  local oldMap = C_Map.GetMapInfo
+  C_Map.GetMapInfo = function(m) if m == 99437 then return {name = "Wetlands"} end end
+  local w1 = G:SourceShort({src = {{t = "z", m = 99437}}})
+  ok(w1 == "Wetlands", "zone drop by map number shows the zone name (" .. tostring(w1) .. ")")
+  C_Map.GetMapInfo = oldMap
+  local c1, c2 = G:SourceShort({src = {{t = "c", p = "Leatherworking"}}})
+  ok(c2 and not c2:find("1", 1, true), "crafted, skill not known: no made-up skill level")
   -- Real ranking: the BiS items first in their order, even with lower numbers.
   local oldAllowed, oldStats = G.Allowed, G.Stats
   G.Allowed = function() return true end

@@ -115,6 +115,14 @@ local function AddQuestRewards()
       for _, id in ipairs(r.i) do
         local it = items[id]
         local inv = it and INV[it.inv]
+        -- The same reward from the other faction's quest: one more source.
+        local have = byId[id]
+        if have and have.questReward then
+          local dup = false
+          for _, x in ipairs(have.src) do if x.t == "q" and x.n == r.n and x.f == r.s then dup = true end end
+          if not dup then table.insert(have.src, {t = "q", n = r.n, f = r.s, id = qid}) end
+          if have.fac and r.s ~= have.fac then have.fac = nil end
+        end
         -- Only items ATT describes (name, item level) and that are not
         -- encrypted in the game; they arrive with the data updates.
         if inv and not byId[id] and not (otherItem[id] and not hunterItem[id]) and (it.q or 0) >= 2 and type(it.n) == "string" and it.n ~= "" and it.il then
@@ -123,7 +131,7 @@ local function AddQuestRewards()
           if ok then
             local lvl = math.max(r.l or 1, from or 0)
             local rec = {id = id, n = it.n, slot = inv[1], q = it.q, lvl = lvl, req = lvl, st = {}, fac = r.s,
-              src = {{t = "q", n = r.n, f = r.s}}, forever = true,
+              src = {{t = "q", n = r.n, f = r.s, id = qid}}, forever = true, questReward = true,
               -- Quests of a raid (QuestDB d=2): only with raids included.
               raid = r.d == 2 or nil}
             byId[id] = rec
@@ -155,7 +163,7 @@ local function Index()
   for id, it in pairs(B.items or {}) do
     if not byId[id] and it.slot then
       local rec = {id = id, n = it.n, slot = it.slot, kind = it.kind, lvl = it.lvl, req = it.lvl, q = it.q, st = {},
-        forever = true, pvp = it.pvp, src = {{t = "b"}}}
+        forever = true, pvp = it.pvp, src = it.src or {{t = "b"}}}
       byId[id] = rec
       bySlot[rec.slot] = bySlot[rec.slot] or {}
       table.insert(bySlot[rec.slot], rec)
@@ -636,13 +644,15 @@ end
 -- Availability ----------------------------------------------------------------
 -- Sources this character can use: quests of the other faction are dropped,
 -- raid-only / PvP items only with the options on.
-function G:Sources(rec)
+-- crafts: also crafted items of professions you do not have (BiS items:
+-- someone can make it for you; the source line says who).
+function G:Sources(rec, crafts)
   local fac = Faction()
   local out = {}
   for _, s in ipairs(rec.src or {}) do
     if s.t == "c" then
       -- Crafted: only for your own professions (also when the skill is still too low).
-      if self:ProfSkill(s.p) then table.insert(out, s) end
+      if crafts or self:ProfSkill(s.p) then table.insert(out, s) end
     elseif not (s.t == "q" and s.f and fac and s.f ~= fac) then
       table.insert(out, s)
     end
@@ -777,7 +787,7 @@ function G:Allowed(rec, maxLevel, relaxed)
   if rec.fac and fac and rec.fac ~= fac then return false end
   if not self:IncludeRaids() and self:IsRaid(rec) then return false end
   if rec.pvp and not self:IncludePvp() then return false end
-  if #self:Sources(rec) == 0 then return false end
+  if #self:Sources(rec, relaxed) == 0 then return false end
   return relaxed or self:IncludeRare() or self:Practical(rec)
 end
 
@@ -1159,10 +1169,37 @@ function G:QuestFor(rec)
   return best, r, tonumber(total)
 end
 
+-- Zone name of a uiMapID, from the game (cached).
+local mapNames = {}
+function G:MapName(m)
+  m = tonumber(m)
+  if not m then return nil end
+  if mapNames[m] == nil then
+    local info = C_Map and C_Map.GetMapInfo and Call(C_Map.GetMapInfo, m)
+    mapNames[m] = (type(info) == "table" and Plain(info.name)) or false
+  end
+  return mapNames[m] or nil
+end
+-- Quest of a source: our name, else the game's title, else "Quest".
+function G:QuestName(s)
+  if s.n then return s.n end
+  local t = s.id and C_QuestLog and C_QuestLog.GetTitleForQuestID and Plain(Call(C_QuestLog.GetTitleForQuestID, s.id))
+  if type(t) == "string" and t ~= "" then return t end
+  local W = PSS.QuestWorth
+  t = s.id and W and W.Title and Plain(Call(W.Title, W, s.id))
+  if type(t) == "string" and t ~= "" then return t end
+  return L("gearKindQuest")
+end
+-- "text  ·  chance" only when the chance is known.
+local function WithChance(self, text, c)
+  if c == nil then return text end
+  return text .. "  ·  " .. self:Chance(c)
+end
+
 function G:SourceShort(rec)
-  local s = self:Sources(rec)[1]
+  local s = self:Sources(rec, true)[1]
   if not s then return nil end
-  local more = #self:Sources(rec) - 1
+  local more = #self:Sources(rec, true) - 1
   local tail = more > 0 and ("  ·  " .. string.format(L("gearMore"), more)) or ""
   local rep = ""
   if rec.rep then
@@ -1171,19 +1208,22 @@ function G:SourceShort(rec)
   end
   if s.t == "d" then
     local who = s.n .. ((s.r == 2 or s.r == 4) and (" (" .. L("gearRare") .. ")") or "")
-    local where = s.i or s.z or (s.l and string.format(L("gearLevelN"), s.l)) or ""
+    local where = s.i or s.z or self:MapName(s.m) or (s.l and string.format(L("gearLevelN"), s.l)) or ""
     local chance = s.c and ("  ·  " .. self:Chance(s.c)) or ""
     return who, L("gearKindDrop") .. (where ~= "" and ("  ·  " .. where) or "") .. chance .. tail
   elseif s.t == "w" then
-    return L("gearKindWorld"), self:Chance(s.c) .. tail
+    return L("gearKindWorld"), (s.c and self:Chance(s.c) or "") .. tail
   elseif s.t == "z" then
-    return s.z or "?", L("gearKindZone") .. tail
+    return s.z or self:MapName(s.m) or "?", L("gearKindZone") .. tail
   elseif s.t == "q" then
     local where = s.z and ("  ·  " .. s.z) or ""
-    return s.n, L("gearKindQuest") .. where .. rep .. tail
+    return self:QuestName(s), L("gearKindQuest") .. where .. rep .. tail
   elseif s.t == "v" then
     local hol = rec.vendor and rec.vendor.hol and ("  ·  " .. L("gearSeasonal")) or ""
     return s.n, L("gearKindVendor") .. (s.i and ("  ·  " .. s.i) or "") .. rep .. hol .. tail
+  elseif s.t == "c" and not s.s then
+    -- Crafted, the skill it needs not known.
+    return self:ProfName(s.p), L("gearKindCraft") .. tail
   elseif s.t == "c" then
     local have = self:ProfSkill(s.p) or 0
     local need = tonumber(s.s) or 1
@@ -1219,27 +1259,33 @@ function G:SourceLines(rec)
     table.insert(lines, string.format(L("gearRep"), self:RepName(rec.rep),
       rank and rank ~= ("gearRepRank" .. rec.rr) and rank or ""))
   end
-  for _, s in ipairs(self:Sources(rec)) do
+  for _, s in ipairs(self:Sources(rec, true)) do
     if s.t == "d" then
-      local where = s.i or s.z or (s.l and string.format(L("gearLevelN"), s.l)) or "?"
+      local where = s.i or s.z or self:MapName(s.m) or (s.l and string.format(L("gearLevelN"), s.l)) or "?"
       local who = s.n .. ((s.r == 2 or s.r == 4) and (" (" .. L("gearRare") .. ")") or "")
-      table.insert(lines, string.format(L("gearSrcDrop"), who, where, self:Chance(s.c)))
+      local line = string.format(L("gearSrcDrop"), who, where, s.c and self:Chance(s.c) or "")
+      if not s.c then line = line:gsub("%s*·%s*$", "") end
+      table.insert(lines, line)
     elseif s.t == "w" then
       if s.l1 then
         table.insert(lines, string.format(L("gearSrcWorld"), s.l1, s.l2 or s.l1, self:Chance(s.c)))
       else
-        table.insert(lines, string.format(L("gearSrcRareWorld"), self:Chance(s.c)))
+        local line = string.format(L("gearSrcRareWorld"), s.c and self:Chance(s.c) or "")
+        if not s.c then line = line:gsub("%s*·%s*$", "") end
+        table.insert(lines, line)
       end
     elseif s.t == "z" then
-      table.insert(lines, string.format(L("gearSrcZone"), s.z or "?"))
+      table.insert(lines, string.format(L("gearSrcZone"), s.z or self:MapName(s.m) or "?"))
     elseif s.t == "q" then
       if s.l then
-        table.insert(lines, string.format(L("gearSrcQuest"), s.n, s.l, s.z and (", " .. s.z) or ""))
+        table.insert(lines, string.format(L("gearSrcQuest"), self:QuestName(s), s.l, s.z and (", " .. s.z) or ""))
       else
-        table.insert(lines, string.format(L("gearSrcQuestShort"), s.n))
+        table.insert(lines, string.format(L("gearSrcQuestShort"), self:QuestName(s)))
       end
     elseif s.t == "v" then
       table.insert(lines, string.format(L("gearSrcVendor"), s.n .. (s.i and (" (" .. s.i .. ")") or "")))
+    elseif s.t == "c" and not s.s then
+      table.insert(lines, L("gearKindCraft") .. ": " .. self:ProfName(s.p))
     elseif s.t == "c" then
       local have = self:ProfSkill(s.p) or 0
       table.insert(lines, string.format(L("gearSrcCraft"), self:ProfName(s.p), tonumber(s.s) or 1, have))
