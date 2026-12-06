@@ -40,7 +40,10 @@ function RL:Spots()
 end
 
 -- Adds a point to a rare; returns true when it is new.
-function RL:AddSpot(id, npc, m, x, y, n, who)
+-- seen = who saw the rare there themselves (your own sighting or a live
+-- "seen" message); a point passed on by the relay is only a copy - it never
+-- confirms a spot (that needs two players who saw it).
+function RL:AddSpot(id, npc, m, x, y, n, who, seen)
   if not (id and m and x and y) then return false end
   local list = self:Spots()[id] or {}
   self:Spots()[id] = list
@@ -48,12 +51,21 @@ function RL:AddSpot(id, npc, m, x, y, n, who)
   for _, p in ipairs(list) do
     if p.m == m and math.abs(p.x - x) <= NEAR and math.abs(p.y - y) <= NEAR then
       p.n = math.max(p.n or 1, n or 1)
-      if who and who ~= p.by then p.c = true end -- seen by two players: confirmed
+      if seen and who then
+        if not p.byseen then p.by, p.byseen = who, true   -- first one who saw it here
+        elseif who ~= p.by then p.c = true end              -- a second one: confirmed
+      end
       return false
     end
   end
-  if #list >= MAX_SPOTS then table.remove(list, 1) end
-  list[#list + 1] = {m = m, x = x, y = y, n = n or 1, t = Now(), by = who}
+  if #list >= MAX_SPOTS then
+    -- Full: the oldest unconfirmed copy goes (never a confirmed or built-in point).
+    local drop
+    for i, p in ipairs(list) do if not p.c and p.by ~= "~data" then drop = i break end end
+    if not drop then return false end
+    table.remove(list, drop)
+  end
+  list[#list + 1] = {m = m, x = x, y = y, n = n or 1, t = Now(), by = who, byseen = seen or nil}
   return true
 end
 
@@ -63,7 +75,7 @@ function RL:Collect()
   for _, src in ipairs({d.rareSeen or {}, d.rareShared or {}}) do
     for id, rec in pairs(src) do
       if type(rec) == "table" then
-        self:AddSpot(id, nil, tonumber(rec.mapID), Coord(rec.x), Coord(rec.y), 1, rec.who)
+        self:AddSpot(id, nil, tonumber(rec.mapID), Coord(rec.x), Coord(rec.y), 1, rec.who or "~me", true)
       end
     end
   end
@@ -81,7 +93,7 @@ local function Oldest(keys)
   end)
 end
 
-function RL:Answer(force)
+function RL:Answer(force, to)
   if not self:Enabled() then return 0 end
   local S = PSS.Sync
   if not (S and S.SendAll) then return 0 end
@@ -98,7 +110,7 @@ function RL:Answer(force)
   Oldest(vend)
   for i = 1, math.min(BATCH, #vend) do
     local v = vend[i]
-    local name = tostring(v.rec.n or "?"):gsub(SEP, ""):sub(1, 40)
+    local name = PSS.Cut(tostring(v.rec.n or "?"):gsub(SEP, ""), 40)
     msgs[#msgs + 1] = {v.k, table.concat({"V", tostring(v.npc), tostring(v.rec.m), string.format("%.1f", v.rec.x),
       string.format("%.1f", v.rec.y), v.rec.k or "", name}, SEP)}
   end
@@ -120,7 +132,8 @@ function RL:Answer(force)
     for _, m in ipairs(msgs) do
       if #m[2] <= 250 then
         sentAt[m[1]] = Clock()
-        S:SendAll(m[2], true)
+        -- Only to who asked; everyone asks for themselves.
+        if to and S.SendTo then S:SendTo(m[2], to) else S:SendAll(m[2], true) end
         self.stats.sent = self.stats.sent + 1
       end
     end
@@ -143,16 +156,16 @@ local function OnSpot(parts, who)
     for _, e in ipairs(R.entries) do if tostring(e.id) == id then known = true break end end
     if not known then return end
   end
-  if RL:AddSpot(id, tonumber(npc), m, x, y, tonumber(n), who) then RL.stats.got = RL.stats.got + 1 end
+  if RL:AddSpot(id, tonumber(npc), m, x, y, tonumber(n), who, false) then RL.stats.got = RL.stats.got + 1 end
 end
 
 if PSS.Sync then
   PSS.Sync.handlers.X = OnSpot
   -- "P" (what do you know?) is answered by QuestLearn for quests; answer the rest too.
   local prev = PSS.Sync.handlers.P
-  PSS.Sync.handlers.P = function(...)
-    if prev then pcall(prev, ...) end
-    pcall(RL.Answer, RL)
+  PSS.Sync.handlers.P = function(parts, who, channel, sender)
+    if prev then pcall(prev, parts, who, channel, sender) end
+    pcall(RL.Answer, RL, false, sender)
   end
 end
 
@@ -187,10 +200,63 @@ function RL:Seed()
   d.learnedSeed = PSS.version
   return n
 end
+-- Once (3.7.230): saved data from older versions repaired - names cut in the
+-- middle of a letter, the list of earlier quests that grew without a limit
+-- (65 % of the file), rare spots "confirmed" only by being passed on.
+RL.REPAIR = 1
+function RL:Repair()
+  local d = DB()
+  if not d or (d.netRepair or 0) >= self.REPAIR then return 0 end
+  local Cut, fixed = PSS.Cut, 0
+  local function fixKeys(t)
+    if type(t) ~= "table" then return end
+    local moves = {}
+    for k, v in pairs(t) do
+      if type(k) == "string" then
+        local nk = Cut(k)
+        if nk ~= k then moves[#moves + 1] = {k, nk, v} end
+      end
+    end
+    for _, m in ipairs(moves) do
+      t[m[1]] = nil
+      if m[2] ~= "" and t[m[2]] == nil then t[m[2]] = m[3] end
+      fixed = fixed + 1
+    end
+  end
+  fixKeys(d.peers)
+  fixKeys(d.myNetNames)
+  local me = UnitName and UnitName("player")
+  for _, rec in pairs(d.questObs or {}) do
+    if type(rec) == "table" then
+      fixKeys(rec.r)
+      fixKeys(rec.pre)
+      if type(rec.n) == "string" then rec.n = Cut(rec.n) end
+      if type(rec.gn) == "string" then rec.gn = Cut(rec.gn) end
+      if type(rec.pre) == "table" then
+        local keep, n = {}, 0
+        if me and rec.pre[me] then keep[me] = rec.pre[me]; n = 1 end
+        for who, v in pairs(rec.pre) do
+          if n >= 8 then break end
+          if keep[who] == nil then keep[who] = v; n = n + 1 end
+        end
+        rec.pre = keep
+      end
+    end
+  end
+  for _, list in pairs(d.rareSpots or {}) do
+    if type(list) == "table" then
+      for _, p in ipairs(list) do
+        if p.c and p.by ~= "~data" and not p.byseen then p.c = nil end
+      end
+    end
+  end
+  d.netRepair = self.REPAIR
+  return fixed
+end
 do
   local f = CreateFrame("Frame")
   f:RegisterEvent("PLAYER_LOGIN")
-  f:SetScript("OnEvent", function() pcall(RL.Seed, RL) end)
+  f:SetScript("OnEvent", function() pcall(RL.Repair, RL); pcall(RL.Seed, RL) end)
 end
 
 -- Ask again now and then: other hunters may have come from other realms.

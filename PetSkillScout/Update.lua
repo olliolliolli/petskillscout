@@ -63,6 +63,23 @@ function U.Broadcast()
   if g then Send(g) end
 end
 
+-- A version another client claims: only a plausible next one (the same major
+-- version a minor step ahead at most, or the next major's first releases).
+-- "3.999" or "9.0" is made up - it would nag everyone about an update for ever.
+function U.Plausible(ver, my)
+  my = my or U.MyVersion()
+  if type(ver) ~= "string" or type(my) ~= "string" then return false end
+  local a, b, c = ver:match("^(%d+)%.(%d+)%.?(%d*)$")
+  local x, y, z = my:match("^(%d+)%.(%d+)%.?(%d*)$")
+  a, b, c, x, y, z = tonumber(a), tonumber(b), tonumber(c) or 0, tonumber(x), tonumber(y), tonumber(z) or 0
+  if not (a and b and x and y) then return false end
+  if a == x then
+    if b == y then return c <= z + 60 end
+    return b == y + 1 and c <= 60
+  end
+  return a == x + 1 and b <= 1 and c <= 60
+end
+
 local told = false
 local function Say(ver, my)
   PSS:Print(string.format(PSS:L("newVersion"), ver, my))
@@ -70,7 +87,7 @@ end
 -- One line per session, whoever noticed it first (this file or the network).
 function U.Notify(ver)
   local my = U.MyVersion()
-  if not (my and type(ver) == "string" and U.Newer(ver, my)) then return end
+  if not (my and type(ver) == "string" and U.Newer(ver, my) and U.Plausible(ver, my)) then return end
   if PetSkillScoutDB and (not PetSkillScoutDB.newerVersion or U.Newer(ver, PetSkillScoutDB.newerVersion)) then
     PetSkillScoutDB.newerVersion = ver
   end
@@ -83,9 +100,8 @@ function U.OnVersion(ver, sender, dist)
   local me = UnitName and Plain(UnitName("player"))
   local who = type(sender) == "string" and (sender:match("^([^%-]+)") or sender) or nil
   if not who or who == me then return end
-  -- More than one major version ahead: made up, ignored.
-  local maj, myMaj = tonumber(ver:match("^(%d+)")), tonumber(my:match("^(%d+)"))
-  if not (maj and myMaj) or maj > myMaj + 1 then return end
+  -- Made-up versions are ignored (U.Plausible).
+  if U.Newer(ver, my) and not U.Plausible(ver, my) then return end
   if U.Newer(ver, my) then
     U.Notify(ver)
   elseif U.Newer(my, ver) and (dist == "GUILD" or dist == "PARTY" or dist == "RAID" or dist == "INSTANCE_CHAT") then
@@ -96,7 +112,7 @@ end
 function U.Remind()
   local my, seen = U.MyVersion(), PetSkillScoutDB and PetSkillScoutDB.newerVersion
   if not (my and seen) then return end
-  if U.Newer(seen, my) then
+  if U.Newer(seen, my) and U.Plausible(seen, my) then
     if not told then told = true; Say(seen, my) end
   else
     PetSkillScoutDB.newerVersion = nil -- updated since

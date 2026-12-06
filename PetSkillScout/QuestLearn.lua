@@ -106,7 +106,9 @@ local function Prune(recs)
   local n, oldest, oldestID = 0, nil, nil
   for id, r in pairs(recs) do
     n = n + 1
-    if not oldest or (r.t or 0) < oldest then oldest, oldestID = r.t or 0, id end
+    -- Your own finds and the records shipped with the addon are never pushed
+    -- out (one player sending thousands of made-up quests cannot erase them).
+    if not (r.me or r.b) and (not oldest or (r.t or 0) < oldest) then oldest, oldestID = r.t or 0, id end
   end
   if n > MAX_RECORDS and oldestID then
     recs[oldestID] = nil
@@ -120,18 +122,30 @@ function QL:Add(id, data, who)
   if not id or id <= 0 or not DB() then return end
   local recs = self:Records()
   local rec = recs[id]
+  local isNew = false
   if not rec then
     rec = {r = {}, i = {}}
     recs[id] = rec
+    isNew = true
     Prune(recs)
   end
-  if data.n and data.n ~= "" then rec.n = tostring(data.n):sub(1, 80) end
-  if data.g then rec.g = data.g end
-  if data.gn and data.gn ~= "" then rec.gn = tostring(data.gn):sub(1, 40) end
-  if data.f then rec.f = data.f end
+  -- Title, giver and faction: from the first report, or from you (your own
+  -- client's words). Another player cannot rename a quest for everyone - nor
+  -- in another language.
+  local mine = who == Me() or who == "~data"
+  if data.n and data.n ~= "" and (mine or not rec.n) then rec.n = PSS.Cut(tostring(data.n), 80) end
+  if data.g and (mine or not rec.g) then rec.g = data.g end
+  if data.gn and data.gn ~= "" and (mine or not rec.gn) then rec.gn = PSS.Cut(tostring(data.gn), 40) end
+  if data.f and (mine or not rec.f) then rec.f = data.f end
+  -- The quests a reporter handed in before (their own, never passed on), for
+  -- a few reporters only.
   if data.pre and data.pre ~= "" then
     rec.pre = rec.pre or {}
-    rec.pre[who] = tostring(data.pre):gsub("[^%d,]", ""):sub(1, 40)
+    local n = 0
+    for _ in pairs(rec.pre) do n = n + 1 end
+    if rec.pre[who] or n < MAX_REPORTERS then
+      rec.pre[who] = tostring(data.pre):gsub("[^%d,]", ""):sub(1, 40)
+    end
   end
   if data.m and data.x and data.y then
     local reporters = 0
@@ -151,7 +165,7 @@ function QL:Add(id, data, who)
   -- Map pins use confirmed positions: rebuild the quest index.
   if PSS.QuestWorth and PSS.QuestWorth.Touch then PSS.QuestWorth:Touch(id) end
   if PSS.QuestPins and PSS.QuestPins.Refresh then PSS.QuestPins:Refresh() end
-  return rec
+  return rec, isNew
 end
 
 -- Reward items in the open quest window (choices and fixed rewards).
@@ -173,10 +187,11 @@ function QL:Message(id, rec)
   local p = self:Best(rec) or {}
   local items = table.concat(rec.i or {}, ",")
   local title = tostring(rec.n or ""):gsub(SEP, " ")
-  local pre = rec.pre and (rec.pre[Me()] or select(2, next(rec.pre))) or ""
+  -- Only your own handed-in quests: someone else's would be stored under
+  -- your name by everyone who gets it.
+  local pre = rec.pre and rec.pre[Me()] or ""
   local msg = table.concat({"O", id, rec.g or "", p.m or "", p.x or "", p.y or "", rec.f or "", items, title, pre}, SEP)
-  if #msg > 250 then msg = msg:sub(1, 250) end
-  return msg
+  return PSS.Cut(msg, 250)
 end
 
 -- Quests handed in lately (newest first), "id,id,id".
@@ -193,10 +208,17 @@ function QL:OnTurnedIn(id)
   while #d.questRecentDone > 3 do table.remove(d.questRecentDone) end
 end
 
-local function Share(id, rec)
+local function Share(id, rec, to)
   local S = PSS.Sync
   if not (S and S.Enabled and S.Enabled() and S.SendAll) then return end
-  S:SendAll(QL:Message(id, rec), true)
+  if to then S:SendTo(QL:Message(id, rec), to) else S:SendAll(QL:Message(id, rec), true) end
+end
+
+-- A quest you just found that our data lacked: one line in the network feed.
+local function FeedFind(id, rec)
+  local r = PSS.QuestDB and PSS.QuestDB[id]
+  if (r and r.m and r.x) or not PSS.NetFeed then return end
+  pcall(PSS.NetFeed.Add, PSS.NetFeed, "quest", Me(), rec.n, rec.gn, true, id)
 end
 
 -- Quest window at an NPC: record what the database lacks.
@@ -220,8 +242,11 @@ function QL:OnDetail()
   -- Context for quests that appear only after a condition: the quests you
   -- handed in last (newest first) and your level.
   data.pre = self:RecentDone()
-  local rec = self:Add(id, data, Me())
-  if rec then Share(id, rec) end
+  local rec, isNew = self:Add(id, data, Me())
+  if rec then
+    if isNew then FeedFind(id, rec) end
+    Share(id, rec)
+  end
   return rec
 end
 
@@ -232,8 +257,11 @@ function QL:OnComplete()
   if not id or id <= 0 then return end
   local items = RewardItems()
   if #items == 0 or not self:Wanted(id, items) then return end
-  local rec = self:Add(id, {n = Call(GetTitleText), i = items, f = Faction()}, Me())
-  if rec then Share(id, rec) end
+  local rec, isNew = self:Add(id, {n = Call(GetTitleText), i = items, f = Faction()}, Me())
+  if rec then
+    if isNew then FeedFind(id, rec) end
+    Share(id, rec)
+  end
 end
 
 -- Network ----------------------------------------------------------------------
@@ -263,7 +291,7 @@ end
 
 local lastAnswer = -1e9
 local sentAt = {}
-local function OnPull()
+local function OnPull(parts, who, channel, sender)
   if not QL:Enabled() then return end
   local now = GetTime and GetTime() or 0
   if now - lastAnswer < PULL_PAUSE then return end
@@ -280,7 +308,8 @@ local function OnPull()
     for i = 1, math.min(SHARE_BATCH, #list) do
       local id = list[i].id
       sentAt[id] = now
-      Share(id, QL:Records()[id])
+      -- Only to who asked (old versions: to everyone).
+      Share(id, QL:Records()[id], sender)
     end
   end
   if C_Timer and C_Timer.After then C_Timer.After(delay, send) else send() end

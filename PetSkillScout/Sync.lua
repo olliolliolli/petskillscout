@@ -30,11 +30,30 @@ end
 S.Register = Register
 
 -- Sending with a small token bucket so bursts never hit the server throttle.
-local queue, tokens, lastRefill = {}, 8, nil
+-- Two queues: live news (a rare seen / gone, hellos, the taming queue) goes
+-- before bulk data (quest records, relay answers), so it is never stuck
+-- behind a long answer.
+local queue, hiQueue, tokens, lastRefill = {}, {}, 8, nil
+S.queue, S.hiQueue = queue, hiQueue
+local LIVE = {S = true, K = true, H = true, Q = true}
+local RESULT = Enum and Enum.SendAddonMessageResult or {}
 local function RawSend(msg, dist, target)
   if dist == "WHISPER" and PSS.Net and PSS.Net.NoteWhisper and type(target) == "string" then PSS.Net:NoteWhisper(target) end
   local fn = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
-  if type(fn) == "function" then S:NoteSent(msg); pcall(fn, PREFIX, msg, dist, target) end
+  if type(fn) ~= "function" then return end
+  S:NoteSent(msg)
+  local ok, r = pcall(fn, PREFIX, msg, dist, target)
+  if not ok then return end
+  -- The game's own answer: a whisper target that is not online is dropped
+  -- for a while (no guessing from system chat lines); the server's throttle
+  -- holds our queue back a moment.
+  if type(r) == "number" then
+    if r == (RESULT.TargetOffline or 12) and dist == "WHISPER" and PSS.Net and PSS.Net.OnUnreachable then
+      pcall(PSS.Net.OnUnreachable, PSS.Net, target)
+    elseif r == (RESULT.AddonMessageThrottle or 3) then
+      tokens = math.min(tokens, -2)
+    end
+  end
 end
 local function Refill()
   local now = Now()
@@ -49,6 +68,13 @@ end
 -- messages there, and the queue would then be blocked about once a second.
 -- Receiving is not affected; the records go out again later (relay).
 local function InInstance()
+  -- The game's own switch for addon chat (instances, some fights).
+  local RA = C_RestrictedActions
+  local kind = Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
+  if RA and RA.IsAddOnRestrictionActive and kind then
+    local ok, on = pcall(RA.IsAddOnRestrictionActive, kind)
+    if ok and on == true then return true end
+  end
   if type(IsInInstance) ~= "function" then return false end
   local ok, inside = pcall(IsInInstance)
   if not ok or (PSS.IsSecret and PSS.IsSecret(inside)) then return false end
@@ -65,12 +91,22 @@ function S:Send(msg, dist, target)
   end
   if not Register() then return end
   Refill()
-  if tokens >= 1 and #queue == 0 then
+  local live = LIVE[msg:sub(1, 1)]
+  if tokens >= 1 and #queue == 0 and #hiQueue == 0 then
     tokens = tokens - 1
     RawSend(msg, dist, target)
-  elseif #queue < 120 then
+  elseif live and #hiQueue < 80 then
+    table.insert(hiQueue, {msg, dist, target})
+  elseif not live and #queue < 120 then
     table.insert(queue, {msg, dist, target})
   end
+end
+
+-- One message to one player (answers to "P" go only to who asked).
+function S:SendTo(msg, sender)
+  if type(sender) ~= "string" or sender == "" then return false end
+  self:Send(msg, "WHISPER", sender)
+  return true
 end
 
 -- Distributions for a broadcast. net = also send to the realm network.
@@ -128,7 +164,7 @@ end
 -- Ammo vendor learned: "V~npc~map~x~y~kinds~name".
 function S:BroadcastVendor(npc, rec)
   if not (Enabled() and npc and rec and rec.m and Register()) then return end
-  local name = tostring(rec.n or "?"):gsub(SEP, ""):sub(1, 40)
+  local name = PSS.Cut(tostring(rec.n or "?"):gsub(SEP, ""), 40)
   SendAll(table.concat({"V", tostring(npc), tostring(rec.m), string.format("%.1f", rec.x), string.format("%.1f", rec.y),
     rec.k or "", name}, SEP))
 end
@@ -237,8 +273,9 @@ function S:Receive(msg, channel, sender)
   if not (PetSkillScoutDB and Enabled()) or type(msg) ~= "string" or #msg > 250 or type(sender) ~= "string" then return end
   local who = Ambiguate and Ambiguate(sender, "short") or sender
   who = who:match("^[^-]+") or who -- "Name-Realm" -> "Name"
-  -- Forever names are "First Last": keep the space, drop anything odd.
-  who = (who:gsub("[^%w\128-\255 ]", ""):gsub("^%s+", ""):gsub("%s+$", "")):sub(1, 32)
+  -- Forever names are "First Last": keep the space, drop anything odd
+  -- (cut on a character boundary: Cyrillic names are 2 bytes a letter).
+  who = PSS.Cut((who:gsub("[^%w\128-\255 ]", ""):gsub("^%s+", ""):gsub("%s+$", "")), 64)
   if who == "" or S:IsMe(who, msg) then return end
   if Flooding(who) then return end
   local parts = {strsplit(SEP, msg)}
@@ -259,7 +296,7 @@ function S:Receive(msg, channel, sender)
     local vnpc, vmap, vx, vy = tonumber(npc), tonumber(id), Coord(map), Coord(x)
     if PSS.Ammo and vnpc and vmap and vx and vy then
       local kinds = tostring(y or ""):gsub("[^ab]", "")
-      PSS.Ammo:Learn(vnpc, {n = tostring(extra or "?"):sub(1, 40), m = vmap, x = vx, y = vy,
+      PSS.Ammo:Learn(vnpc, {n = PSS.Cut(tostring(extra or "?"), 40), m = vmap, x = vx, y = vy,
         k = kinds ~= "" and kinds or nil}, who)
     end
     return
@@ -373,12 +410,16 @@ S.frame:SetScript("OnEvent", function(_, event, prefix, msg, channel, sender, ..
   S:Receive(msg, channel, sender)
 end)
 S.frame:SetScript("OnUpdate", function()
-  if #queue == 0 then return end
+  if #queue == 0 and #hiQueue == 0 then return end
   -- Entered an instance with messages still waiting: drop them.
-  if InInstance() then for i = #queue, 1, -1 do queue[i] = nil end return end
+  if InInstance() then
+    for i = #queue, 1, -1 do queue[i] = nil end
+    for i = #hiQueue, 1, -1 do hiQueue[i] = nil end
+    return
+  end
   Refill()
-  while tokens >= 1 and #queue > 0 do
-    local m = table.remove(queue, 1)
+  while tokens >= 1 and (#hiQueue > 0 or #queue > 0) do
+    local m = table.remove(#hiQueue > 0 and hiQueue or queue, 1)
     tokens = tokens - 1
     RawSend(m[1], m[2], m[3])
   end

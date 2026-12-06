@@ -3944,7 +3944,13 @@ end
 
 function UI:NetEventText(e)
   local who = "|cff" .. string.format("%02x%02x%02x", C.gold[1] * 255, C.gold[2] * 255, C.gold[3] * 255) .. PSS:Safe(e.who or "?") .. "|r"
-  local a, b = PSS:Safe(tostring(e.a or "?")), PSS:Safe(tostring(e.b or "?"))
+  local title = e.a
+  -- A quest: its title in your game's language (the sender's client may use another).
+  if e.kind == "quest" and e.qid and PSS.QuestWorth and PSS.QuestWorth.Title then
+    local ok, t = pcall(PSS.QuestWorth.Title, PSS.QuestWorth, e.qid)
+    if ok and type(t) == "string" and t ~= "" and t ~= ("#" .. e.qid) then title = t end
+  end
+  local a, b = PSS:Safe(tostring(title or "?")), PSS:Safe(tostring(e.b or "?"))
   return string.format(L("nf_" .. e.kind), who, a, b)
 end
 
@@ -3968,8 +3974,11 @@ function UI:UpdateNetwork()
       row.name:SetText(PSS:Safe(h.name) .. (h.me and (" (" .. L("netYou") .. ")") or ""))
       if h.guild then row.name:SetTextColor(C.green[1], C.green[2], C.green[3])
       else row.name:SetTextColor(C.cream[1], C.cream[2], C.cream[3]) end
-      local old = N and N.Newer and h.v and N.Newer(PSS.version or "0", h.v)
-      local info = (h.v and ("v" .. PSS:Safe(h.v)) or ("|cff9a9a9a" .. L("netVerUnknown") .. "|r")) .. (old and (" |cffff7a7a" .. L("netVerOld") .. "|r") or "")
+      -- The version in red when it is a few releases behind (no "old version"
+      -- text: the row has no room); how long ago in the row.
+      local behind = N and N.Behind and h.v and N.Behind(PSS.version or "0", h.v) or 0
+      local ver = h.v and ("v" .. PSS:Safe(h.v)) or "?"
+      local info = (behind >= 3 and ("|cffff7a7a" .. ver .. "|r") or ver)
       if not h.me then info = info .. "  ·  " .. Ago(h.t) end
       row.info:SetText(info)
       row:Show()

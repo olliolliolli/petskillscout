@@ -46,6 +46,30 @@ function PSS.Plain(v)
     return v
 end
 
+-- At most n bytes of s without cutting a UTF-8 character in half ("Ветробе?"):
+-- a lead byte whose continuation bytes did not fit is dropped. Also repairs a
+-- string that was cut that way before (n = nil).
+function PSS.Cut(s, n)
+  if type(s) ~= "string" then return s end
+  if n and #s > n then s = s:sub(1, n) end
+  local i = #s
+  -- back over continuation bytes (10xxxxxx) to the lead byte
+  local k = 0
+  while i > 0 do
+    local b = s:byte(i)
+    if b < 128 then break end
+    if b >= 192 then
+      local need = b >= 240 and 3 or b >= 224 and 2 or 1
+      if k < need then s = s:sub(1, i - 1) end
+      break
+    end
+    k = k + 1
+    i = i - 1
+  end
+  if i == 0 and k > 0 then s = "" end
+  return s
+end
+
 function PSS:Safe(text)
     if type(text) ~= "string" then return text end
     text = text:gsub("%s*\194\183%s*", ", ")      -- middle dot

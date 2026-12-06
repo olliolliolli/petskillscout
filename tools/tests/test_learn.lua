@@ -12,6 +12,8 @@ PSS.player.faction = "Alliance"
 -- A quest window at an NPC for a quest the database does not know.
 local sent = {}
 PSS.Sync.SendAll = function(_, msg) sent[#sent + 1] = msg; return true end
+local sentTo = {}
+PSS.Sync.SendTo = function(_, msg, to) sent[#sent + 1] = msg; sentTo[#sentTo + 1] = to; return true end
 local oldGUID, oldName = UnitGUID, UnitName
 UnitGUID = function(u) if u == "npc" then return "Creature-0-1-2-3-4242-0000" end end
 UnitName = function(u) if u == "npc" then return "Gurf" end return "Tester" end
@@ -89,6 +91,7 @@ sent = {}
 PSS.Sync:Receive("P", "CHANNEL", "New-Realm")
 MOCK.RunTimers()
 ok(#sent >= 2, "pull answered with records: " .. #sent)
+ok(sentTo[1] == "New-Realm", "the answer goes only to who asked (" .. tostring(sentTo[1]) .. ")")
 
 -- Network tab: online list, live feed, filters, counters.
 local F = PSS.NetFeed
@@ -101,7 +104,7 @@ PSS.Sync:Receive("S~" .. tostring(rare.npcID or 0) .. "~" .. tostring(rare.id) .
 PSS.Sync:Receive("O~990010~88~1438~10~10~A~~Lost Necklace", "CHANNEL", "Mira-Realm")
 ok(#F.events == 2, "feed got rare and new quest, no hello: " .. #F.events)
 ok(F.events[1].kind == "quest" and F.events[1].a == "Lost Necklace", "newest first")
-ok(#F:List("quest", true) == 1 and #F:List("rare", true) == 1, "filters")
+ok(#F:List("quest", false) == 1 and #F:List("rare", false) == 1 and #F:List("all", true) == 0, "filters (my events: none yet)")
 -- Known quest (in the database with its giver) and repeats are not news.
 local knownID
 for id, r in pairs(PSS.QuestDB) do if r.m and r.x then knownID = id break end end
@@ -119,8 +122,12 @@ PSS.Sync.SendAll = nil  -- back to the real one (no channels in tests: nothing s
 GetQuestID = function() return 990011 end
 GetTitleText = function() return "Mine Quest" end
 F:OnSent("O~990011~4242~1438~5~5~A~~Mine Quest")
-ok((F:Stats().sent or 0) == sent0 + 1 and F.events[1].mine, "own record counted and marked as mine")
-ok(#F:List("quest", false) == 1, "hide my own events")
+ok((F:Stats().sent or 0) == sent0 + 1 and not F.events[1].mine, "sending a record counts, but is not a find")
+-- Finding it yourself: one "mine" line.
+PSS.QuestLearn:Records()[990011] = nil
+local rec1 = PSS.QuestLearn:OnDetail()
+ok(rec1 and F.events[1].mine and F.events[1].qid == 990011, "a quest you find shows as yours, once")
+ok(#F:List("quest", true) == 1 and #F:List("quest", false) == 2, "my events: only mine; all: everything")
 -- Relay of someone else's record or of a known quest is not "my find".
 local n0 = #F.events
 F:OnSent("O~990010~88~1438~10~10~A~~Lost Necklace")
@@ -128,6 +135,9 @@ local kid
 for id, r in pairs(PSS.QuestDB) do if r.m and r.x then kid = id break end end
 F:OnSent("O~" .. kid .. "~88~1438~10~10~A~~Known")
 ok(#F.events == n0, "relayed records not shown as mine")
+-- Someone else's name for your quest does not replace yours (nor its language).
+PSS.Sync:Receive("O~990011~4242~1438~5~5~A~~Journal du marechal", "CHANNEL", "Pierre-Realm")
+ok(PSS.QuestLearn:Records()[990011].n == "Mine Quest", "another player cannot rename your quest")
 -- The tab draws without errors.
 local UI = PSS.UI
 UI:Create()
@@ -155,7 +165,11 @@ do
   local spots = PetSkillScoutDB.rareSpots.Ghostfang
   ok(spots and #spots == 1 and spots[1].x == 40 and spots.npc == 1234, "relayed rare spot stored")
   PSS.Sync.handlers.X({"X", "1234", "Ghostfang", "1440", "41.0", "60.5", "1"}, "Ole Brand")
-  ok(#spots == 1 and spots[1].c, "same spot from a second hunter is confirmed, not duplicated")
+  ok(#spots == 1 and not spots[1].c, "same spot passed on by a second hunter: not duplicated, not confirmed (a copy)")
+  -- Two hunters who saw it themselves: confirmed.
+  RL:AddSpot("Ghostfang", 1234, 1440, 40.5, 60.2, 1, "Mira Stone", true)
+  RL:AddSpot("Ghostfang", 1234, 1440, 40.2, 60.1, 1, "Ole Brand", true)
+  ok(spots[1].c, "seen by two hunters themselves: confirmed")
   PSS.Sync.handlers.X({"X", "1234", "Ghostfang", "1440", "140", "60", "1"}, "Ole Brand")
   ok(#spots == 1, "bad coordinates ignored")
   -- Oldest first: a second answer sends other records before repeating.
@@ -189,6 +203,62 @@ do
   ok(PetSkillScoutDB.rareSpots.Snarl[1].c, "built-in rare spot confirmed")
   ok(RL:Seed() == 0, "seeded only once per version")
   PSS.LearnedData = nil
+end
+-- 3.7.230: network audit fixes.
+do
+  -- UTF-8 safe cut.
+  local cyr = "Сильвана Ветробега"
+  local cut = PSS.Cut(cyr, 31)
+  ok(#cut <= 31 and cut:byte(#cut) < 192 and cut == PSS.Cut(cut) and PSS.Cut(cyr, 32) == cut, "cut keeps whole letters (" .. cut .. ")")
+  ok(PSS.Cut("Ab" .. string.char(208)) == "Ab", "a half letter at the end is dropped")
+  -- Old saved data repaired once.
+  local d = PetSkillScoutDB
+  local broken = "Сильвана Ветробе" .. string.char(208)
+  d.peers = d.peers or {}; d.peers[broken] = {t = 1, v = "3.7.228"}
+  d.questObs = d.questObs or {}
+  local pre = {}
+  for i = 1, 40 do pre["P" .. i] = "1,2,3" end
+  d.questObs[990778] = {r = {[broken] = {m = 1, x = 1, y = 1}}, i = {}, pre = pre, n = "X"}
+  d.rareSpots = d.rareSpots or {}
+  d.rareSpots.TestRare = {{m = 1, x = 1, y = 1, c = true, by = "Relayer"}, {m = 1, x = 9, y = 9, c = true, by = "~data"}}
+  d.netRepair = nil
+  PSS.Relay:Repair()
+  ok(d.peers["Сильвана Ветробе"] and not d.peers[broken], "a broken peer name repaired")
+  local np = 0
+  for _ in pairs(d.questObs[990778].pre) do np = np + 1 end
+  ok(np <= 8 and d.questObs[990778].r["Сильвана Ветробе"], "earlier-quests list trimmed to 8, reporter name repaired (" .. np .. ")")
+  ok(not d.rareSpots.TestRare[1].c and d.rareSpots.TestRare[2].c, "a spot confirmed only by relay loses it, built-in stays")
+  -- "pre": only your own goes out.
+  local m2 = PSS.QuestLearn:Message(1, {n = "T", i = {}, r = {}, pre = {Other = "5,6"}})
+  ok(not m2:find("5,6", 1, true), "someone else's earlier quests are not sent under your name")
+  -- Made-up versions do not nag.
+  local U = PSS.Update
+  ok(U.Plausible("3.7.240", "3.7.229") and U.Plausible("3.8.0", "3.7.229") and not U.Plausible("3.999", "3.7.229")
+    and not U.Plausible("9.0.0", "3.7.229"), "only plausible newer versions count")
+  -- Live news goes before bulk data in the queue.
+  local S = PSS.Sync
+  ok(S.hiQueue ~= nil and S.queue ~= nil, "two send queues")
+  -- System lines naming a whispered player are not hidden.
+  local N = PSS.Net
+  N:NoteWhisper("Bob")
+  local hide = N:OnNotFound("Bob rolls 55 (1-100)")
+  ok(not hide, "a /roll line is not hidden")
+  N.sentTo["Bob"] = time() - 30
+  ok(not N:OnNotFound("Bob has joined the party."), "a line long after the whisper is not hidden")
+  -- Only hunters who answered count as online.
+  d.peers["Silent Guy"] = {t = time()}
+  d.peers["Talker"] = {t = time(), v = "3.7.229"}
+  local names = {}
+  for _, h in ipairs(PSS.NetFeed:Online()) do names[h.name] = true end
+  ok(names.Talker and not names["Silent Guy"], "online list: only hunters who answered")
+  local cnt = N:OnlineCount()
+  d.peers["Silent Guy 2"] = {t = time()}
+  ok(N:OnlineCount() == cnt, "online count: a name without an answer does not count")
+  -- The same hunter twice is not a confirmation.
+  PSS.Relay:AddSpot("SoloRare", 1, 1440, 20, 20, 1, "Mira Stone", true)
+  PSS.Relay:AddSpot("SoloRare", 1, 1440, 20.5, 20, 1, "Mira Stone", true)
+  ok(not PetSkillScoutDB.rareSpots.SoloRare[1].c, "one hunter twice: not confirmed")
+  ok(N.Behind("3.7.229", "3.7.228") == 1 and N.Behind("3.7.229", "3.7.200") == 29 and N.Behind("3.7.229", "3.8.0") == 0, "releases behind")
 end
 print("passed " .. pass .. ", failed " .. fail)
 os.exit(fail == 0 and 0 or 1)

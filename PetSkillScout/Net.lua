@@ -192,11 +192,23 @@ function N:Seen(who, dist)
   Peers()[who] = p
 end
 
+-- Online = hunters who answered (their version is known): names seen only in
+-- the channel list may be other realms' players or old clients.
 function N:OnlineCount()
   if not PetSkillScoutDB then return 0 end
   local n, now = 1, Now() -- you
-  for _, p in pairs(Peers()) do if p.t and now - p.t < PEER_ONLINE then n = n + 1 end end
+  for _, p in pairs(Peers()) do if p.t and p.v and now - p.t < PEER_ONLINE then n = n + 1 end end
   return n
+end
+
+-- How many releases they are behind you (0 = same or newer).
+function N.Behind(mine, theirs)
+  local a, b, c = tostring(mine):match("^(%d+)%.(%d+)%.?(%d*)$")
+  local x, y, z = tostring(theirs):match("^(%d+)%.(%d+)%.?(%d*)$")
+  a, b, c, x, y, z = tonumber(a), tonumber(b), tonumber(c) or 0, tonumber(x), tonumber(y), tonumber(z) or 0
+  if not (a and x) then return 0 end
+  if a ~= x or b ~= y then return (a > x or (a == x and b > y)) and 100 or 0 end
+  return math.max(0, c - z)
 end
 
 -- version compare: "1.10.0" > "1.9.2"
@@ -215,6 +227,8 @@ N.Newer = Newer
 local newerSeen, warned = {}, false
 local function CheckVersion(who, ver)
   if warned or not ver or not Newer(ver, PSS.version or "0") then return end
+  -- Made-up versions ("3.999") are ignored.
+  if PSS.Update and PSS.Update.Plausible and not PSS.Update.Plausible(ver, PSS.version) then return end
   newerSeen[who] = ver
   local n = 0
   for _ in pairs(newerSeen) do n = n + 1 end
@@ -233,7 +247,7 @@ function N:HelloMessage()
   local score, skins, rares, fams = 0, 0, 0, 0
   if A and A.Stats then score, skins, rares, fams = A:Stats() end
   local guild = GetGuildInfo and safe(GetGuildInfo, "player") or ""
-  guild = tostring(guild or ""):gsub(PSS.Sync.SEP, ""):sub(1, 30)
+  guild = PSS.Cut(tostring(guild or ""):gsub(PSS.Sync.SEP, ""), 30)
   return table.concat({"H", tostring(PSS.version or "?"), score, skins, rares, fams, guild}, PSS.Sync.SEP)
 end
 
@@ -318,7 +332,7 @@ local function CleanName(sender)
   if type(sender) ~= "string" or (PSS.IsSecret and PSS.IsSecret(sender)) then return nil end
   local who = Ambiguate and Ambiguate(sender, "short") or sender
   who = who:match("^[^-]+") or who
-  who = (who:gsub("[^%w\128-\255 ]", ""):gsub("^%s+", ""):gsub("%s+$", "")):sub(1, 32)
+  who = PSS.Cut((who:gsub("[^%w\128-\255 ]", ""):gsub("^%s+", ""):gsub("%s+$", "")), 64)
   if who == "" or (PSS.Sync and PSS.Sync.IsMe and PSS.Sync:IsMe(who)) then return nil end
   return who
 end
@@ -385,19 +399,30 @@ function N:OnNotFound(text)
   local name = pat and text:match(pat)
   local who = name and self:IsTarget(name)
   if not who then
-    -- The client's wording may differ from the global string: any system
-    -- line naming someone we whispered in the last 15 seconds is ours.
+    -- The line in other words (a translation addon rewrites system lines):
+    -- only right after a whisper to that player (the server answers at once)
+    -- and never a /roll line - other system lines stay.
+    if text:find("%(%d+%-%d+%)") then return false end
     local now = Now()
     for target, t in pairs(self.sentTo or {}) do
-      if now - t < 60 and text:find(target, 1, true) then who = self:IsTarget(target) or target break end
       local short = target:match("^[^-]+")
-      if now - t < 60 and short and text:find(short, 1, true) then who = self:IsTarget(target) or short break end
+      if now - t <= 3 and (text:find(target, 1, true) or (short and text:find(short, 1, true))) then
+        who = self:IsTarget(target) or short or target
+        break
+      end
     end
   end
   if not who then return false end
   self.members[who] = nil
   self.unreachable[who] = Now()
   return true
+end
+-- The send itself said the target is offline (SendAddonMessageResult).
+function N:OnUnreachable(target)
+  local who = self:IsTarget(target) or target
+  if type(who) ~= "string" then return end
+  self.members[who] = nil
+  self.unreachable[who] = Now()
 end
 if ChatFrame_AddMessageEventFilter then
   pcall(ChatFrame_AddMessageEventFilter, "CHAT_MSG_SYSTEM", function(_, _, text)

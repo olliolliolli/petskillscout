@@ -21,9 +21,14 @@ function F:Stats()
   return d.netStats
 end
 
-function F:Add(kind, who, a, b, mine)
+-- qid: the quest of a quest event (its title is shown in your language).
+function F:Add(kind, who, a, b, mine, qid)
   local list = self.events
-  table.insert(list, 1, {t = Now(), kind = kind, who = who, a = a, b = b, mine = mine})
+  if kind == "quest" and qid then
+    if self.seenNews["q" .. qid] then return end
+    self.seenNews["q" .. qid] = true
+  end
+  table.insert(list, 1, {t = Now(), kind = kind, who = who, a = a, b = b, mine = mine, qid = qid})
   if #list > MAX then list[#list] = nil end
   self.changed = true
   if PSS.NetChat then pcall(PSS.NetChat.Post, PSS.NetChat, list[1]) end
@@ -65,9 +70,8 @@ function F:OnMessage(parts, who)
     local r = id and PSS.QuestDB and PSS.QuestDB[id]
     local learned = id and PSS.QuestLearn and PSS.QuestLearn.Records and PetSkillScoutDB and PetSkillScoutDB.questObs
       and PSS.QuestLearn:Records()[id]
-    if id and not (r and r.m and r.x) and not learned and not self.seenNews["q" .. id] then
-      self.seenNews["q" .. id] = true
-      self:Add("quest", who, parts[9], parts[3] ~= "" and parts[3] or nil)
+    if id and not (r and r.m and r.x) and not learned then
+      self:Add("quest", who, parts[9], nil, false, id)
     end
   elseif kind == "Q" and (parts[3] == "j") then
     local name = RareName(nil, parts[2])
@@ -81,25 +85,16 @@ function F:OnSent(msg)
   if kind == "P" or kind == "H" then return end
   local st = self:Stats()
   st.sent = (st.sent or 0) + 1
-  if kind == "O" then
-    -- The addon also passes on records it already has (relay): those are not
-    -- your finds. Shown only for a quest you found that our data lacks, once.
-    local parts = {strsplit(PSS.Sync.SEP, msg)}
-    local id = tonumber(parts[2])
-    local r = id and PSS.QuestDB and PSS.QuestDB[id]
-    local rec = id and PSS.QuestLearn and PSS.QuestLearn.Records and DB() and PSS.QuestLearn:Records()[id]
-    if id and not (r and r.m and r.x) and (not rec or rec.me) and not self.seenNews["q" .. id] then
-      self.seenNews["q" .. id] = true
-      self:Add("quest", UnitName and UnitName("player") or "?", parts[9], parts[3] ~= "" and parts[3] or nil, true)
-    end
-  end
+  -- (Your finds go into the feed when you find them - QuestLearn - not when
+  -- a record is sent: answers and relays send records you found long ago.)
 end
 
 -- Hunters seen on the network in the last 30 minutes, newest first.
 function F:Online()
   local out, now = {}, Now()
   for name, p in pairs((DB() and DB().peers) or {}) do
-    if p.t and now - p.t < 1800 then
+    -- (only hunters who answered: their version is known)
+    if p.t and p.v and now - p.t < 1800 then
       out[#out + 1] = {name = name, t = p.t, v = p.v, score = p.score or 0, g = p.g, guild = p.guild}
     end
   end
@@ -107,11 +102,11 @@ function F:Online()
   return out
 end
 
--- Events for a filter: all / quest / rare / hunter / other; mine = include own.
+-- Events for a filter: all / quest / rare / hunter / other; mine = only your own.
 function F:List(filter, mine)
   local out = {}
   for _, e in ipairs(self.events) do
-    if (filter == "all" or self.GROUP[e.kind] == filter) and (mine or not e.mine) then out[#out + 1] = e end
+    if (filter == "all" or self.GROUP[e.kind] == filter) and (not mine or e.mine) then out[#out + 1] = e end
   end
   return out
 end
