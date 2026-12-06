@@ -783,6 +783,27 @@ try("theme: a loading screen re-applies without taking the theme down; LoD windo
   S:Refresh()
 end)
 
+try("auras: the game's private-aura anchors in the layout list stay untouched", function()
+  local A, S = PSS.Auras, PSS.Skin; local was = S.active; S.active = true
+  local df = CreateFrame("Frame", "DebuffFrame"); local c = CreateFrame("Frame", nil, df); df.AuraContainer = c
+  _G.DebuffFrame = df
+  local list = {}
+  for i = 1, 16 do local b = CreateFrame("Button", nil, c); b.Icon = b:CreateTexture(); b.Duration = b:CreateFontString(); b:Hide(); list[i] = b end
+  local anchors = {}
+  for i = 1, 6 do
+    local a = CreateFrame("Frame", nil, df); a.isAuraAnchor = true
+    a.Icon = CreateFrame("Frame", nil, a); a.Duration = CreateFrame("Frame", nil, a)
+    anchors[i] = a; list[#list + 1] = a
+  end
+  c.UpdateGridLayout = function() end
+  A:Apply(); c:UpdateGridLayout(list, true)
+  local boxed = 0
+  for _, a in ipairs(anchors) do if a.pssBox or (S.BackdropOf and S:BackdropOf(a)) then boxed = boxed + 1 end end
+  ok(boxed == 0, "the six private-aura anchors get no box (" .. boxed .. ")")
+  ok(A:StyleButton(anchors[1], true) == nil and not anchors[1].pssBox, "StyleButton leaves an anchor alone")
+  _G.DebuffFrame = nil; S.active = was
+end)
+
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------
 try("spell bar helper", function()
   local H = PSS.SpellBar

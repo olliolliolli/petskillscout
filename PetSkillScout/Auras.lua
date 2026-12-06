@@ -59,6 +59,7 @@ local styled = setmetatable({}, {__mode = "k"})
 function A:StyleButton(b, debuff)
   local S = Skin()
   if type(b) ~= "table" or not (S and S.active) then return end
+  if b.isAuraAnchor then return end -- the game's private-aura anchors: drawn by secure code, never ours
   local name = b.GetName and b:GetName()
   local icon = F(b, "Icon") or F(b, "icon") or (name and G(name .. "Icon"))
   -- Modern aura buttons are taller than wide (room for the duration), so
@@ -523,7 +524,10 @@ function A:Apply()
               if not A.on then return end
               local list = type(auras) == "table" and auras or {self:GetChildren()}
               for _, b in ipairs(list) do
-                if type(b) == "table" and b.GetObjectType then
+                -- (not the private-aura anchors the game keeps in the same list:
+                -- always shown, empty unless a private aura is on - six empty
+                -- red boxes when styled)
+                if type(b) == "table" and b.GetObjectType and not b.isAuraAnchor then
                   local nm = b.GetName and b:GetName() or ""
                   pcall(A.Touch, A, b, debuffs or (type(nm) == "string" and nm:find("Debuff") ~= nil))
                 end
