@@ -1,7 +1,7 @@
 -- Quests of WoW Forever (generated, do not edit by hand).
 -- Data: AllTheThings by the ATT team (https://github.com/ATTWoWAddon/AllTheThings),
 -- Forever database, MIT licence - the licence text is in QuestDB-LICENSE.txt.
--- Source commit b45dcd1. Fields: g quest giver NPC, ob start object, x/y/m giver position (0-100, uiMapID),
+-- Source commit 1c121ed. Fields: g quest giver NPC, ob start object, x/y/m giver position (0-100, uiMapID),
 -- l minimum level, s faction, rc races, cl classes, p previous quests (pn: how many of them),
 -- a alternative quests, b breadcrumb, r repeatable, sk skill line needed, mr {faction, reputation}, d dungeon / raid (iz its name),
 -- o objectives (n kill, i item, o object, x other), ox/oy/om first objective position, i rewards, hol holiday event ID (calendar; -1 unknown), n name.
@@ -3654,6 +3654,9 @@ PSS.QuestDB = {
 [83956]={d=1,iz="Blackrock Spire"},
 [83957]={d=1,iz="Blackrock Spire"},
 [83958]={d=1,iz="Blackrock Spire"},
+[83971]={d=1,iz="Scholomance"},
+[83972]={d=1,iz="Scholomance"},
+[83973]={d=1,iz="Scholomance"},
 [83974]={d=1,iz="Scholomance"},
 [83975]={d=1,iz="Scholomance"},
 [83976]={d=1,iz="Scholomance"},
@@ -4447,7 +4450,7 @@ PSS.QuestDB = {
 [94779]={s="A",cl={5}},
 [94782]={g=257753,x=48.2,y=85.8,m=2482,l=54,s="H",n="The Western Post [H]"},
 [94789]={g=258098,x=47.2,y=12.2,m=1455,l=30,s="A",cl={7},i={5178},n="Call of Air"},
-[94792]={g=251507,x=41.14,y=66.32,m=1429,l=10,s="A",cl={3},o="n",n="Taming the Beast"},
+[94792]={g=251507,x=41.14,y=66.32,m=1429,l=10,s="A",cl={3},o="n",n="Taming the Beast (1/3)"},
 [94793]={g=251507,x=41.14,y=66.32,m=1429,l=10,s="A",cl={3},p={94864},n="Training the Beast"},
 [94817]={g=258785,x=24.8,y=9.4,m=1455,l=10,s="A",cl={5},a={94821,94822,94823,94825,94826},n="Confounding Flash"},
 [94818]={g=258785,x=24.8,y=9.4,m=1455,l=20,s="A",cl={5},a={94819,94820},n="Contingency Plan"},
@@ -4467,8 +4470,8 @@ PSS.QuestDB = {
 [94857]={g=258935,x=46.1,y=71,m=2548,l=36,s="A",n="If a Tree Falls, and No One Hears..."},
 [94858]={g=258697,x=52.8,y=42.4,m=2548,l=36,s="A",p={94829},o="ii",ox=53.7,oy=44.8,om=2548,n="All That's Left"},
 [94861]={g=258963,x=41.4,y=64.5,m=2548,l=36,s="A",i={274928,274929},n="Helping Hands"},
-[94863]={g=251507,x=41.14,y=66.32,m=1429,l=10,s="A",cl={3},p={94792},o="n",n="Taming the Beast"},
-[94864]={g=251507,x=41.14,y=66.32,m=1429,l=10,s="A",cl={3},p={94863},o="n",n="Taming the Beast"},
+[94863]={g=251507,x=41.14,y=66.32,m=1429,l=10,s="A",cl={3},p={94792},o="n",n="Taming the Beast (2/3)"},
+[94864]={g=251507,x=41.14,y=66.32,m=1429,l=10,s="A",cl={3},p={94863},o="n",n="Taming the Beast (3/3)"},
 [94872]={g=5412,x=56.2,y=59.4,m=1443,l=30,s="H",mr={93,0},o="i",ox=66.2,oy=79.4,om=1443,n="Buying Friendship: Magram [H]"},
 [94873]={g=5412,x=56.2,y=59.4,m=1443,l=30,s="H",mr={92,0},o="i",ox=35.6,oy=92,om=1443,n="Buying Friendship: Gelkis [H]"},
 [94877]={g=257558,x=66.6,y=81,m=2548,l=36,s="A",o="nnn",i={274919,274920},n="Saving Sunnyglade"},
