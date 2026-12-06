@@ -56,6 +56,19 @@ local function EncounterTopLevel()
   end
   return top
 end
+-- Cached: a scan of 40 plates for every plate styled was the main cost of a
+-- restyle. Invalid after anything that can change it (plates added / removed,
+-- level, classification, faction, the encounter, the target).
+local topLvl, topDirty, topEnc = nil, true, nil
+local function TopLevel()
+  if topDirty or topEnc ~= PSS.inEncounter then
+    topLvl = EncounterTopLevel()
+    topDirty, topEnc = false, PSS.inEncounter
+    P.topScans = (P.topScans or 0) + 1
+  end
+  return topLvl
+end
+function P:InvalidateTop() topDirty = true end
 function PSS:IsBoss(unit)
   if not unit then return false end
   local yes = false
@@ -75,7 +88,7 @@ function PSS:IsBoss(unit)
   -- (rare elites too: Urok Doomhowl, LBRS, is a level 60 rare elite and his ogres 54 elites - the boss frame
   -- went on an ogre, 2026-11-28)
   if self.inEncounter and (cls == "elite" or cls == "rareelite") and lvl and lvl > 0 and Plain(Call(UnitCanAttack, "player", unit)) then
-    local top = EncounterTopLevel()
+    local top = TopLevel()
     return top ~= nil and lvl >= top
   end
   return false
@@ -287,13 +300,11 @@ function P:SquareStyle(uf, unit)
     if dc and dc.r then f.lvl:SetTextColor(dc.r, dc.g, dc.b); f.lvlColoured = true end
   end)
   if not okC then f.lvlColoured = false end
-  -- Edges in the theme's edge colour (as every theme frame); your target in
-  -- the accent colour and a little thicker.
+  -- Your target: the accent colour, a little thicker.
   local sel = unit and Call(UnitIsUnit, unit, "target")
   local isSel = false
   pcall(function() isSel = sel and true or false end)
-  local c = isSel and Col("accent") or Col("edge")
-  local w = isSel and 2 or 1
+  if isSel then P.selUF = uf elseif P.selUF == uf then P.selUF = nil end
   -- Elite, rare and boss mobs: a gold frame (thicker when it is your target).
   local cls = unit and Call(UnitClassification, unit)
   local special = false
@@ -301,6 +312,21 @@ function P:SquareStyle(uf, unit)
   -- Dungeon and raid bosses (BossDB, from ATT): red-orange, always thick.
   local boss = unit and PSS.IsBoss and PSS:IsBoss(unit)
   if boss then special = true end
+  f.pssSpecial, f.pssBoss = special and true or false, boss and true or false
+  self:SquareEdge(uf, unit, isSel)
+  f:Show()
+  self:PlaceRaidIcon(uf)
+  self:SquareHealth(uf, unit)
+end
+
+-- Edges in the theme's edge colour (as every theme frame), elite / boss frame,
+-- level box and quest icon - all that a target change touches.
+function P:SquareEdge(uf, unit, isSel)
+  local f = uf and ours[uf]
+  if not f then return end
+  local special, boss = f.pssSpecial, f.pssBoss
+  local c = isSel and Col("accent") or Col("edge")
+  local w = isSel and 2 or 1
   if special then
     c = boss and {0.95, 0.08, 0.04, 1} or {1, 0.8, 0.25, 1}
     w = (isSel or boss) and 3 or 2
@@ -314,8 +340,6 @@ function P:SquareStyle(uf, unit)
   pcall(f.name.SetFont, f.name, FONT, boss and 11 or 9, "OUTLINE")
   if boss then pcall(f.name.SetTextColor, f.name, 1, 0.82, 0.7) else pcall(f.name.SetTextColor, f.name, 1, 1, 1) end
   -- Gold points for every elite, rare and boss mob.
-  local rareOnly = false
-  pcall(function() rareOnly = cls == "rare" end)
   for _, sp in ipairs(f.spikes or {}) do
     sp.o:SetShown(special and true or false); sp.i:SetShown(special and true or false)
     if special then
@@ -340,9 +364,41 @@ function P:SquareStyle(uf, unit)
     f.quest:ClearAllPoints(); f.quest:SetPoint("LEFT", f, "RIGHT", w * 2 + 3, 0)
     f.quest:SetShown(q and true or false)
   end
-  f:Show()
-  self:PlaceRaidIcon(uf)
-  self:SquareHealth(uf, unit)
+end
+
+-- Every plate again (palette changed, encounter start / end).
+function P:SquareAll()
+  for u, uf in pairs(unitOf) do pcall(P.SquareStyle, P, uf, u) end
+end
+-- Quest log changed: only the quest icons.
+function P:QuestIcons()
+  for u, uf in pairs(unitOf) do
+    local f = ours[uf]
+    if f and f.quest and f:IsShown() then
+      local q = C_QuestLog and Plain(Call(C_QuestLog.UnitIsRelatedToActiveQuest, u)) == true
+      f.quest:SetShown(q and true or false)
+    end
+  end
+end
+-- The target changed: only the old and the new target's plates.
+function P:TargetChanged()
+  local old = P.selUF
+  local new
+  local plate = C_NamePlate and Call(C_NamePlate.GetNamePlateForUnit, "target", issecure and issecure() or false)
+  new = plate and (plate.UnitFrame or plate)
+  if not (new and ours[new]) then
+    new = nil
+    for u, uf in pairs(unitOf) do
+      local s = Call(UnitIsUnit, u, "target")
+      local yes = false
+      pcall(function() yes = s and true or false end)
+      if yes then new = uf; break end
+    end
+  end
+  P.selUF = new
+  local function unitOfFrame(uf) for u, x in pairs(unitOf) do if x == uf then return u end end end
+  if old and old ~= new and ours[old] then pcall(P.SquareEdge, P, old, unitOfFrame(old), false) end
+  if new and ours[new] then pcall(P.SquareEdge, P, new, unitOfFrame(new), true) end
 end
 
 -- Raid target icon (skull, shield...): the game puts it left of its own bar
@@ -383,13 +439,18 @@ end
 local encEv = CreateFrame("Frame")
 for _, e in ipairs({"ENCOUNTER_START", "ENCOUNTER_END", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE"}) do pcall(encEv.RegisterEvent, encEv, e) end
 encEv:SetScript("OnEvent", function(_, event)
-  -- Quest log changed (objective done, quest taken / handed in): the quest
-  -- icons are checked again.
-  if event ~= "QUEST_LOG_UPDATE" then PSS.inEncounter = event == "ENCOUNTER_START" end
+  -- Quest log changed (objective done, quest taken / handed in): only the
+  -- quest icons, a moment later (it comes in bursts).
+  if event == "QUEST_LOG_UPDATE" then
+    if On() then PSS:Soon("plates-quest", function() pcall(P.QuestIcons, P) end, 0.2) end
+    return
+  end
+  PSS.inEncounter = event == "ENCOUNTER_START"
+  topDirty = true
   -- (the boss diagnostic of 3.7.225-3.7.227 is gone: its saved log too)
   if event == "PLAYER_ENTERING_WORLD" and PetSkillScoutDB then PetSkillScoutDB.bossDiag = nil end
   if not On() then return end
-  for u, uf in pairs(unitOf) do pcall(P.SquareStyle, P, uf, u) end
+  P:SquareAll()
 end)
 
 local ev = CreateFrame("Frame")
@@ -397,13 +458,16 @@ for _, e in ipairs({"NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_
     "UNIT_MAXHEALTH", "UNIT_FACTION", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED"}) do pcall(ev.RegisterEvent, ev, e) end
 ev:SetScript("OnEvent", function(_, event, unit)
   if event == "PLAYER_TARGET_CHANGED" then
-    for u, uf in pairs(unitOf) do pcall(P.SquareStyle, P, uf, u) end
+    topDirty = true
+    if On() then P:TargetChanged() end
     return
   end
   if type(unit) ~= "string" or not unit:find("^nameplate") then return end
+  if event ~= "UNIT_HEALTH" and event ~= "UNIT_MAXHEALTH" then topDirty = true end
   if event == "NAME_PLATE_UNIT_REMOVED" then
     local uf = unitOf[unit]
     if uf and ours[uf] then ours[uf]:Hide() end
+    if uf and P.selUF == uf then P.selUF = nil end
     unitOf[unit] = nil
     return
   end
@@ -413,8 +477,19 @@ ev:SetScript("OnEvent", function(_, event, unit)
   if not uf or (uf.IsForbidden and uf:IsForbidden()) then return end
   if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then pcall(P.SquareHealth, P, uf, unit)
   elseif event == "NAME_PLATE_UNIT_ADDED" and PSS.inEncounter then
-    -- A higher-level elite may have come into view: the boss frame can move.
+    -- A higher-level elite may have come into view: the boss frame can move -
+    -- the other plates again only when the encounter's top level changed, and
+    -- only those whose boss state is now different.
+    local before = topLvl
+    local after = TopLevel()
     pcall(P.SquareStyle, P, uf, unit)
-    for u, f in pairs(unitOf) do if f ~= uf then pcall(P.SquareStyle, P, f, u) end end
+    if after ~= before then
+      for u, f2 in pairs(unitOf) do
+        local fr = ours[f2]
+        if f2 ~= uf and fr and ((PSS:IsBoss(u) and true or false) ~= (fr.pssBoss or false)) then
+          pcall(P.SquareStyle, P, f2, u)
+        end
+      end
+    end
   else pcall(P.SquareStyle, P, uf, unit) end
 end)

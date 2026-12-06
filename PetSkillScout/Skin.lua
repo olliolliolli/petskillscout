@@ -1067,7 +1067,7 @@ local function UnskinSwingTimers()
   end
 end
 
-local function SkinWindows()
+local function SkinWindows(light)
   pcall(SkinSwingTimers)
   pcall(SkinLoot)
   pcall(SkinMeter)
@@ -1079,8 +1079,10 @@ local function SkinWindows()
     -- One window failing must not stop the others (it did: windows after it,
     -- the book window among them, were never themed).
     if f then
-      local ok, err = pcall(WindowNow, f)
-      if not ok then S.lastError = tostring(f.GetName and f:GetName()) .. ": " .. tostring(err) end
+      if not light or (f.IsShown and f:IsShown()) then
+        local ok, err = pcall(WindowNow, f)
+        if not ok then S.lastError = tostring(f.GetName and f:GetName()) .. ": " .. tostring(err) end
+      end
       HookShow(f, WindowNow)
     end
   end
@@ -1772,6 +1774,7 @@ end
 local pendingCombat = false
 
 local function Clear()
+  S.clears = (S.clears or 0) + 1
   S.gen = (S.gen or 0) + 1
   HideTrackerLines()
   HidePOIMarks()
@@ -1812,6 +1815,57 @@ function S:Refresh()
   pcall(HookTracker)
   if wantBars then pcall(SkinBars) end
   if PSS.Layout and PSS.Layout.Restyle then pcall(PSS.Layout.Restyle, PSS.Layout) end
+  self.appliedKey = self:StateKey()
+end
+
+-- What the theme was last built for: a change of any of these needs the full
+-- rebuild (Clear + Refresh).
+function S:StateKey()
+  return tostring(self:Wanted()) .. "|" .. tostring(self:BarsWanted()) .. "|" .. tostring(Theme())
+end
+
+-- After a loading screen: the theme as it is, applied again without taking it
+-- down first - only what is shown now is themed again (every window keeps its
+-- OnShow hook); the full rebuild only when the theme itself changed.
+function S:Reapply()
+  if InCombat() then pendingCombat = true; return end
+  if not self.active or self:StateKey() ~= self.appliedKey then return self:Refresh() end
+  self.reapplies = (self.reapplies or 0) + 1
+  UpdateColours()
+  pcall(SkinWindows, true)
+  pcall(SkinTooltips)
+  pcall(SkinChat)
+  pcall(SkinMinimap)
+  pcall(SkinUnitFrames)
+  pcall(SkinCooldownViewers)
+  pcall(SkinTracker)
+  pcall(SkinTrackerBlocks)
+  pcall(HookTracker)
+  if self.bars then pcall(SkinBars) end
+  if PSS.Layout and PSS.Layout.Restyle then pcall(PSS.Layout.Restyle, PSS.Layout) end
+end
+
+-- A load-on-demand Blizzard addon just loaded: its windows get their OnShow
+-- hook and, when already shown, the theme at once (same frame - no frame with
+-- the game's look); a few addons have their own part of the theme.
+local LOADED = {
+  Blizzard_CooldownViewer = function() pcall(SkinCooldownViewers) end,
+  Blizzard_ObjectiveTracker = function() pcall(SkinTracker); pcall(SkinTrackerBlocks); pcall(HookTracker) end,
+  Blizzard_PlayerSpells = function() pcall(HookSpellBook) end,
+  Blizzard_DamageMeter = function() pcall(SkinMeter) end,
+  Blizzard_SwingTimer = function() pcall(SkinSwingTimers) end,
+}
+function S:SkinLoaded(name)
+  if not self.active then return end
+  for _, n in ipairs(WINDOWS) do
+    local f = G(n)
+    if f and not hookedShow[f] then
+      HookShow(f, WindowNow)
+      if f.IsShown and f:IsShown() then pcall(WindowNow, f) end
+    end
+  end
+  local fn = LOADED[name]
+  if fn then fn() end
 end
 
 -- Number of faded Blizzard pieces (tests).
@@ -1828,21 +1882,22 @@ for _, e in ipairs({"PLAYER_ENTERING_WORLD", "ADDON_LOADED", "PLAYER_REGEN_ENABL
   pcall(S.frame.RegisterEvent, S.frame, e)
 end
 local loadTimer = nil
-S.frame:SetScript("OnEvent", function(_, event, name)
+S.frame:SetScript("OnEvent", function(_, event, name, reload)
   if event == "PLAYER_REGEN_ENABLED" then
     if pendingCombat then pcall(S.Refresh, S) end
   elseif event == "ADDON_LOADED" then
-    -- Load-on-demand Blizzard windows (talents, auction house, journals...).
+    -- Load-on-demand Blizzard windows (talents, auction house, journals...):
+    -- at once, then once more a moment later as a safety net (light pass).
     if S.active and type(name) == "string" and name:find("^Blizzard_") then
-      if C_Timer and C_Timer.After then
-        if not loadTimer then
-          loadTimer = true
-          C_Timer.After(0.5, function() loadTimer = nil; if S.active then pcall(S.Refresh, S) end end)
-        end
-      else
-        pcall(S.Refresh, S)
+      pcall(S.SkinLoaded, S, name)
+      if C_Timer and C_Timer.After and not loadTimer then
+        loadTimer = true
+        C_Timer.After(0.5, function() loadTimer = nil; if S.active then pcall(S.Reapply, S) end end)
       end
     end
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    -- Log in / reload: the full build; an ordinary loading screen: light.
+    if name or reload or not S.appliedKey then pcall(S.Refresh, S) else pcall(S.Reapply, S) end
   else
     pcall(S.Refresh, S)
   end

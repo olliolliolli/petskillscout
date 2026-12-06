@@ -94,9 +94,44 @@ try("plates", function()
   -- Urok Doomhowl (LBRS): the boss is a level 60 rare elite, his ogres 54 elites.
   local urok, ogre = Plate(60, "rareelite"), Plate(54, "elite")
   plates.nameplate3, plates.nameplate4 = urok, ogre
+  P:InvalidateTop() -- (plates came into view: in game NAME_PLATE_UNIT_ADDED does this)
   ok(PSS:IsBoss("nameplate3"), "rare elite boss in an encounter (Urok Doomhowl)")
   ok(not PSS:IsBoss("nameplate4") and not PSS:IsBoss("nameplate1"), "his elites are not the boss")
+  -- Cost: a target change restyles no plate fully and only two edges; the
+  -- encounter's top level is worked out once, not per plate.
   plates.nameplate3, plates.nameplate4 = nil, nil
+  P:InvalidateTop()
+  local plist = {}
+  for i = 5, 24 do
+    local uf = Plate(50, "elite"); plates["nameplate" .. i] = uf
+    MOCK.Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i)
+  end
+  local full, edges = 0, 0
+  local oldSq, oldEdge = P.SquareStyle, P.SquareEdge
+  P.SquareStyle = function(...) full = full + 1; return oldSq(...) end
+  P.SquareEdge = function(...) edges = edges + 1; return oldEdge(...) end
+  local target = "nameplate7"
+  local oldIsUnit = UnitIsUnit
+  UnitIsUnit = function(a, b) return (a == target and b == "target") or (b == target and a == "target") or a == b end
+  C_NamePlate.GetNamePlateForUnit = function(u) local uf = plates[u == "target" and target or u]; return uf and {UnitFrame = uf} end
+  MOCK.Fire("PLAYER_TARGET_CHANGED")
+  target = "nameplate9"
+  MOCK.Fire("PLAYER_TARGET_CHANGED")
+  ok(full == 0 and edges <= 3, "target change: no full restyle, only the old and new target's edges (" .. full .. " full, " .. edges .. " edges)")
+  local fr9 = P.Ours and P:Ours(plates.nameplate9)
+  for _ = 1, 10 do MOCK.Fire("QUEST_LOG_UPDATE") end
+  ok(full == 0, "quest log updates: no full restyle (" .. full .. ")")
+  MOCK.RunTimers()
+  -- In an encounter: a new plate scans the top level once.
+  PSS.inEncounter = true
+  local scans = P.topScans or 0
+  full = 0
+  plates.nameplate30 = Plate(52, "elite")
+  MOCK.Fire("NAME_PLATE_UNIT_ADDED", "nameplate30")
+  ok((P.topScans or 0) - scans <= 2, "a new plate in an encounter: the top level worked out once (" .. ((P.topScans or 0) - scans) .. ")")
+  ok(full <= 21, "the boss moved to the new top plate: the others restyled only if their state changed (" .. full .. ")")
+  P.SquareStyle, P.SquareEdge, UnitIsUnit = oldSq, oldEdge, oldIsUnit
+  for i = 5, 30 do plates["nameplate" .. i] = nil end
   PSS.inEncounter = false
   UnitLevel, UnitClassification, UnitCanAttack = oldLevel, oldCls, oldAtk
   UnitExists = function() return false end
@@ -680,6 +715,72 @@ try("revui audit: plates cast bar, level search, bag language, locale", function
   ok(not bags:find('DB().language or "en"', 1, true) and bags:find("BagLang", 1, true), "bag texts follow the game's language")
   local pb = io.open(dir .. "/PlatesBar.lua"):read("*a")
   ok(pb:find('rawget(fr, "pssOwn")', 1, true) and pb:find("fr == auras", 1, true), "the level search skips our debuff icons and the game's auras")
+end)
+
+try("auras: the game's layout puts icons back, our look returns in the same frame; no restyle per aura event", function()
+  local A = PSS.Auras
+  PSS.Skin = PSS.Skin or {}
+  local S = PSS.Skin
+  local wasActive = S.active
+  S.active = true
+  -- The game's aura container: 20 buttons; its layout puts each icon back.
+  local bf = CreateFrame("Frame", "BuffFrame")
+  local c = CreateFrame("Frame", nil, bf); bf.AuraContainer = c
+  local buttons = {}
+  for i = 1, 20 do
+    local b = CreateFrame("Button", nil, c)
+    b.Icon = b:CreateTexture(); b.Duration = b:CreateFontString(); b.Count = b:CreateFontString()
+    b.layoutIndex = i
+    buttons[i] = b
+  end
+  c.UpdateGridLayout = function(self, auras)
+    for _, b in ipairs(auras or buttons) do b.Icon:ClearAllPoints(); b.Icon:SetPoint("RIGHT", b, "RIGHT") end
+  end
+  _G.BuffFrame = bf
+  A:Apply()
+  c:UpdateGridLayout(buttons) -- (first layout: the buttons get their look)
+  local styles = 0
+  local oldStyle = A.StyleButton
+  A.StyleButton = function(...) styles = styles + 1; return oldStyle(...) end
+  c:UpdateGridLayout(buttons)
+  local p = buttons[3].Icon.points and buttons[3].Icon.points[1]
+  ok(p and p[2] == buttons[3].pssBox, "after the game's layout the icon is in our box again, same frame")
+  ok(styles == 0, "already styled buttons are only re-pinned (" .. styles .. " full styles)")
+  for _ = 1, 100 do MOCK.Fire("UNIT_AURA", "player") end
+  ok(styles == 0, "100 aura events: no full style (" .. styles .. ")")
+  -- A new button (a new buff) is styled at once.
+  local nb = CreateFrame("Button", nil, c); nb.Icon = nb:CreateTexture(); nb.Duration = nb:CreateFontString(); nb.Count = nb:CreateFontString()
+  buttons[21] = nb
+  c:UpdateGridLayout(buttons)
+  ok(nb.pssBox and styles == 1, "a new aura button is styled in the same frame (" .. styles .. ")")
+  A.StyleButton = oldStyle
+  _G.BuffFrame = nil
+  S.active = wasActive
+end)
+
+try("theme: a loading screen re-applies without taking the theme down; LoD windows themed at once", function()
+  local S = PSS.Skin
+  if not (S and S.Refresh and S.Reapply) then ok(false, "Skin with Reapply") return end
+  local oldWanted = S.Wanted
+  S.Wanted = function() return true end
+  S:Refresh()
+  local clears, re = S.clears or 0, S.reapplies or 0
+  MOCK.Fire("PLAYER_ENTERING_WORLD", false, false)
+  ok((S.clears or 0) == clears and (S.reapplies or 0) == re + 1, "ordinary loading screen: light pass, no Clear")
+  MOCK.Fire("PLAYER_ENTERING_WORLD", false, true)
+  ok((S.clears or 0) == clears + 1, "reload: the full build")
+  -- A window of a load-on-demand addon, shown in the frame it loads: themed at once.
+  clears = S.clears or 0
+  local w = CreateFrame("Frame", "AchievementFrame", UIParent)
+  w:Show()
+  MOCK.Fire("ADDON_LOADED", "Blizzard_AchievementUI")
+  ok(S:BackdropOf(w) ~= nil, "a load-on-demand window is themed in the same frame")
+  for i = 1, 30 do MOCK.Fire("ADDON_LOADED", "Blizzard_Test" .. i) end
+  MOCK.RunTimers()
+  ok((S.clears or 0) == clears, "a burst of ADDON_LOADED: no full rebuild")
+  _G.AchievementFrame = nil
+  S.Wanted = oldWanted
+  S:Refresh()
 end)
 
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------

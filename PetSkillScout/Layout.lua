@@ -75,9 +75,10 @@ function LY:Restyle()
   if self.StyleTabs then pcall(self.StyleTabs, self) end
   if self.SkinMenus then pcall(self.SkinMenus, self) end
   if PSS.Auras and PSS.Auras.on then
-    pcall(PSS.Auras.StyleAll, PSS.Auras); pcall(PSS.Auras.Arrange, PSS.Auras); pcall(PSS.Auras.UpdateTarget, PSS.Auras)
+    pcall(PSS.Auras.StyleAll, PSS.Auras, true); pcall(PSS.Auras.Arrange, PSS.Auras); pcall(PSS.Auras.UpdateTarget, PSS.Auras)
   end
   if PSS.Plates and PSS.Plates.on then pcall(PSS.Plates.StyleAll, PSS.Plates) end
+  if PSS.Plates and PSS.Plates.SquareAll then pcall(PSS.Plates.SquareAll, PSS.Plates) end
 end
 local function Panel(name, parent, kind)
   local f = CreateFrame("Frame", name, parent or UIParent)

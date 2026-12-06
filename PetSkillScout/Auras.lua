@@ -126,14 +126,63 @@ function A:StyleButton(b, debuff)
       pcall(count.SetPoint, count, "TOPRIGHT", box or b, "TOPRIGHT", -1, -1)
     end
   end
-  styled[b] = true
+  -- Done for this theme pass (Skin's generation); -1: made in combat without
+  -- its box, finished by the full pass after combat.
+  styled[b] = box and (S.gen or 0) or -1
+end
+
+-- Cheap part, after every layout of the game's aura container: the game puts
+-- the icon, the time and the count back where it wants them; they go back
+-- into our box (and a debuff's edge takes its new type colour).
+function A:Repin(b, debuff)
+  local S = Skin()
+  local box = b and b.pssBox
+  if not (S and S.active and box) then return end
+  local name = b.GetName and b:GetName()
+  if not InCombat() then
+    local icon = F(b, "Icon") or F(b, "icon") or (name and G(name .. "Icon"))
+    if icon and icon.ClearAllPoints then
+      pcall(icon.ClearAllPoints, icon)
+      pcall(icon.SetPoint, icon, "TOPLEFT", box, "TOPLEFT", 1, -1)
+      pcall(icon.SetPoint, icon, "BOTTOMRIGHT", box, "BOTTOMRIGHT", -1, 1)
+    end
+  end
+  local dur = F(b, "Duration") or (name and G(name .. "Duration"))
+  if dur then
+    if dur.GetParent and dur:GetParent() ~= box then pcall(dur.SetParent, dur, box) end
+    if not InCombat() then
+      pcall(dur.ClearAllPoints, dur)
+      pcall(dur.SetPoint, dur, "BOTTOM", box, "BOTTOM", 0, 2)
+    end
+  end
+  local count = F(b, "Count") or (name and G(name .. "Count"))
+  if count and not InCombat() then
+    pcall(count.ClearAllPoints, count)
+    pcall(count.SetPoint, count, "TOPRIGHT", box, "TOPRIGHT", -1, -1)
+  end
+  if debuff then
+    local border = F(b, "DebuffBorder") or F(b, "Border") or (name and G(name .. "Border"))
+    local bd = S.BackdropOf and S:BackdropOf(box)
+    if border and border.GetVertexColor and bd then
+      local ok, r, g, bl = pcall(border.GetVertexColor, border)
+      if ok and type(r) == "number" and not Secret(r) then EdgeColour(bd, {r, g, bl, 1}) end
+    end
+  end
+  A.repins = (A.repins or 0) + 1
+end
+
+-- One button: the full style once per theme pass, else only the repin.
+function A:Touch(b, debuff, force)
+  local S = Skin()
+  if force or styled[b] ~= (S and S.gen or 0) then self:StyleButton(b, debuff) else self:Repin(b, debuff) end
 end
 
 local function Container(frame)
   return F(frame, "AuraContainer") or frame
 end
 
-function A:StyleAll()
+-- force: style every button again (palette changed).
+function A:StyleAll(force)
   local S = Skin()
   if not (S and S.active and self.on) then return end
   for _, def in ipairs({{"BuffFrame", false}, {"DebuffFrame", true}}) do
@@ -145,20 +194,20 @@ function A:StyleAll()
         if t == "Button" or t == "Frame" then
           -- Debuff buttons inside BuffFrame (classic) carry "Debuff" in the name.
           local name = child.GetName and child:GetName() or ""
-          self:StyleButton(child, def[2] or (type(name) == "string" and name:find("Debuff") ~= nil))
+          self:Touch(child, def[2] or (type(name) == "string" and name:find("Debuff") ~= nil), force)
         end
       end
     end
   end
   for i = 1, 40 do
     local b = G("BuffButton" .. i)
-    if b then self:StyleButton(b, false) end
+    if b then self:Touch(b, false, force) end
     local d = G("DebuffButton" .. i)
-    if d then self:StyleButton(d, true) end
+    if d then self:Touch(d, true, force) end
   end
   for i = 1, 3 do
     local t = G("TempEnchant" .. i)
-    if t then self:StyleButton(t, false) end
+    if t then self:Touch(t, false, force) end
   end
 end
 
@@ -464,12 +513,25 @@ function A:Apply()
         for _, m in ipairs({"UpdateAuraButtons", "Update", "UpdateGridLayout"}) do
           if type(f[m]) == "function" then pcall(PSS.HookSecure, f, m, restyle) end
         end
-        -- The modern container lays itself out on its own (dirty flag).
+        -- The modern container lays itself out on its own (dirty flag): right
+        -- after its layout the buttons go back into our look in the same frame.
         local c = F(f, "AuraContainer")
         if c then
-          for _, m in ipairs({"Layout", "UpdateGridLayout"}) do
-            if type(c[m]) == "function" then pcall(PSS.HookSecure, c, m, restyle) end
+          local debuffs = n == "DebuffFrame"
+          if type(c.UpdateGridLayout) == "function" then
+            pcall(PSS.HookSecure, c, "UpdateGridLayout", function(self, auras)
+              if not A.on then return end
+              local list = type(auras) == "table" and auras or {self:GetChildren()}
+              for _, b in ipairs(list) do
+                if type(b) == "table" and b.GetObjectType then
+                  local nm = b.GetName and b:GetName() or ""
+                  pcall(A.Touch, A, b, debuffs or (type(nm) == "string" and nm:find("Debuff") ~= nil))
+                end
+              end
+              pcall(A.Arrange, A)
+            end)
           end
+          if type(c.Layout) == "function" then pcall(PSS.HookSecure, c, "Layout", restyle) end
         end
       end
     end
@@ -494,6 +556,8 @@ A.frame:SetScript("OnEvent", function(_, event, unit)
   elseif event == "PLAYER_TARGET_CHANGED" or unit == "target" then
     pcall(A.UpdateTarget, A)
   elseif unit == "player" then
-    pcall(A.StyleAll, A); pcall(A.Arrange, A)
+    -- (the container's layout hook styles the buttons; only the rows here -
+    -- Stack moves a button only when it is not in its place already)
+    pcall(A.Arrange, A)
   end
 end)

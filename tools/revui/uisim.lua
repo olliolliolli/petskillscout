@@ -145,8 +145,14 @@ local t0 = os.clock()
 local ok, e = pcall(S.Refresh, S)
 local refreshMs = (os.clock() - t0) * 1000
 if not ok then errs[#errs + 1] = "Refresh: " .. tostring(e) end
--- A loading screen: the theme clears everything and puts it on again.
+-- A reload: the theme clears everything and puts it on again.
 pcall(MOCK.Fire, "PLAYER_ENTERING_WORLD", false, true)
+pcall(MOCK.RunTimers)
+-- An ordinary loading screen (teleport, dungeon): the light pass, the theme
+-- stays on - every window below is checked after it.
+local t1 = os.clock()
+pcall(MOCK.Fire, "PLAYER_ENTERING_WORLD", false, false)
+local lightMs = (os.clock() - t1) * 1000
 pcall(MOCK.RunTimers)
 -- Windows show: the theme's OnShow hooks run.
 for name, w in pairs(windows) do
@@ -242,7 +248,7 @@ for _, r in ipairs(rows) do
   local a2, d2 = r:match("art left (%d+)%s+dark text (%d+)")
   if tonumber(a2) > 0 or tonumber(d2) > 0 then issues = issues + 1 end
 end
-print(string.format("uisim: %d windows, %d themed, %d errors, %d windows with old art or dark text, theme pass %.0f ms", #names, themed, #errs, issues, refreshMs))
+print(string.format("uisim: %d windows, %d themed, %d errors, %d windows with old art or dark text, theme pass %.0f ms, loading screen %.0f ms", #names, themed, #errs, issues, refreshMs, lightMs))
 if issues > 0 then errs[#errs + 1] = issues .. " windows with old art or dark text" end
 for _, e2 in ipairs(errs) do print("ERROR " .. e2) end
 if #errs > 0 then os.exit(1) end
