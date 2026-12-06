@@ -206,6 +206,13 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.229
+- Theme: smoother - a target change, quest updates and aura changes no longer restyle everything;
+  loading screens keep the theme on; windows the game loads later are themed at once.
+- Nameplates: the cast bar and the interrupt warning work again; aura timers and stacks stay visible.
+- Bags in the game's language; the player cast bar in the theme.
+- Data update: quests and vendor items.
+
 3.7.228
 - Gear tab: best-in-slot lists of the three hunter specs lead every slot (Survival: two one-handers);
   the spec follows your talents; Survival values melee first; WoW Forever's own items (new dungeon
