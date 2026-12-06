@@ -206,6 +206,13 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.230
+- Hunter network: "found a quest" only for quests you really found; quest titles in your language and
+  no longer renamed by others; "My events" shows only yours; answers go only to who asked and live
+  rare news goes first; rare spots count as confirmed only when two hunters saw them; names no longer
+  cut in the middle of a letter (saved data repaired); smaller saved data; system chat lines are no
+  longer hidden; the online list counts hunters who answered.
+
 3.7.229
 - Theme: smoother - a target change, quest updates and aura changes no longer restyle everything;
   loading screens keep the theme on; windows the game loads later are themed at once.
