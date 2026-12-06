@@ -206,6 +206,14 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.228
+- Gear tab: best-in-slot lists of the three hunter specs lead every slot (Survival: two one-handers);
+  the spec follows your talents; Survival values melee first; WoW Forever's own items (new dungeon
+  drops, crafts, vendors); every item says where it comes from, quest rewards with the quest giver
+  and the quests before it; no staves; mail from level 40; numbered list, the worn item in its place.
+- Action bars: option to take off spells you no longer know after changing talents (off by default).
+- Data update: quests (Field of Honor, Undermine), vendor items.
+
 3.7.227
 - Data update: new quests (Field of Honor weeks 4-10, Junkboxes Needed 2/2), quest class fix.
 

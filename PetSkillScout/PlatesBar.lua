@@ -378,54 +378,15 @@ if type(CompactUnitFrame_UpdateHealthColor) == "function" and hooksecurefunc the
   end)
 end
 
--- Boss diagnostic (temporary, 2026-12-03): in a dungeon, what the game lets an
--- addon read about every enemy plate BEFORE the pull, so a boss can be told
--- from trash without waiting for ENCOUNTER_START. Written to
--- PetSkillScoutDB.bossDiag (max 400 lines); /reload, then the developer reads it.
-local diagSeen = {}
-local function Flag(fn, unit)
-  local v = Call(fn, unit)
-  if v == nil then return "-" end
-  if PSS.IsSecret and PSS.IsSecret(v) then return "S" end
-  return tostring(v)
-end
-local function DiagLine(text)
-  if not PetSkillScoutDB then return end
-  local log = PetSkillScoutDB.bossDiag or {}
-  PetSkillScoutDB.bossDiag = log
-  log[#log + 1] = string.format("%.1f %s", GetTime and GetTime() or 0, text)
-  while #log > 400 do table.remove(log, 1) end
-end
-function P:BossDiag(unit, why)
-  local inside = Call(IsInInstance)
-  if not (Plain(inside) == true) then return end
-  if not (Call(UnitExists, unit) and Plain(Call(UnitCanAttack, "player", unit))) then return end
-  local guid = Call(UnitGUID, unit)
-  local gs = (guid == nil and "-") or ((PSS.IsSecret and PSS.IsSecret(guid)) and "S") or "ok"
-  local id = Plain(Call(UnitCreatureID, unit))
-  if not id and gs == "ok" then pcall(function() id = tonumber(select(6, strsplit("-", guid))) end) end
-  local key = unit .. "|" .. Flag(UnitLevel, unit) .. "|" .. Flag(UnitClassification, unit) .. "|" .. tostring(id)
-  if why == "add" and diagSeen[key] and (GetTime() - diagSeen[key]) < 30 then return end
-  diagSeen[key] = GetTime and GetTime() or 0
-  local iname = Plain((Call(GetInstanceInfo)))
-  DiagLine(string.format("%s %s [%s] lvl=%s eff=%s cls=%s bossMob=%s lieut=%s questBoss=%s guid=%s id=%s db=%s name=%s combat=%s enc=%s boss=%s",
-    why, unit, tostring(iname), Flag(UnitLevel, unit), Flag(UnitEffectiveLevel, unit), Flag(UnitClassification, unit),
-    Flag(UnitIsBossMob, unit), Flag(UnitIsLieutenant, unit), Flag(UnitIsQuestBoss, unit), gs, tostring(id),
-    tostring(id and PSS.BossNPC and PSS.BossNPC[id] and true or false), Flag(UnitName, unit),
-    tostring(Call(InCombatLockdown) and true or false), tostring(PSS.inEncounter), tostring(PSS:IsBoss(unit))))
-end
-
 -- Encounter start / end: restyle every plate (boss frame on / off).
 local encEv = CreateFrame("Frame")
 for _, e in ipairs({"ENCOUNTER_START", "ENCOUNTER_END", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE"}) do pcall(encEv.RegisterEvent, encEv, e) end
-encEv:SetScript("OnEvent", function(_, event, enc1, enc2)
+encEv:SetScript("OnEvent", function(_, event)
   -- Quest log changed (objective done, quest taken / handed in): the quest
   -- icons are checked again.
   if event ~= "QUEST_LOG_UPDATE" then PSS.inEncounter = event == "ENCOUNTER_START" end
-  if event == "ENCOUNTER_START" or event == "ENCOUNTER_END" then
-    DiagLine(event .. " " .. tostring(Plain(enc1)) .. " " .. tostring(Plain(enc2)))
-    for u in pairs(unitOf) do pcall(P.BossDiag, P, u, event == "ENCOUNTER_START" and "start" or "end") end
-  end
+  -- (the boss diagnostic of 3.7.225-3.7.227 is gone: its saved log too)
+  if event == "PLAYER_ENTERING_WORLD" and PetSkillScoutDB then PetSkillScoutDB.bossDiag = nil end
   if not On() then return end
   for u, uf in pairs(unitOf) do pcall(P.SquareStyle, P, uf, u) end
 end)
@@ -445,7 +406,6 @@ ev:SetScript("OnEvent", function(_, event, unit)
     unitOf[unit] = nil
     return
   end
-  if event == "NAME_PLATE_UNIT_ADDED" then pcall(P.BossDiag, P, unit, "add") end
   if not On() then return end
   local plate = C_NamePlate and Call(C_NamePlate.GetNamePlateForUnit, unit, issecure and issecure() or false)
   local uf = plate and (plate.UnitFrame or plate)

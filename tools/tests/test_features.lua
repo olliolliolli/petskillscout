@@ -1483,26 +1483,5 @@ try("gear tab: the upgrades are worked out over several frames", function()
   _G.debugprofilestop = oldProf
 end)
 
-try("boss diagnostic: an enemy plate in a dungeon is written down before the pull", function()
-  local P = PSS.Plates
-  if not P.BossDiag then ok(false, "BossDiag exists") return end
-  local saved = {IsInInstance, UnitExists, UnitCanAttack, UnitLevel, UnitClassification}
-  _G.IsInInstance = function() return true, "party" end
-  _G.UnitExists = function() return true end
-  _G.UnitCanAttack = function() return true end
-  _G.UnitLevel = function() return 47 end
-  _G.UnitClassification = function() return "elite" end
-  PetSkillScoutDB.bossDiag = nil
-  P:BossDiag("nameplate3", "add")
-  local log = PetSkillScoutDB.bossDiag or {}
-  ok(#log == 1 and log[1]:find("lvl=47", 1, true) and log[1]:find("cls=elite", 1, true), "plate written with level and classification")
-  P:BossDiag("nameplate3", "add")
-  ok(#log == 1, "the same plate again within 30 s: not written twice")
-  _G.IsInInstance = function() return false end
-  P:BossDiag("nameplate4", "add")
-  ok(#log == 1, "outside an instance nothing is written")
-  _G.IsInInstance, _G.UnitExists, _G.UnitCanAttack, _G.UnitLevel, _G.UnitClassification = unpack(saved)
-end)
-
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
