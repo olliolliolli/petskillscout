@@ -109,6 +109,7 @@ local function usable(id)
     if not ARMOR[d.subclass or -1] then return nil end
     -- Cloth only as a cloak.
     if d.subclass == 1 and slot ~= "back" then return nil end
+    kind = ({[1] = "cloth", [2] = "leather", [3] = "mail"})[d.subclass]
   else
     return nil
   end

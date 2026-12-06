@@ -227,10 +227,12 @@ function SB:SlotChanged(slot)
 end
 
 -- Talents reset and learned anew (option pruneSpells, off by default): spells
--- you no longer know (the old build's talent spells) come off the bars.
--- Items, macros and every spell you still know stay where they are. It waits
--- until all talent points are spent (or 30 s without a talent change), never
--- in combat; turning the option on cleans the bars at once.
+-- you knew before the change and no longer know (the old build's talent
+-- spells) come off the bars. Items, macros, pet spells and every spell you
+-- still know stay where they are. It waits until all talent points are spent
+-- (Forever's talents: C_ClassTalents.HasUnspentTalentPoints) or 30 s without a
+-- talent change, and for a spec switch to settle; never in combat, never with
+-- something on the cursor. Turning the option on cleans the bars at once.
 function SB:PruneOn() local d = DB(); return d and d.pruneSpells == true end
 
 local PLAYER_BANK = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
@@ -264,14 +266,31 @@ function SB:Known(id)
   return not (SBK and (SBK.IsSpellKnown or SBK.IsSpellKnownOrInSpellBook)) and not IsPlayerSpell and not IsSpellKnown
 end
 
-function SB:Prune()
+-- Spells on the bars you know now: remembered (never forgotten here), so a
+-- prune takes off only what you knew before and lost with the talents.
+SB.knownSet = {}
+function SB:Remember()
+  if not GetActionInfo then return end
+  for s = 1, self.SLOTS do
+    local t, id, sub = Call(GetActionInfo, s)
+    t, id, sub = Plain(t), Plain(id), Plain(sub)
+    if t == "spell" and type(id) == "number" and sub ~= "pet" and self:Known(id) then self.knownSet[id] = true end
+  end
+end
+
+-- all = true: every unknown spell (turning the option on); else only the ones
+-- you knew before. Pet spells (sub "pet": the pet is away, or another pet)
+-- always stay. Returns how many came off (nil: not now, cursor busy).
+function SB:Prune(all)
   if not (GetActionInfo and PickupAction and ClearCursor) or InCombat() then return 0 end
+  if GetCursorInfo and Call(GetCursorInfo) ~= nil then return nil end
   self.restoring = true
   local n = 0
   for s = 1, self.SLOTS do
-    local t, id = Call(GetActionInfo, s)
-    t, id = Plain(t), Plain(id)
-    if t == "spell" and type(id) == "number" and not self:Known(id) then
+    local t, id, sub = Call(GetActionInfo, s)
+    t, id, sub = Plain(t), Plain(id), Plain(sub)
+    if t == "spell" and type(id) == "number" and sub ~= "pet" and (all or self.knownSet[id])
+       and not self:Known(id) then
       Call(ClearCursor); Call(PickupAction, s); Call(ClearCursor)
       n = n + 1
     end
@@ -288,9 +307,16 @@ function SB:Prune()
   return n
 end
 
+-- Talent points left to spend. Forever's talents are traits: the classic
+-- GetUnspentTalentPoints does not exist there (only in the Cata talent frame).
 local function Unspent()
-  local g = SB:Group()
-  local v = Plain(Call(GetUnspentTalentPoints, false, false, g))
+  local CT = C_ClassTalents
+  if CT and CT.HasUnspentTalentPoints then
+    local has, a, b = Call(CT.HasUnspentTalentPoints)
+    has = Plain(has)
+    if has ~= nil then return has and math.max(1, (tonumber(Plain(a)) or 0) + (tonumber(Plain(b)) or 0)) or 0 end
+  end
+  local v = GetUnspentTalentPoints and Plain(Call(GetUnspentTalentPoints, false, false, SB:Group()))
   if v == nil then v = Plain(Call(UnitCharacterPoints, "player")) end
   return tonumber(v) or 0
 end
@@ -300,7 +326,7 @@ function SB:TalentsChanged()
   if not self:PruneOn() then return end
   local now = GetTime and GetTime() or 0
   self.talentAt = now
-  local function check(late)
+  local function check(late, tries)
     if not self:PruneOn() then return end
     if InCombat() then self.prunePending = true; return end
     local t = GetTime and GetTime() or 0
@@ -309,8 +335,15 @@ function SB:TalentsChanged()
     elseif Unspent() > 0 then
       return
     end
+    -- A spec switch still settling (the game teaches its spells a few seconds
+    -- later), or something on the cursor: look again shortly.
+    if (self:Busy() or (GetCursorInfo and Call(GetCursorInfo) ~= nil)) and (tries or 0) < 10 and C_Timer and C_Timer.After then
+      C_Timer.After(3, function() pcall(check, late, (tries or 0) + 1) end)
+      return
+    end
     self.prunePending = nil
     self:Prune()
+    self:Remember()
   end
   if C_Timer and C_Timer.After then
     C_Timer.After(2, function() pcall(check, false) end)
@@ -334,20 +367,24 @@ end
 if CreateFrame then
   local f = CreateFrame("Frame")
   for _, e in ipairs({"PLAYER_LOGIN", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIONBAR_SLOT_CHANGED", "PLAYER_REGEN_ENABLED",
-                      "SPELL_PUSHED_TO_ACTIONBAR", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE"}) do
+                      "SPELL_PUSHED_TO_ACTIONBAR", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED"}) do
     pcall(f.RegisterEvent, f, e)
   end
   f:SetScript("OnEvent", function(_, event, a, b)
     if event == "PLAYER_LOGIN" then
       SB.group = SB:Group()
+      -- What you know at login (the bars are filled a moment later).
+      if C_Timer and C_Timer.After then C_Timer.After(5, function() pcall(SB.Remember, SB) end) else pcall(SB.Remember, SB) end
       if SB:Enabled() then
         local store = SB:Store()
         if store and not store[SB.group] then pcall(SB.Snapshot, SB, SB.group) end
       end
     elseif event == "ACTIVE_TALENT_GROUP_CHANGED" then
       pcall(SB.Switched, SB)
-      pcall(SB.TalentsChanged, SB)
-    elseif event == "CHARACTER_POINTS_CHANGED" or event == "PLAYER_TALENT_UPDATE" then
+      -- The other talent set: its spells go only when each set keeps its own
+      -- bars (else switching back would find them gone).
+      if SB:Enabled() then pcall(SB.TalentsChanged, SB) end
+    elseif event == "CHARACTER_POINTS_CHANGED" or event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED" then
       pcall(SB.TalentsChanged, SB)
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
       pcall(SB.SlotChanged, SB, a)
@@ -357,7 +394,11 @@ if CreateFrame then
       else pcall(SB.Pushed, SB, a, b) end
     elseif event == "PLAYER_REGEN_ENABLED" then
       if SB.pending then pcall(SB.Switched, SB) end
-      if SB.prunePending and SB:PruneOn() then SB.prunePending = nil; pcall(SB.Prune, SB) end
+      if SB.prunePending and SB:PruneOn() then
+        local all = SB.prunePending == "all"
+        SB.prunePending = nil
+        pcall(SB.Prune, SB, all); pcall(SB.Remember, SB)
+      end
       local off = SB.pendingOff
       SB.pendingOff = nil
       for slot, id in pairs(off or {}) do pcall(SB.Pushed, SB, id, slot) end

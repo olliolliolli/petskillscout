@@ -97,7 +97,7 @@ local ROWS = {
   {key = "specBars", label = "optSpecBars", hint = "optSpecBarsHint", default = false,
     apply = function() local S = R.SpecBars; if S and S:Enabled() then pcall(S.Snapshot, S, S:Group()) end end},
   {key = "pruneSpells", label = "optPruneSpells", hint = "optPruneSpellsHint", default = false,
-    apply = function() local S = R.SpecBars; if S and S:PruneOn() then pcall(S.Prune, S) end end},
+    apply = function() local S = R.SpecBars; if S and S:PruneOn() then if InCombatLockdown and InCombatLockdown() then S.prunePending = "all" else pcall(S.Prune, S, true); pcall(S.Remember, S) end end end},
   {key = "cdmAbove", label = "optCdmAbove", hint = "optCdmAboveHint",
     apply = function() if R.Layout and R.Layout.PlaceCooldowns then pcall(R.Layout.PlaceCooldowns) end end},
   {key = "skinChat", label = "optSkinChat", hint = "optSkinChatHint", apply = SkinApply},

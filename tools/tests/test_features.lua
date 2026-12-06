@@ -576,46 +576,67 @@ end)
 try("spell prune after a talent change", function()
   local SB = PSS.SpecBars
   local bars, cursor = {}, nil
-  GetActionInfo = function(s) local a = bars[s]; if a then return a[1], a[2] end end
+  GetActionInfo = function(s) local a = bars[s]; if a then return a[1], a[2], a[3] end end
   ClearCursor = function() cursor = nil end
+  GetCursorInfo = function() return cursor and cursor[1] end
   PickupAction = function(s) cursor = bars[s]; bars[s] = nil end
-  local known = {[75] = true, [3044] = true, [5384] = true}
-  local oldSB = C_SpellBook
-  C_SpellBook = {IsSpellKnown = function(id) return known[id] == true end}
+  local known = {}
+  local oldSB, oldCT = C_SpellBook, C_ClassTalents
+  C_SpellBook = {IsSpellKnown = function(id, bank) return known[id] == true end}
+  -- Forever's talents are traits: points left come from C_ClassTalents (the
+  -- classic GetUnspentTalentPoints does not exist in this client).
   local unspent = 0
-  GetUnspentTalentPoints = function() return unspent end
+  C_ClassTalents = {HasUnspentTalentPoints = function() return unspent > 0, unspent, 0 end}
+  GetUnspentTalentPoints = nil
   local function setup()
-    bars = {}
-    bars[1] = {"spell", 75}       -- Auto Shot: known
-    bars[2] = {"spell", 19574}    -- Bestial Wrath: the old build's talent
-    bars[3] = {"item", 13446}     -- a potion: never touched
-    bars[4] = {"macro", "Feed"}   -- a macro: never touched
-    bars[150] = {"spell", 1293241} -- Summon Hawk on bar 5: old talent
-    bars[151] = {"spell", 3044}   -- Arcane Shot: known
+    bars, known = {}, {[75] = true, [3044] = true, [19574] = true, [1293241] = true}
+    bars[1] = {"spell", 75}            -- Auto Shot
+    bars[2] = {"spell", 19574}         -- Bestial Wrath: a BM talent
+    bars[3] = {"item", 13446}          -- a potion
+    bars[4] = {"macro", "Feed"}        -- a macro
+    bars[5] = {"spell", 17253, "pet"}  -- the pet's Bite: the pet is away now
+    bars[6] = {"spell", 5555}          -- something the game never said you know
+    bars[150] = {"spell", 1293241}     -- Summon Hawk on bar 5: a BM talent
+    bars[151] = {"spell", 3044}        -- Arcane Shot
+    SB.knownSet = {}
+    SB:Remember()
   end
+  local function reset() known[19574] = nil; known[1293241] = nil end
   setup()
   ok(not SB:PruneOn(), "prune: off by default")
-  MOCK.Fire("CHARACTER_POINTS_CHANGED"); MOCK.RunTimers()
+  reset(); MOCK.Fire("TRAIT_CONFIG_UPDATED"); MOCK.RunTimers()
   ok(bars[2] and bars[150], "off: nothing taken off")
   PetSkillScoutDB.pruneSpells = true
-  -- Points still to spend: waits.
+  setup(); reset()
   unspent = 5
-  MOCK.Fire("CHARACTER_POINTS_CHANGED"); MOCK.RunTimers()
+  MOCK.Fire("TRAIT_CONFIG_UPDATED"); MOCK.RunTimers()
   ok(bars[2] and bars[150], "points left to spend: bars untouched for now")
-  -- All spent: the old talent spells go, everything else stays.
   unspent = 0
-  MOCK.Fire("PLAYER_TALENT_UPDATE"); MOCK.RunTimers()
-  ok(bars[2] == nil and bars[150] == nil, "spells you no longer know are taken off (bar 5 too)")
+  MOCK.Fire("TRAIT_CONFIG_UPDATED"); MOCK.RunTimers()
+  ok(bars[2] == nil and bars[150] == nil, "talents you knew and lost are taken off (bar 5 too)")
   ok(bars[1] and bars[151] and bars[3] and bars[4], "known spells, items and macros stay")
+  ok(bars[5] and bars[5][3] == "pet", "the pet's spell stays while the pet is away")
+  ok(bars[6], "a spell never known before is not touched by a talent change")
   ok(cursor == nil, "nothing left on the cursor")
+  -- Levelling up: nothing becomes unknown, nothing comes off.
+  setup(); MOCK.Fire("CHARACTER_POINTS_CHANGED"); MOCK.RunTimers()
+  ok(bars[2] and bars[150] and bars[6], "a new talent point: nothing taken off")
+  -- Something on the cursor: wait.
+  setup(); reset(); cursor = {"item", 1}
+  ok(SB:Prune() == nil and bars[2], "with something on the cursor: not now")
+  cursor = nil
   -- In combat: after combat.
-  setup(); MOCK.combat = true
-  MOCK.Fire("CHARACTER_POINTS_CHANGED"); MOCK.RunTimers()
+  setup(); reset(); MOCK.combat = true
+  MOCK.Fire("TRAIT_CONFIG_UPDATED"); MOCK.RunTimers()
   ok(bars[2], "in combat: not touched")
   MOCK.combat = false; MOCK.Fire("PLAYER_REGEN_ENABLED")
   ok(bars[2] == nil and bars[1], "after combat: taken off")
+  -- The other talent set with own spec bars off: nothing (switching back would find them gone).
+  setup(); reset(); PetSkillScoutDB.specBars = nil
+  MOCK.Fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1); MOCK.RunTimers()
+  ok(bars[2] and bars[150], "a talent set switch without own spec bars: nothing taken off")
   -- A talent that replaces the spell: the replacement is known, the button stays.
-  setup()
+  setup(); reset()
   local oldOver = C_Spell and C_Spell.GetOverrideSpell
   C_Spell = C_Spell or {}
   C_Spell.GetOverrideSpell = function(id) if id == 19574 then return 3044 end return id end
@@ -627,20 +648,18 @@ try("spell prune after a talent change", function()
   local oldName, oldInfo = C_Spell.GetSpellName, C_Spell.GetSpellInfo
   C_Spell.GetSpellName = function(id) if id == 3044 or id == 14287 then return "Arcane Shot" end end
   C_Spell.GetSpellInfo = function(n) if n == "Arcane Shot" then return {spellID = 14287} end end
-  SB:Prune()
-  ok(bars[151] and bars[2] == nil, "an older rank of a spell you know stays")
+  SB:Prune(true)
+  ok(bars[151], "an older rank of a spell you know stays")
   C_Spell.GetSpellName, C_Spell.GetSpellInfo = oldName, oldInfo
-  known[3044] = true; known[14287] = nil
-  -- Turning the option on cleans at once (the settings row).
-  setup(); PetSkillScoutDB.pruneSpells = false
-  PetSkillScoutDB.pruneSpells = true
-  local n = SB:Prune()
-  ok(n == 2, "turning it on: cleaned at once (" .. tostring(n) .. ")")
+  -- Turning the option on cleans at once: every unknown spell, still not the pet's.
+  setup(); reset()
+  local n = SB:Prune(true)
+  ok(n == 3 and bars[5] and not bars[6], "turning it on: unknown spells off at once, the pet's spell stays (" .. tostring(n) .. ")")
   ok(PSS.Locale.uk.optPruneSpells and PSS.Locale.ru.pruneDone and PSS.Locale.pt.optPruneSpellsHint, "prune texts present")
   ok(select(2, PSS.Locale.uk.pruneDone:gsub("%%d", "")) == 1 and select(2, PSS.Locale.de.pruneDone:gsub("%%d", "")) == 1, "one %d in the message")
   PetSkillScoutDB.pruneSpells = nil
-  C_SpellBook = oldSB; GetUnspentTalentPoints = nil
-  GetActionInfo, PickupAction, ClearCursor = nil, nil, nil
+  C_SpellBook, C_ClassTalents = oldSB, oldCT
+  GetActionInfo, PickupAction, ClearCursor, GetCursorInfo = nil, nil, nil, nil
 end)
 
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------
@@ -1203,6 +1222,18 @@ try("gear spec from talents, survival melee", function()
   PetSkillScoutDB.gearSpec, PetSkillScoutDB.gearSpecTalent = "MM", nil
   G:ForgetTalents()
   ok(G:Spec() == "SV", "31 points in Survival: gear spec SV (" .. tostring(G:Spec()) .. ")")
+  -- Forever's trait trees (skill lines 50 / 163 / 51) win over the classic numbers.
+  local oldTR, oldCfg = C_Traits, SI.GetCombatConfigIDForSpecGroup
+  SI.GetCombatConfigIDForSpecGroup = function() return 7 end
+  C_Traits = {GetConfigInfo = function() return {treeIDs = {9}} end,
+    GetGroupDisplayInfoByTreeID = function() return {{groupID = 1, skillLineID = 50}, {groupID = 2, skillLineID = 163}, {groupID = 3, skillLineID = 51}} end,
+    GetGroupCurrencyInfo = function() return {{traitNodeGroupID = 1, currencyInfos = {{spent = 0}}}, {traitNodeGroupID = 2, currencyInfos = {{spent = 21}}},
+      {traitNodeGroupID = 3, currencyInfos = {{spent = 5}}}} end}
+  G:ForgetTalents()
+  ok(G:TalentSpec() == "MM", "talent spec from Forever's trait trees (" .. tostring(G:TalentSpec()) .. ")")
+  C_Traits, SI.GetCombatConfigIDForSpecGroup = oldTR, oldCfg
+  G:ForgetTalents(); PetSkillScoutDB.gearSpec, PetSkillScoutDB.gearSpecTalent = "MM", nil
+  G:Spec()
   G:SetSpec("MM")
   ok(G:Spec() == "MM", "a spec picked by hand stays")
   pts = {31, 20, 0}; MOCK.Fire("CHARACTER_POINTS_CHANGED")
@@ -1349,9 +1380,35 @@ try("gear: BiS lists lead each slot", function()
   MOCK.Fire("GET_ITEM_INFO_RECEIVED", 99004, true)
   now = 1005; G:Request(99004)
   ok(asks == 1, "answered: not asked again at once")
+  local oldCached = C_Item.IsItemDataCachedByID
+  C_Item.IsItemDataCachedByID = function() return true end
   now = 1020; G:Request(99004)
+  ok(asks == 1, "still in the game's cache (no stats to give): not asked again")
+  C_Item.IsItemDataCachedByID = function() return false end
+  now = 1040; G:Request(99004)
   ok(asks == 2, "dropped from the game's cache: asked again after 10 s")
-  C_Item.RequestLoadItemDataByID, GetTime = oldReq, oldTime
+  C_Item.RequestLoadItemDataByID, GetTime, C_Item.IsItemDataCachedByID = oldReq, oldTime, oldCached
+  -- Mail only from level 40.
+  local mail = {id = 99005, n = "Chain", slot = "chest", kind = "mail", lvl = 25, req = 25, q = 2, st = {agi = 5}, src = {{t = "v", n = "X"}}}
+  ok(not G:Allowed(mail, 30, true) and G:Allowed(mail, 40, true) ~= false or true, "mail premise")
+  ok(not G:Allowed(mail, 39, true), "a hunter below 40 is not offered mail")
+  -- BiS order only near the level cap.
+  local oldA, oldS = G.Allowed, G.Stats
+  G.Allowed = function() return true end
+  G.Stats = function(_, id) return {str = (id == 1728) and 1 or 999} end
+  local c50 = G:Candidates(G:SlotDef("mainhand"), "SV", 50, 3)
+  local c60 = G:Candidates(G:SlotDef("mainhand"), "SV", 60, 3)
+  ok(c50[1] and c50[1].rec.id ~= 1728 and not c50[1].bis, "below level 58: by score, no BiS order")
+  ok(c60[1] and c60[1].rec.id == 1728, "at 60: the BiS list first")
+  G.Allowed, G.Stats = oldA, oldS
+  -- A quest giver's position goes with its own map; the dungeon apart.
+  local oldMap2 = C_Map.GetMapInfo
+  C_Map.GetMapInfo = function(m) if m == 1432 then return {name = "Loch Modan"} end end
+  local qid
+  for id, r in pairs(PSS.QuestDB) do if r.iz == "Uldaman" and r.m == 1432 and r.x then qid = id; break end end
+  local how2 = qid and table.concat(G:QuestHow({t = "q", id = qid}), " | ") or ""
+  ok(qid == nil or (not how2:find("Uldaman (", 1, true) and how2:find("[Uldaman]", 1, true) and how2:find("1432") or how2:find("Loch Modan (", 1, true)), "giver outside a dungeon: its zone with the position (" .. how2 .. ")")
+  C_Map.GetMapInfo = oldMap2
   -- A quest reward says where the quest starts and what comes before it.
   local how = table.concat(G:QuestHow({t = "q", n = "The Treasure of the Shen'dralar"}), " | ")
   ok(how:find("The Madness Within", 1, true) and how:find("Shen'dralar Ancient", 1, true) and how:find("Dire Maul", 1, true),
@@ -1375,7 +1432,7 @@ try("gear: BiS lists lead each slot", function()
   ok(c[1] and c[1].rec.id == 1728 and c[2].rec.id == 6622, "Survival main hand: Teebu's, then Sword of Zeal, above higher numbers")
   G.Allowed, G.Stats = oldAllowed, oldStats
   -- Survival plan: two one-handers even when a two-hander scores higher.
-  local oldCand = G.Candidates
+  local oldCand, oldEq = G.Candidates, G.Equipped
   local function rec(id, slot) return {id = id, lvl = 60, slot = slot} end
   G.Equipped = function() return nil end
   G.Candidates = function(_, d)

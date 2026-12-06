@@ -220,15 +220,57 @@ local function DB() return PetSkillScoutDB or {} end
 -- the talents change.
 local SPEC_BY_TAB = {"BM", "MM", "SV"}
 local talentSpec
+-- Points per hunter tree: Forever's talents are traits - the active set's
+-- config, its tree, one group per talent tree (skill line 50 Beast Mastery,
+-- 163 Marksmanship, 51 Survival) and the points spent in each.
+local SKILL_SPEC = {[50] = "BM", [163] = "MM", [51] = "SV"}
+local function TraitPoints()
+  local S, TR = C_SpecializationInfo, C_Traits
+  if not (S and TR and S.GetCombatConfigIDForSpecGroup and TR.GetConfigInfo and TR.GetGroupDisplayInfoByTreeID
+    and TR.GetGroupCurrencyInfo) then return nil end
+  local group = S.GetActiveSpecGroup and Plain(Call(S.GetActiveSpecGroup)) or 1
+  local configID = Plain(Call(S.GetCombatConfigIDForSpecGroup, group))
+  if type(configID) ~= "number" then return nil end
+  local info = Call(TR.GetConfigInfo, configID)
+  local treeID = type(info) == "table" and type(info.treeIDs) == "table" and Plain(info.treeIDs[1])
+  if type(treeID) ~= "number" then return nil end
+  local disp = Call(TR.GetGroupDisplayInfoByTreeID, treeID)
+  if type(disp) ~= "table" then return nil end
+  local ids = {}
+  for _, d in ipairs(disp) do if type(d) == "table" and Plain(d.groupID) then ids[#ids + 1] = d.groupID end end
+  local cur = Call(TR.GetGroupCurrencyInfo, configID, ids)
+  if type(cur) ~= "table" then return nil end
+  local out, any = {}, false
+  for i, d in ipairs(disp) do
+    if type(d) == "table" then
+      local oi = Plain(d.orderIndex)
+      local sp = SKILL_SPEC[Plain(d.skillLineID) or -1] or SPEC_BY_TAB[(type(oi) == "number" and oi + 1) or i]
+      local spent = 0
+      for _, g in ipairs(cur) do
+        if type(g) == "table" and Plain(g.traitNodeGroupID) == Plain(d.groupID) and type(g.currencyInfos) == "table"
+           and type(g.currencyInfos[1]) == "table" then
+          spent = tonumber(Plain(g.currencyInfos[1].spent)) or 0
+        end
+      end
+      if sp then out[sp] = (out[sp] or 0) + spent; any = true end
+    end
+  end
+  return any and out or nil
+end
 function G:TalentSpec()
   if talentSpec ~= nil then return talentSpec or nil end
   talentSpec = false
-  local SI = C_SpecializationInfo
-  if not (SI and SI.GetSpecializationInfo) then return nil end
+  local pts = TraitPoints()
+  if not pts then
+    local SI = C_SpecializationInfo
+    if not (SI and SI.GetSpecializationInfo) then return nil end
+    pts = {}
+    for i = 1, 3 do pts[SPEC_BY_TAB[i]] = tonumber(Plain((select(7, Call(SI.GetSpecializationInfo, i))))) or 0 end
+  end
   local best, bestN, tie = nil, 0, false
-  for i = 1, 3 do
-    local n = tonumber(Plain((select(7, Call(SI.GetSpecializationInfo, i))))) or 0
-    if n > bestN then best, bestN, tie = SPEC_BY_TAB[i], n, false
+  for _, sp in ipairs(SPEC_BY_TAB) do
+    local n = pts[sp] or 0
+    if n > bestN then best, bestN, tie = sp, n, false
     elseif n == bestN and n > 0 then tie = true end
   end
   if best and not tie and bestN >= 5 then talentSpec = best end
@@ -538,7 +580,13 @@ function G:Request(id)
   if not id then return end
   local now = GetTime and GetTime() or 0
   if requested[id] == true then return end
-  if requested[id] == "got" and now - (askedAt[id] or 0) < 10 then return end
+  if requested[id] == "got" then
+    if now - (askedAt[id] or 0) < 10 then return end
+    -- Loaded but without stats (trinkets, rings with only Use / Equip lines):
+    -- asking again would bring nothing but another redraw.
+    local cached = C_Item and C_Item.IsItemDataCachedByID and Plain(Call(C_Item.IsItemDataCachedByID, id))
+    if cached ~= false then askedAt[id] = now; return end
+  end
   requested[id] = true
   askedAt[id] = now
   if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id)
@@ -772,6 +820,8 @@ function G:Allowed(rec, maxLevel, relaxed)
   -- Hunters in Forever cannot use thrown weapons; staves: no hunter guide
   -- takes one (the melee weapon is a polearm, an axe or a sword).
   if rec.kind == "thrown" or rec.kind == "staff" then return false end
+  -- Hunters wear mail from level 40.
+  if rec.kind == "mail" and maxLevel < 40 then return false end
   -- Forever's own items (stats asked from the server one by one): only those
   -- near the level you look at.
   if rec.forever and not relaxed and rec.lvl < maxLevel - self.FOREVER_WINDOW and not (rec.src and rec.src[1] and rec.src[1].t == "q") then return false end
@@ -784,18 +834,20 @@ function G:Allowed(rec, maxLevel, relaxed)
   -- Content ATT marks "not in Forever yet" (Naxxramas patch rewards).
   if rec.nf then return false end
   if not self:ClassAllowed(rec.id) then return false end
-  -- Forever quest rewards only once the game has told us their stats.
-  if rec.forever then
-    local st = self:Stats(rec.id)
-    -- A BiS item (relaxed) stays even while the game loads its stats.
-    if not (st and st.live and next(st)) and not relaxed then return false end
-  end
   local fac = Faction()
   if rec.fac and fac and rec.fac ~= fac then return false end
   if not self:IncludeRaids() and self:IsRaid(rec) then return false end
   if rec.pvp and not self:IncludePvp() then return false end
   if #self:Sources(rec, relaxed) == 0 then return false end
-  return relaxed or self:IncludeRare() or self:Practical(rec)
+  if not (relaxed or self:IncludeRare() or self:Practical(rec)) then return false end
+  -- Forever's own items only once the game has told us their stats (asked
+  -- last: only items that pass everything else go to the server).
+  if rec.forever then
+    local st = self:Stats(rec.id)
+    -- A BiS item (relaxed) stays even while the game loads its stats.
+    if not (st and st.live and next(st)) and not relaxed then return false end
+  end
+  return true
 end
 
 -- BiS lists (GearBiS.lua): for each spec and slot the best items, best
@@ -810,6 +862,8 @@ function G:BisRank(spec, slotKey, id)
   if not l then return nil end
   for i, v in ipairs(l) do if v == id then return i end end
 end
+-- The lists are for the level cap: below this level the items go by score.
+G.BIS_LEVEL = 58
 -- A spec whose BiS fights with two one-handers (Survival).
 function G:DualWield(spec)
   local b = PSS.GearBiS and PSS.GearBiS[spec or self:Spec()]
@@ -823,7 +877,7 @@ function G:Candidates(slotDef, spec, maxLevel, limit, relaxed)
   local list = {}
   for _, kind in ipairs(slotDef.kinds) do
     for _, rec in ipairs(bySlot[kind] or {}) do
-      local bis = self:BisRank(spec, slotDef.key, rec.id)
+      local bis = maxLevel >= self.BIS_LEVEL and self:BisRank(spec, slotDef.key, rec.id) or nil
       -- A BiS item is shown whatever its source (rare drop, raid quest...).
       if self:Allowed(rec, maxLevel, relaxed or bis ~= nil) then
         list[#list + 1] = {rec = rec, score = self:Score(self:Stats(rec.id), rec.slot, spec), bis = bis}
@@ -906,7 +960,7 @@ function G:Plan(mode, spec)
       ohBest = oh.alts[1]
     end
     local dual = (best1h and best1h.score or 0) + (canDual and ohBest and ohBest.score or 0)
-    local wantDual = canDual and self:DualWield(spec) and best1h ~= nil
+    local wantDual = canDual and self:DualWield(spec) and best1h ~= nil and ohBest ~= nil
     if best2h and best2h.score >= dual and not wantDual then
       mh.pick, oh.pick, oh.twoHand = best2h, nil, true
     else
@@ -934,14 +988,14 @@ function G:SlotDef(key)
   for _, d in ipairs(self.SLOTS) do if d.key == key then return d end end
 end
 -- One candidate against what you wear in the slot.
-function G:Entry(c, def, eqId, eqLink, eqScore, eqSt)
+function G:Entry(c, def, eqId, eqLink, eqScore, eqSt, spec)
   local e = {slot = def, pick = c, alts = {}, equipped = {id = eqId, link = eqLink, score = eqScore, st = eqSt}}
   local eq = eqScore or 0
   e.wearing = eqId ~= nil and eqId == c.rec.id
   if eq > 0 and not e.wearing then e.gain = (c.score - eq) / eq * 100 end
   e.better = not e.wearing and (c.score > eq + 0.5 or not eqId)
   if c.bis and not e.wearing then
-    local wornRank = eqId and def and self:BisRank(nil, def.key, eqId)
+    local wornRank = eqId and def and self:BisRank(spec, def.key, eqId)
     if not wornRank or c.bis < wornRank then e.better = true end
   end
   return e
@@ -979,7 +1033,7 @@ function G:SlotList(key, mode, spec, limit)
         cands = only
       end
     end
-    for _, c in ipairs(cands) do list[#list + 1] = self:Entry(c, def, eqId, eqLink, eqScore, eqSt) end
+    for _, c in ipairs(cands) do list[#list + 1] = self:Entry(c, def, eqId, eqLink, eqScore, eqSt, spec) end
     -- Best first, by the value the gain comes from: the worn item by what it
     -- gives you now (enchant too), so better items are always above it.
     for _, e in ipairs(list) do e.value = (e.wearing and eqScore) or e.pick.score end
@@ -996,7 +1050,7 @@ function G:SlotList(key, mode, spec, limit)
         if not best or c.rec.lvl < best.rec.lvl or (c.rec.lvl == best.rec.lvl and c.score > best.score) then best = c end
       end
       if best then
-        local e = self:Entry(best, def, eqId, eqLink, eqScore, eqSt)
+        local e = self:Entry(best, def, eqId, eqLink, eqScore, eqSt, spec)
         e.upcoming, e.better = true, false
         list[1] = e
       end
@@ -1198,22 +1252,37 @@ function G:QuestName(s)
   return L("gearKindQuest")
 end
 -- Where a reward quest starts: its giver and place, and the quests before it.
-local questByName
+local questIdByName
 function G:QuestID(s)
   if s.id then return s.id end
   if not s.n then return nil end
-  if not questByName then
-    questByName = {}
+  if not questIdByName then
+    questIdByName = {}
     for id, r in pairs(PSS.QuestDB or {}) do
-      if type(r) == "table" and r.n and not questByName[r.n] then questByName[r.n] = id end
+      if type(r) == "table" and r.n then
+        local l = questIdByName[r.n] or {}
+        questIdByName[r.n] = l
+        l[#l + 1] = id
+      end
     end
+    for _, l in pairs(questIdByName) do table.sort(l) end
   end
-  return questByName[s.n]
+  local l = questIdByName[s.n]
+  if not l then return nil end
+  local fac = s.f or Faction()
+  for _, id in ipairs(l) do
+    local r = PSS.QuestDB[id]
+    if not r.s or r.s == fac then return id end
+  end
+  return l[1]
 end
 local function QuestPlace(self, r)
   local who = r.g and PSS.QuestNPC and PSS.QuestNPC[r.g]
-  local where = r.iz or self:MapName(r.m)
+  -- The position belongs to the map m; the dungeon (iz) is where the quest
+  -- leads, shown apart when the giver stands outside it.
+  local where = self:MapName(r.m)
   if where and r.x and r.y then where = string.format("%s (%.1f, %.1f)", where, r.x, r.y) end
+  if r.iz and r.iz ~= where then where = where and (where .. "  ·  [" .. r.iz .. "]") or r.iz end
   if who and where then return who .. "  ·  " .. where end
   return who or where
 end

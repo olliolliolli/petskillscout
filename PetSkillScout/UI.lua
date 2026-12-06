@@ -3567,7 +3567,7 @@ local function GearFillRow(row, e, st, mode)
   elseif e.pick.bis then
     -- On the BiS list: its place there (and the gain when it is one).
     local t = "BiS " .. e.pick.bis
-    if e.gain and e.gain > 0 then t = t .. string.format("  %+.1f%%", e.gain) end
+    if e.gain then t = t .. string.format("  %+.1f%%", e.gain) end
     row.gain:SetText(t); row.gain:SetTextColor(1, 0.82, 0)
   elseif e.gain then
     row.gain:SetText(string.format("%+.1f%%", e.gain))
@@ -5703,7 +5703,7 @@ local SETTINGS = {
     {key="specBars", label="optSpecBars", hint="optSpecBarsHint", kind="toggle", default=false,
       apply=function() local S = PSS.SpecBars; if S and S:Enabled() then pcall(S.Snapshot, S, S:Group()) end end},
     {key="pruneSpells", label="optPruneSpells", hint="optPruneSpellsHint", kind="toggle", default=false,
-      apply=function() local S = PSS.SpecBars; if S and S:PruneOn() then pcall(S.Prune, S) end end},
+      apply=function() local S = PSS.SpecBars; if S and S:PruneOn() then if InCombatLockdown and InCombatLockdown() then S.prunePending = "all" else pcall(S.Prune, S, true); pcall(S.Remember, S) end end end},
     {key="skinChat", label="optSkinChat", hint="optSkinChatHint", kind="toggle", default=true, apply=SkinApply},
     {key="skinMinimap", label="optSkinMinimap", hint="optSkinMinimapHint", kind="toggle", default=true, apply=SkinApply},
     {key="cdmAbove", label="optCdmAbove", hint="optCdmAboveHint", kind="toggle", default=true,
