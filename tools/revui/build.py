@@ -65,7 +65,9 @@ KEYS = ["ttTameable", "rareCreature", "plateKick", "skinConflict", "skinReload",
         "optMove", "optMoveHint", "moveBtn", "optSkinReload", "optSkinReloadHint", "optTheme", "optThemeHint",
         "themeJournal", "themeWoW", "themeMoon", "sizeS", "sizeM", "sizeL", "sizeXL", "setInterface",
         "optOwnBags", "optOwnBagsHint", "optBagsUI", "optBagsUIHint", "optClassPower", "optClassPowerHint",
-        "optSpecBars", "optSpecBarsHint", "optPruneSpells", "optPruneSpellsHint", "pruneDone"]
+        "optSpecBars", "optSpecBarsHint", "optPruneSpells", "optPruneSpellsHint", "pruneDone",
+        "slot_player", "slot_target", "slot_tot", "slot_pet", "slot_party", "slot_bars", "slot_chat", "slot_info",
+        "slot_minimap", "slot_buttons", "slot_shot"]
 
 def lua_str(v):
     return '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\n") + '"'

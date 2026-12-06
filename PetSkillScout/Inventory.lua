@@ -40,6 +40,14 @@ local function Call(fn, ...)
 end
 local function InCombat() return InCombatLockdown and InCombatLockdown() end
 local function DB() return PetSkillScoutDB or {} end
+-- The language of the texts: the addon's setting, else the game client's.
+local function BagLang()
+  if PSS.Lang then local ok, l = pcall(PSS.Lang, PSS); if ok and l then return l end end
+  local l = DB().language
+  if l then return l end
+  local G = GetLocale and GetLocale() or "enUS"
+  return ({ukUA = "uk", ruRU = "ru", plPL = "pl", deDE = "de", frFR = "fr", itIT = "it", esES = "es", esMX = "es", ptBR = "pt"})[G] or "en"
+end
 local function Col(k, def)
   local c = PSS.Skin and PSS.Skin.Colour and PSS.Skin:Colour(k)
   return c or def
@@ -82,7 +90,7 @@ local TEXT = {
     mouseHelp = "Правая кнопка: использовать   Левая: взять / положить"},
 }
 local function T(k)
-  local l = TEXT[DB().language or "en"] or TEXT.en
+  local l = TEXT[BagLang()] or TEXT.en
   return l[k] or TEXT.en[k]
 end
 
@@ -476,10 +484,10 @@ function I:UseLabel()
   return _G.CONTEXT_ACTION_LABEL_USE or (_G.USE or "Use")
 end
 function I:HelpText()
-  local k = KEYS[DB().language or "en"] or KEYS.en
+  local k = KEYS[BagLang()] or KEYS.en
   local use = self:UseLabel()
   if Pad() then
-    local more = ({uk = "ще", ru = "ещё", pl = "więcej", de = "mehr", fr = "plus", it = "altro", es = "más", pt = "mais"})[DB().language or "en"] or "more"
+    local more = ({uk = "ще", ru = "ещё", pl = "więcej", de = "mehr", fr = "plus", it = "altro", es = "más", pt = "mais"})[BagLang()] or "more"
     local t = "X " .. use .. "   A " .. k.pick .. "   Y " .. more .. "   B " .. k.close
     if self.Partner and self.Partner() then t = t .. "   LT/RT " .. k.win end
     return t .. "   Select " .. k.game
@@ -790,7 +798,7 @@ function I:MoreMenu(btn)
   local bag, slot = btn.bag, btn.slot
   local info = Call(C_Container.GetContainerItemInfo, bag, slot)
   if type(info) ~= "table" then return end
-  local L = MORE[DB().language or "en"] or MORE.en
+  local L = MORE[BagLang()] or MORE.en
   local id, count, link = Plain(info.itemID), Plain(info.stackCount) or 1, Plain(info.hyperlink)
   MenuUtil.CreateContextMenu(btn, function(_, root)
     if link then root:CreateTitle(link) end

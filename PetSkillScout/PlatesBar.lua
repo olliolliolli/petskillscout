@@ -219,8 +219,9 @@ function P:SquareStyle(uf, unit)
   -- level text is hidden, whatever this client calls it.
   -- Found by its content: a text that is just the level number (or "??"),
   -- anywhere under the plate except our own frame; its holder is hidden.
+  local auras = rawget(uf, "AurasFrame")
   local function hideLevel(fr, depth)
-    if depth > 4 or fr == f then return end
+    if depth > 4 or fr == f or fr == auras or rawget(fr, "pssOwn") then return end
     if rawget(fr, "levelText") or rawget(fr, "LevelText") or rawget(fr, "Level") then Hide(fr) end
     for _, r in ipairs({fr:GetRegions()}) do
       if r.GetObjectType and r:GetObjectType() == "FontString" then

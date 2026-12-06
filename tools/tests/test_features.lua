@@ -662,6 +662,26 @@ try("spell prune after a talent change", function()
   GetActionInfo, PickupAction, ClearCursor, GetCursorInfo = nil, nil, nil, nil
 end)
 
+try("revui audit: plates cast bar, level search, bag language, locale", function()
+  -- Forever keeps the nameplate cast bar in CastBarsContainer.castBar.
+  local P = PSS.Plates
+  local cb = CreateFrame("StatusBar")
+  local uf = CreateFrame("Frame"); uf.CastBarsContainer = {castBar = cb}
+  local ok1 = pcall(P.UpdateCast, P, uf, "nameplate1")
+  ok(ok1, "cast bar found in CastBarsContainer without an error")
+  -- Every move-mode label and the free-buttons option exist in all languages.
+  for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
+    local L = PSS.Locale[lang] or {}
+    ok(L.optMmFree and L.optMmFreeHint, "optMmFree in " .. lang)
+  end
+  local src = io.open(dir .. "/../tools/revui/build.py"):read("*a")
+  ok(src:find('"slot_player"', 1, true) and src:find('"slot_shot"', 1, true), "RevUI build takes the move-mode labels")
+  local bags = io.open(dir .. "/Bags.lua"):read("*a")
+  ok(not bags:find('DB().language or "en"', 1, true) and bags:find("BagLang", 1, true), "bag texts follow the game's language")
+  local pb = io.open(dir .. "/PlatesBar.lua"):read("*a")
+  ok(pb:find('rawget(fr, "pssOwn")', 1, true) and pb:find("fr == auras", 1, true), "the level search skips our debuff icons and the game's auras")
+end)
+
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------
 try("spell bar helper", function()
   local H = PSS.SpellBar

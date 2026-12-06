@@ -623,10 +623,6 @@ function LY:LayoutBars()
         pcall(b.SetFrameStrata, b, strata)
         pcall(b.SetFrameLevel, b, level + 2)
         pcall(b.EnableMouse, b, true)
-        local main = ref and Plain(Call(ref.GetAttribute, ref, "showgrid"))
-        local mine = Plain(Call(b.GetAttribute, b, "showgrid"))
-        if type(main) == "number" and (type(mine) ~= "number" or mine < main) then pcall(b.SetAttribute, b, "showgrid", main) end
-        if b.ShowGrid and type(main) == "number" and main > 0 then pcall(b.ShowGrid, b, main) end
       end
     end
     return true

@@ -1351,8 +1351,11 @@ local function SkinUnitFrames()
     end
   end
   for _, n in ipairs({"CastingBarFrameBorder", "CastingBarFrameBorderShield"}) do Fade(G(n)) end
-  local cb = G("CastingBarFrame")
-  if cb then FlatBar(cb); S:Backdrop(cb, "slot", {-1, 1, 1, -1}, "BACKGROUND") end
+  local cb = G("CastingBarFrame") or G("PlayerCastingBarFrame")
+  if cb then
+    for _, k in ipairs({"Border", "TextBorder", "Background"}) do local t = rawget(cb, k); if t then Fade(t) end end
+    FlatBar(cb); S:Backdrop(cb, "slot", {-1, 1, 1, -1}, "BACKGROUND")
+  end
 end
 
 -- Quest / objective tracker: flat theme headers ---------------------------

@@ -109,11 +109,12 @@ function P:Style(plate, unit)
     local lt = F(lf, "levelText") or F(lf, "LevelText")
     if lt then Font(lt, 10) end
   end
-  -- Cast bar.
-  local cb = F(uf, "castBar") or F(uf, "CastBar")
+  -- Cast bar (Forever: uf.CastBarsContainer.castBar).
+  local cb = F(uf, "castBar") or F(uf, "CastBar") or F(F(uf, "CastBarsContainer"), "castBar")
   if cb and not Forbidden(cb) then
     pcall(cb.SetStatusBarTexture, cb, FLAT)
-    for _, k in ipairs({"Border", "border", "BorderShield", "Background", "background", "TextBorder"}) do
+    -- (not BorderShield: the game's own "can't interrupt" sign stays)
+    for _, k in ipairs({"Border", "border", "Background", "background", "TextBorder"}) do
       local t = F(cb, k)
       if t then S.Fade(t) end
     end
@@ -246,6 +247,7 @@ local function Extra(uf, hb)
   e.debuffs = {}
   for i = 1, 5 do
     local d = CreateFrame("Frame", nil, uf)
+    d.pssOwn = true -- (the level badge search leaves it alone)
     d:SetSize(18, 18)
     d:SetPoint("BOTTOMLEFT", hb, "TOPLEFT", (i - 1) * 20, 18)
     local bg = d:CreateTexture(nil, "BACKGROUND"); bg:SetTexture(FLAT); bg:SetAllPoints(); bg:SetVertexColor(0, 0, 0, 1)
@@ -298,7 +300,7 @@ function P:UpdateDebuffs(uf, unit)
 end
 
 function P:UpdateCast(uf, unit)
-  local cb = F(uf, "castBar") or F(uf, "CastBar")
+  local cb = F(uf, "castBar") or F(uf, "CastBar") or F(F(uf, "CastBarsContainer"), "castBar")
   if not cb or Forbidden(cb) then return end
   local S = PSS.Skin
   local name, _, _, _, _, _, _, notInt = Call(UnitCastingInfo, unit)

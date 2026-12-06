@@ -26,6 +26,14 @@ local function Call(fn, ...)
 end
 local function InCombat() return InCombatLockdown and InCombatLockdown() end
 local function DB() return PetSkillScoutDB or {} end
+-- The language of the texts: the addon's setting, else the game client's.
+local function BagLang()
+  if PSS.Lang then local ok, l = pcall(PSS.Lang, PSS); if ok and l then return l end end
+  local l = DB().language
+  if l then return l end
+  local G = GetLocale and GetLocale() or "enUS"
+  return ({ukUA = "uk", ruRU = "ru", plPL = "pl", deDE = "de", frFR = "fr", itIT = "it", esES = "es", esMX = "es", ptBR = "pt"})[G] or "en"
+end
 
 local TEXT = {
   en = {sort = "Clean Up", dir = "Sort direction", dirL = "Sort: right to left", dirR = "Sort: left to right",
@@ -57,7 +65,7 @@ local TEXT = {
     filters = "Кнопка «Разобрать» кладёт в «%s»:", filterTip = "Горит: «Разобрать» складывает такие предметы в выбранную сумку. Клик — включить или выключить.", ignore = "Не трогать при сортировке", backpack = "Рюкзак", food = "Ваш питомец это ест"},
 }
 local function T(k)
-  local l = TEXT[DB().language or "en"] or TEXT.en
+  local l = TEXT[BagLang()] or TEXT.en
   return l[k] or TEXT.en[k]
 end
 
