@@ -206,6 +206,9 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.231
+- Data update: quest and vendor positions in Eastern Plaguelands match the WoW Forever map; quests.
+
 3.7.230
 - Hunter network: "found a quest" only for quests you really found; quest titles in your language and
   no longer renamed by others; "My events" shows only yours; answers go only to who asked and live
