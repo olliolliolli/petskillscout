@@ -151,7 +151,8 @@ function PSS:OpenWorldMap(mapID)
   -- HIGH, Blizzard_WorldMap.xml): opened from our window, the map was hidden
   -- under it. Our window steps aside and comes back when the map closes.
   local own = _G.PetSkillScoutFrame
-  if own and own.IsShown and own:IsShown() then
+  local locked = PSS.UI and PSS.UI.Locked and PSS.UI.Locked()
+  if own and own.IsShown and own:IsShown() and not locked then
     own:Hide()
     PSS.hiddenForMap = true
     if not PSS.mapCloseHooked and WorldMapFrame.HookScript then
@@ -160,7 +161,8 @@ function PSS:OpenWorldMap(mapID)
         if not PSS.hiddenForMap then return end
         PSS.hiddenForMap = false
         local f = _G.PetSkillScoutFrame
-        if f and not (InCombatLockdown and InCombatLockdown()) then f:Show() end
+        if not f then return end
+        if PSS.UI and PSS.UI.Locked and PSS.UI.Locked() then PSS.UI.afterCombat = true else f:Show() end
       end)
     end
   end

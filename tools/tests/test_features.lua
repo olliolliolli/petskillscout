@@ -852,7 +852,38 @@ try("gamepad map clicker never stays anchored to our window", function()
     if PSS.Gamepad then PSS.Gamepad.active = oldGPa end
     fr:Hide()
   end
-  ok(PSS.Locale.uk.windowCombatLocked and PSS.Locale.ru.windowCombatLocked, "combat-lock message in all languages")
+  local all = true
+  for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
+    local Lc = PSS.Locale[lang] or {}
+    if not (Lc.windowCombatLocked and Lc.windowCombatLockedClose) then all = false end
+  end
+  ok(all, "combat-lock messages in all 9 languages")
+  -- Not protected (the usual case): opens at once in combat, no message, nothing waits.
+  MOCK.combat = true
+  np = #MOCK.prints
+  UI:Toggle()
+  ok(fr:IsShown() and #MOCK.prints == np and UI.afterCombat == nil, "unprotected window in combat: opens at once")
+  -- Protected and open: the closing text; after the fight it is closed.
+  fr.IsProtected = function() return true end
+  UI:Toggle()
+  local last = MOCK.prints[#MOCK.prints] or ""
+  ok(fr:IsShown() and UI.afterCombat == "toggle" and last:find(PSS:L("windowCombatLockedClose"), 1, true), "protected and open: says it closes after the fight")
+  -- A second press takes it back.
+  UI:Toggle()
+  ok(UI.afterCombat == nil, "a second press in the same fight cancels")
+  -- Open(view) on an open window only switches the tab.
+  UI:Open("settings")
+  ok(UI.view == "settings" and UI.afterCombat == nil, "open window: Open(view) switches the tab, no waiting")
+  -- Closed + protected: Open("settings") opens that view after the fight.
+  fr.IsProtected = oldProt
+  MOCK.combat = false; fr:Hide(); MOCK.combat = true
+  fr.IsProtected = function() return true end
+  UI:Open("network")
+  ok(not fr:IsShown() and UI.afterCombat == "network", "protected: the view is remembered")
+  fr.IsProtected = oldProt; MOCK.combat = false
+  MOCK.Fire("PLAYER_REGEN_ENABLED")
+  ok(fr:IsShown() and UI.view == "network", "after the fight the remembered view opens")
+  fr:Hide()
 end)
 
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------

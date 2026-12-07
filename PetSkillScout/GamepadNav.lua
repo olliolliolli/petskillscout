@@ -165,7 +165,7 @@ function GN:Update(entering)
   local fr = Frame()
   if not fr then return end
   local want = fr:IsShown() and PSS.Gamepad and PSS.Gamepad.active and not (InCombat() or entering)
-  -- (never in combat: a blocked call is reported even inside pcall)
+  -- (not in combat: in a fight the gamepad buttons belong to the fight)
   if fr.EnableGamePadButton and not InCombat() then pcall(fr.EnableGamePadButton, fr, want and true or false) end
   local h = Hint()
   if h then

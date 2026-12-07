@@ -1382,6 +1382,8 @@ function UI:Create()
   frame:SetScript("OnShow", function()
     for _, m in ipairs(allModels) do m.key = nil end
     Credit()
+    -- The gear list finished while the window was hidden (the map): drawn now.
+    if UI.gearDirty and UI.view == "gear" then UI.gearDirty = nil; pcall(UI.UpdateGear, UI, true) end
   end)
   local pos = PetSkillScoutDB and PetSkillScoutDB.rememberPos ~= false and PetSkillScoutDB.framePos
   if type(pos) == "table" and pos[1] and tonumber(pos[3]) and tonumber(pos[4]) then
@@ -1509,7 +1511,7 @@ function UI:Create()
     tab.view, tab.key = def[1], def[2]
     self.tabs[i] = tab
   end
-  self.closeButton = MakeButton(header, "X", 34, 34, function() frame:Hide() end)
+  self.closeButton = MakeButton(header, "X", 34, 34, function() UI:Toggle() end)
   self.closeButton:SetPoint("RIGHT", header, "RIGHT", -12, 0)
   self.gearButton = MakeButton(header, "", 34, 34, function()
     UI:ShowView(UI.view == "settings" and (UI.lastView or "beasts") or "settings")
@@ -1904,17 +1906,27 @@ pcall(after.RegisterEvent, after, "PLAYER_REGEN_ENABLED")
 after:SetScript("OnEvent", function()
   local want = UI.afterCombat
   UI.afterCombat = nil
-  if want == "toggle" then pcall(UI.Toggle, UI) elseif want then pcall(UI.Open, UI, want ~= true and want or nil) end
+  local handler = geterrorhandler and geterrorhandler() or print
+  if want == "toggle" then xpcall(function() UI:Toggle() end, handler)
+  elseif want then xpcall(function() UI:Open(want ~= true and want or nil) end, handler) end
 end)
 
 function UI:Toggle()
   self:Create()
-  if Locked() then PSS:Print(L("windowCombatLocked")); self.afterCombat = "toggle"; return end
+  if Locked() then
+    -- A second press in the same fight takes the first one back.
+    if self.afterCombat == "toggle" then self.afterCombat = nil; return end
+    PSS:Print(L(frame:IsShown() and "windowCombatLockedClose" or "windowCombatLocked"))
+    self.afterCombat = "toggle"
+    return
+  end
   if frame:IsShown() then frame:Hide() else frame:Show(); self:RefreshView(); self:PlaceFeedOverlay() end
 end
 
 function UI:Open(view)
   self:Create()
+  -- Already open: only the tab changes (no Show - allowed in combat too).
+  if frame:IsShown() then self:ShowView(view or self.view or "beasts") return end
   if Locked() then PSS:Print(L("windowCombatLocked")); self.afterCombat = view or true; return end
   frame:Show()
   self:ShowView(view or self.view or "beasts")
@@ -3641,7 +3653,8 @@ function UI:GearRecompute(key, mode, spec)
       self.gearJob = nil
       self.gearCache = {key = key, lists = l, ups = u}
       UI.GLog("overview %s done in ms=%.1f", key, Ms() - started)
-      if self.view == "gear" and frame and frame:IsShown() then self:UpdateGear(true) end
+      if self.view == "gear" and frame and frame:IsShown() then self:UpdateGear(true)
+      elseif self.view == "gear" then self.gearDirty = true end
     elseif C_Timer then
       C_Timer.After(0, step)
     end
