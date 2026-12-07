@@ -1936,12 +1936,14 @@ function UI:WantAfterCombat(want, toggle)
   end
   if want ~= "hide" and want ~= "show" then
     if pending == "hide" then return end
-    if open and want == self.view and not pending then return end
+    -- Back to the tab that is shown: nothing to wait for.
+    if open and want == self.view then self.afterCombat = nil return end
   end
   if pending == want then return end
+  local function Text(w) return w == "hide" and "windowCombatLockedClose" or (open and "windowCombatLockedTab" or "windowCombatLocked") end
+  local same = pending and Text(pending) == Text(want)
   self.afterCombat = want
-  local text = want == "hide" and "windowCombatLockedClose" or (open and "windowCombatLockedTab" or "windowCombatLocked")
-  PSS:Print(L(text))
+  if not same then PSS:Print(L(Text(want))) end
 end
 
 function UI:Toggle()

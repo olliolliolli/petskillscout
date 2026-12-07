@@ -855,7 +855,7 @@ try("gamepad map clicker never stays anchored to our window", function()
   local all = true
   for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
     local Lc = PSS.Locale[lang] or {}
-    if not (Lc.windowCombatLocked and Lc.windowCombatLockedClose) then all = false end
+    if not (Lc.windowCombatLocked and Lc.windowCombatLockedClose and Lc.windowCombatLockedTab) then all = false end
   end
   ok(all, "combat-lock messages in all 9 languages")
   -- Not protected (the usual case): opens at once in combat, no message, nothing waits.
@@ -888,6 +888,12 @@ try("gamepad map clicker never stays anchored to our window", function()
   np = #MOCK.prints
   UI:ShowView("gear"); UI:ShowView("gear")
   ok(UI.view == "settings" and UI.afterCombat == "gear" and #MOCK.prints == np + 1, "locked tab click: waits, told once")
+  UI:ShowView("settings")
+  ok(UI.afterCombat == nil, "back to the shown tab: nothing waits")
+  UI:ShowView("gear"); np = #MOCK.prints; UI:ShowView("pet")
+  ok(UI.afterCombat == "pet" and #MOCK.prints == np, "another tab: newest wins, no second line")
+  UI:Toggle()
+  ok(UI.afterCombat == "hide", "open window, pending tab, the key: close")
   UI:Close(); UI:ShowView("pet")
   ok(UI.afterCombat == "hide", "a tab click does not undo the X")
   fr.IsProtected = oldProt; MOCK.combat = false
