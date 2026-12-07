@@ -206,6 +206,11 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.232
+- Combat: the window opens and closes in combat without "blocked" errors (gamepad mode: the map
+  button no longer locks the window); if it ever cannot, it says so once and does it after the fight.
+- Gamepad: the window gives the gamepad buttons back when a fight starts.
+
 3.7.231
 - Data update: quest and vendor positions in Eastern Plaguelands match the WoW Forever map; quests.
 
