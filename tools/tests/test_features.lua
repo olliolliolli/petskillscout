@@ -804,6 +804,27 @@ try("auras: the game's private-aura anchors in the layout list stay untouched", 
   _G.DebuffFrame = nil; S.active = was
 end)
 
+try("gamepad map clicker never stays anchored to our window", function()
+  local oldGP = PSS.GamepadUI
+  PSS.GamepadUI = function() return true end
+  _G.QuestLogMicroButton = _G.QuestLogMicroButton or CreateFrame("Button", "QuestLogMicroButton", UIParent)
+  local win = CreateFrame("Frame", nil, UIParent)
+  local btn = CreateFrame("Button", nil, win)
+  btn:SetScript("OnEnter", function() end)
+  PSS:SecureMapButton(btn)
+  btn:GetScript("OnEnter")(btn)
+  local c = PSS.MapClicker()
+  ok(c and c.owner == btn, "the clicker covers our button while it is hovered")
+  btn:GetScript("OnLeave")(btn)
+  local p1 = c.points and c.points[1]
+  ok(c.owner == nil and p1 and p1[2] == UIParent, "left: the clicker is anchored to the screen, not our window")
+  btn:GetScript("OnEnter")(btn)
+  MOCK.Fire("PLAYER_REGEN_DISABLED")
+  p1 = c.points and c.points[1]
+  ok(c.owner == nil and p1 and p1[2] == UIParent, "a fight starts: let go before the lock")
+  PSS.GamepadUI = oldGP
+end)
+
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------
 try("spell bar helper", function()
   local H = PSS.SpellBar

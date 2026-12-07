@@ -49,6 +49,21 @@ end
 -- quest log / map micro button instead - your click, the game's code - and
 -- our button's own click then runs on the open map (PostClick).
 local clicker
+-- The clicker anchored to one of our buttons makes our whole window protected
+-- (a protected frame's anchors are): the window could then not be shown or
+-- hidden in combat ("PetSkillScoutFrame:Show() blocked"). So it is let go -
+-- hidden and anchored to the screen - as soon as it is not needed: the mouse
+-- or the gamepad leaves the button, after the click, when the window closes,
+-- and always when a fight starts (PLAYER_REGEN_DISABLED runs before the lock).
+local function Release(b)
+  b = b or clicker
+  if not b or (InCombatLockdown and InCombatLockdown()) then return end
+  b.owner = nil
+  pcall(b.Hide, b)
+  pcall(b.ClearAllPoints, b)
+  pcall(b.SetPoint, b, "CENTER", UIParent, "BOTTOMLEFT", -200, -200)
+end
+PSS.ReleaseMapClicker = Release
 local function GameMapButton()
   return _G.QuestLogMicroButton or _G.WorldMapMicroButton
 end
@@ -70,13 +85,13 @@ local function Clicker()
     local o = self.owner
     local f = o and o.GetScript and o:GetScript("OnLeave")
     if f then pcall(f, o) end
-    if not (InCombatLockdown and InCombatLockdown()) then self:Hide() end
+    Release(self)
   end)
   b:SetScript("PostClick", function(self, button, down)
     if not PSS:ClickRan(down) then return end
     -- Done: it must not stay over the spot once our window steps aside.
-    if not (InCombatLockdown and InCombatLockdown()) then self:Hide() end
     local o = self.owner
+    Release(self)
     local f = o and o.GetScript and o:GetScript("OnClick")
     if not f then return end
     -- The map opens with the secure click; our button's work follows on it.
@@ -86,6 +101,11 @@ local function Clicker()
   return b
 end
 PSS.MapClicker = Clicker
+do
+  local f = CreateFrame("Frame")
+  pcall(f.RegisterEvent, f, "PLAYER_REGEN_DISABLED")
+  f:SetScript("OnEvent", function() Release() end)
+end
 -- A button that opens the map: in gamepad mode the secure clicker covers it
 -- while the mouse is over it (out of combat only).
 function PSS:SecureMapButton(btn)
@@ -102,6 +122,10 @@ function PSS:SecureMapButton(btn)
     c:SetAllPoints(self)
     c:Show()
   end)
+  btn:HookScript("OnLeave", function(self)
+    if clicker and clicker.owner == self and not (clicker.IsMouseOver and clicker:IsMouseOver()) then Release() end
+  end)
+  btn:HookScript("OnHide", function(self) if clicker and clicker.owner == self then Release() end end)
 end
 
 function PSS:OpenWorldMap(mapID)

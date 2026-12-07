@@ -163,7 +163,8 @@ function GN:Update()
   local fr = Frame()
   if not fr then return end
   local want = fr:IsShown() and PSS.Gamepad and PSS.Gamepad.active and not InCombat()
-  if fr.EnableGamePadButton then pcall(fr.EnableGamePadButton, fr, want and true or false) end
+  -- (never in combat: a blocked call is reported even inside pcall)
+  if fr.EnableGamePadButton and not InCombat() then pcall(fr.EnableGamePadButton, fr, want and true or false) end
   local h = Hint()
   if h then
     h.text:SetText(PSS:Safe(L("gpHint")))
