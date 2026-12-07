@@ -162,7 +162,13 @@ function PSS:OpenWorldMap(mapID)
         PSS.hiddenForMap = false
         local f = _G.PetSkillScoutFrame
         if not f then return end
-        if PSS.UI and PSS.UI.Locked and PSS.UI.Locked() then PSS.UI.afterCombat = true else f:Show() end
+        if PSS.UI and PSS.UI.Locked and PSS.UI.Locked() then
+          PSS.UI.afterCombat = PSS.UI.afterCombat or "show"
+        else
+          f:Show()
+          -- (a list worked out while the window was away is drawn now)
+          if PSS.UI and PSS.UI.RefreshView then pcall(PSS.UI.RefreshView, PSS.UI) end
+        end
       end)
     end
   end

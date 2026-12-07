@@ -833,7 +833,7 @@ try("gamepad map clicker never stays anchored to our window", function()
   MOCK.combat = true
   local np = #MOCK.prints
   UI:Toggle()
-  ok(not fr:IsShown() and #MOCK.prints > np and UI.afterCombat == "toggle", "protected in combat: not shown, told, opens after the fight")
+  ok(not fr:IsShown() and #MOCK.prints > np and UI.afterCombat == "show", "protected in combat: not shown, told, opens after the fight")
   MOCK.combat = false; fr.IsProtected = oldProt
   MOCK.Fire("PLAYER_REGEN_ENABLED")
   ok(fr:IsShown(), "after the fight the window opens")
@@ -867,13 +867,23 @@ try("gamepad map clicker never stays anchored to our window", function()
   fr.IsProtected = function() return true end
   UI:Toggle()
   local last = MOCK.prints[#MOCK.prints] or ""
-  ok(fr:IsShown() and UI.afterCombat == "toggle" and last:find(PSS:L("windowCombatLockedClose"), 1, true), "protected and open: says it closes after the fight")
+  ok(fr:IsShown() and UI.afterCombat == "hide" and last:find(PSS:L("windowCombatLockedClose"), 1, true), "protected and open: says it closes after the fight")
   -- A second press takes it back.
   UI:Toggle()
   ok(UI.afterCombat == nil, "a second press in the same fight cancels")
-  -- Open(view) on an open window only switches the tab.
+  -- Close asked, then X: still closes after the fight (X never cancels).
+  UI:Toggle(); UI:Close()
+  ok(UI.afterCombat == "hide", "X after a close request keeps it")
+  -- Locked: a tab switch waits too (it would hide a protected tab).
+  local before = UI.view
+  UI:Open("settings")
+  ok(UI.view == before and UI.afterCombat == "settings", "locked: the tab switch waits for the end of the fight")
+  UI.afterCombat = nil
+  fr.IsProtected = oldProt
+  -- Not locked, open window: Open(view) switches at once.
   UI:Open("settings")
   ok(UI.view == "settings" and UI.afterCombat == nil, "open window: Open(view) switches the tab, no waiting")
+  fr.IsProtected = function() return true end
   -- Closed + protected: Open("settings") opens that view after the fight.
   fr.IsProtected = oldProt
   MOCK.combat = false; fr:Hide(); MOCK.combat = true
