@@ -877,16 +877,34 @@ try("gamepad map clicker never stays anchored to our window", function()
   -- Locked: a tab switch waits too (it would hide a protected tab).
   local before = UI.view
   UI:Open("settings")
-  ok(UI.view == before and UI.afterCombat == "settings", "locked: the tab switch waits for the end of the fight")
+  ok(UI.view == before and UI.afterCombat == "hide", "locked: after the X a tab request keeps the close")
   UI.afterCombat = nil
   fr.IsProtected = oldProt
   -- Not locked, open window: Open(view) switches at once.
   UI:Open("settings")
   ok(UI.view == "settings" and UI.afterCombat == nil, "open window: Open(view) switches the tab, no waiting")
+  -- Locked and open: a tab click waits, one line per change; X stays "close".
   fr.IsProtected = function() return true end
+  np = #MOCK.prints
+  UI:ShowView("gear"); UI:ShowView("gear")
+  ok(UI.view == "settings" and UI.afterCombat == "gear" and #MOCK.prints == np + 1, "locked tab click: waits, told once")
+  UI:Close(); UI:ShowView("pet")
+  ok(UI.afterCombat == "hide", "a tab click does not undo the X")
+  fr.IsProtected = oldProt; MOCK.combat = false
+  MOCK.Fire("PLAYER_REGEN_ENABLED")
+  ok(not fr:IsShown(), "after the fight the window is closed as asked")
+  -- Close out of combat just hides.
+  fr:Show(); UI:Close()
+  ok(not fr:IsShown(), "X out of combat closes at once")
+  MOCK.combat = true
+  -- Closed + locked: /pss settings, then the key: the key takes it back (no second line).
+  fr.IsProtected = function() return true end
+  np = #MOCK.prints
+  UI:Open("settings"); UI:Toggle()
+  ok(UI.afterCombat == nil and #MOCK.prints == np + 1, "a tab request then the key: taken back, one line")
+  fr.IsProtected = oldProt; MOCK.combat = false
+  MOCK.combat = true
   -- Closed + protected: Open("settings") opens that view after the fight.
-  fr.IsProtected = oldProt
-  MOCK.combat = false; fr:Hide(); MOCK.combat = true
   fr.IsProtected = function() return true end
   UI:Open("network")
   ok(not fr:IsShown() and UI.afterCombat == "network", "protected: the view is remembered")

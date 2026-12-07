@@ -1563,6 +1563,7 @@ function UI:Create()
   self.netChip:SetScript("OnClick", function(b)
     local N = PSS.Net
     if not N then return end
+    if UI.Locked and UI.Locked() then UI:ShowView("network") return end
     UI:ShowView("network")
     if N:ChannelID() then return end
     if InCombatLockdown and InCombatLockdown() then
@@ -1757,8 +1758,7 @@ end
 function UI:ShowView(name)
   if not frame then return end
   if UI.Locked and UI.Locked() and frame:IsShown() then
-    PSS:Print(L("windowCombatLocked"))
-    self.afterCombat = name
+    self:WantAfterCombat(name)
     return
   end
   if name ~= "settings" then self.lastView = name end
@@ -1920,27 +1920,40 @@ after:SetScript("OnEvent", function()
   end, handler)
 end)
 
-function UI:Toggle()
-  self:Create()
-  if Locked() then
-    local want = frame:IsShown() and "hide" or "show"
-    -- The same press again in this fight takes the request back.
-    if self.afterCombat == want then self.afterCombat = nil; return end
-    PSS:Print(L(want == "hide" and "windowCombatLockedClose" or "windowCombatLocked"))
-    self.afterCombat = want
+-- One rule for every request made while the window is locked:
+--   "hide" (X / close key)  - kept; a tab click never undoes it
+--   "show"                  - the same key again takes it back (also a
+--                             pending tab of a closed window)
+--   a tab name              - the newest tab wins; asking for the tab that is
+--                             already shown does nothing
+-- One line in chat, only when the request changes.
+function UI:WantAfterCombat(want, toggle)
+  local pending = self.afterCombat
+  local open = frame and frame:IsShown()
+  if toggle and pending and (pending == want or (want == "show" and pending ~= "hide")) then
+    self.afterCombat = nil
     return
   end
+  if want ~= "hide" and want ~= "show" then
+    if pending == "hide" then return end
+    if open and want == self.view and not pending then return end
+  end
+  if pending == want then return end
+  self.afterCombat = want
+  local text = want == "hide" and "windowCombatLockedClose" or (open and "windowCombatLockedTab" or "windowCombatLocked")
+  PSS:Print(L(text))
+end
+
+function UI:Toggle()
+  self:Create()
+  if Locked() then self:WantAfterCombat(frame:IsShown() and "hide" or "show", true) return end
   if frame:IsShown() then frame:Hide() else frame:Show(); self:RefreshView(); self:PlaceFeedOverlay() end
 end
 
 -- The X button: always "close" (never takes a request back).
 function UI:Close()
   self:Create()
-  if Locked() then
-    if self.afterCombat ~= "hide" then PSS:Print(L("windowCombatLockedClose")) end
-    self.afterCombat = "hide"
-    return
-  end
+  if Locked() then self:WantAfterCombat("hide") return end
   frame:Hide()
 end
 
@@ -1948,8 +1961,7 @@ function UI:Open(view)
   self:Create()
   if Locked() then
     -- Locked: even a tab switch hides a protected tab - all after the fight.
-    PSS:Print(L("windowCombatLocked"))
-    self.afterCombat = view or self.view or "beasts"
+    self:WantAfterCombat(view or self.view or "beasts")
     return
   end
   if frame:IsShown() then self:ShowView(view or self.view or "beasts") return end
