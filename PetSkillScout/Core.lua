@@ -956,6 +956,7 @@ end
 
 -- Diagnostics: name the function if the client ever blocks this addon.
 local blockWatch = CreateFrame("Frame")
+blockWatch.pssNoProfile = true -- (/pss cpu leaves it alone: its stack must be the game's)
 pcall(blockWatch.RegisterEvent, blockWatch, "ADDON_ACTION_FORBIDDEN")
 pcall(blockWatch.RegisterEvent, blockWatch, "ADDON_ACTION_BLOCKED")
 local blockSeen = {}
@@ -966,11 +967,11 @@ blockWatch:SetScript("OnEvent", function(_, event, addon, func)
     local log = PetSkillScoutDB.blockedLog or {}
     local e = log[tostring(func)] or {n = 0}
     e.n = e.n + 1
-    if not e.stack and debugstack then e.stack = debugstack(2, 8, 0) end
+    if not e.stack and debugstack then e.stack = debugstack(2, 12, 8) end
     -- Every distinct call path with its own count and times (up to 8): the
     -- first stack alone hid what is blocked later in another place.
     if debugstack then
-      local st = debugstack(2, 8, 0)
+      local st = debugstack(2, 12, 8)
       e.paths = e.paths or {}
       local p = e.paths[st]
       if not p then
@@ -1009,6 +1010,7 @@ end)
 -- kept for the developer, and printed once.
 do
   local f = CreateFrame("Frame")
+  f.pssNoProfile = true
   for _, e in ipairs({"ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN"}) do pcall(f.RegisterEvent, f, e) end
   f:SetScript("OnEvent", function(_, e, addon, func)
     if addon ~= "PetSkillScout" then return end

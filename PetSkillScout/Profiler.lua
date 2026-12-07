@@ -13,6 +13,7 @@ local P = PSS.Profiler
 local DURATION = 60
 
 local function Ours(f)
+  if f.pssNoProfile then return nil end
   if f.IsForbidden and f:IsForbidden() then return nil end
   if f.IsProtected and f:IsProtected() then return nil end
   local loc

@@ -1888,13 +1888,34 @@ function UI:Rebuild()
   self:RefreshView()
 end
 
+-- The window cannot be shown or hidden in combat when something made it
+-- protected (a secure frame anchored to it): then a line in chat, and it
+-- opens / closes after the fight instead of a "blocked" error.
+local function Locked()
+  if not InCombat() then return false end
+  local ok, p = pcall(frame.IsProtected, frame)
+  if not ok then return false end
+  if PSS.IsSecret and PSS.IsSecret(p) then return true end
+  return p and true or false
+end
+UI.Locked = function() return frame ~= nil and Locked() end
+local after = CreateFrame("Frame")
+pcall(after.RegisterEvent, after, "PLAYER_REGEN_ENABLED")
+after:SetScript("OnEvent", function()
+  local want = UI.afterCombat
+  UI.afterCombat = nil
+  if want == "toggle" then pcall(UI.Toggle, UI) elseif want then pcall(UI.Open, UI, want ~= true and want or nil) end
+end)
+
 function UI:Toggle()
   self:Create()
+  if Locked() then PSS:Print(L("windowCombatLocked")); self.afterCombat = "toggle"; return end
   if frame:IsShown() then frame:Hide() else frame:Show(); self:RefreshView(); self:PlaceFeedOverlay() end
 end
 
 function UI:Open(view)
   self:Create()
+  if Locked() then PSS:Print(L("windowCombatLocked")); self.afterCombat = view or true; return end
   frame:Show()
   self:ShowView(view or self.view or "beasts")
 end
@@ -3620,7 +3641,7 @@ function UI:GearRecompute(key, mode, spec)
       self.gearJob = nil
       self.gearCache = {key = key, lists = l, ups = u}
       UI.GLog("overview %s done in ms=%.1f", key, Ms() - started)
-      if self.view == "gear" then self:UpdateGear(true) end
+      if self.view == "gear" and frame and frame:IsShown() then self:UpdateGear(true) end
     elseif C_Timer then
       C_Timer.After(0, step)
     end

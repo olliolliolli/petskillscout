@@ -823,6 +823,36 @@ try("gamepad map clicker never stays anchored to our window", function()
   p1 = c.points and c.points[1]
   ok(c.owner == nil and p1 and p1[2] == UIParent, "a fight starts: let go before the lock")
   PSS.GamepadUI = oldGP
+  -- A protected window in combat: no blocked Show, a line in chat, it opens after the fight.
+  local UI = PSS.UI
+  UI:Create()
+  local fr = _G.PetSkillScoutFrame
+  fr:Hide()
+  local oldProt = fr.IsProtected
+  fr.IsProtected = function() return true end
+  MOCK.combat = true
+  local np = #MOCK.prints
+  UI:Toggle()
+  ok(not fr:IsShown() and #MOCK.prints > np and UI.afterCombat == "toggle", "protected in combat: not shown, told, opens after the fight")
+  MOCK.combat = false; fr.IsProtected = oldProt
+  MOCK.Fire("PLAYER_REGEN_ENABLED")
+  ok(fr:IsShown(), "after the fight the window opens")
+  fr:Hide()
+  -- Gamepad: a fight starts with the window open - it gives the gamepad buttons back.
+  local GN = PSS.GamepadNav
+  if GN then
+    local oldGPa = PSS.Gamepad and PSS.Gamepad.active
+    if PSS.Gamepad then PSS.Gamepad.active = true end
+    fr:Show()
+    local last
+    fr.EnableGamePadButton = function(_, v) last = v end
+    MOCK.Fire("PLAYER_REGEN_DISABLED")
+    ok(last == false, "a fight starts: the window gives the gamepad buttons back")
+    fr.EnableGamePadButton = nil
+    if PSS.Gamepad then PSS.Gamepad.active = oldGPa end
+    fr:Hide()
+  end
+  ok(PSS.Locale.uk.windowCombatLocked and PSS.Locale.ru.windowCombatLocked, "combat-lock message in all languages")
 end)
 
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------

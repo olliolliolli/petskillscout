@@ -159,10 +159,12 @@ local function Hint()
 end
 
 -- Window open + gamepad in use: take the gamepad buttons.
-function GN:Update()
+-- entering: PLAYER_REGEN_DISABLED (runs just before the combat lock): the
+-- window gives the gamepad buttons back for the fight.
+function GN:Update(entering)
   local fr = Frame()
   if not fr then return end
-  local want = fr:IsShown() and PSS.Gamepad and PSS.Gamepad.active and not InCombat()
+  local want = fr:IsShown() and PSS.Gamepad and PSS.Gamepad.active and not (InCombat() or entering)
   -- (never in combat: a blocked call is reported even inside pcall)
   if fr.EnableGamePadButton and not InCombat() then pcall(fr.EnableGamePadButton, fr, want and true or false) end
   local h = Hint()
@@ -201,9 +203,9 @@ end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED"}) do pcall(ev.RegisterEvent, ev, e) end
-ev:SetScript("OnEvent", function()
+ev:SetScript("OnEvent", function(_, e)
   GN:Hook()
-  GN:Update()
+  GN:Update(e == "PLAYER_REGEN_DISABLED")
 end)
 
 -- Opening the window without key bindings --------------------------------
