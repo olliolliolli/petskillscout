@@ -820,8 +820,10 @@ function I:MoreMenu(btn)
     if link then
       root:CreateButton(L[3], function()
         -- (into the chat box when it is open; no ChatFrame_OpenChat from addon code)
-        if ChatFrameUtil and ChatFrameUtil.InsertLink then ChatFrameUtil.InsertLink(link)
-        elseif ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+        local done
+        if ChatFrameUtil and ChatFrameUtil.InsertLink then done = ChatFrameUtil.InsertLink(link)
+        elseif ChatEdit_InsertLink then done = ChatEdit_InsertLink(link) end
+        if not done and PSS.Print then PSS:Print(PSS:L("chatOpenFirst")) end
       end)
     end
     root:CreateButton("|cffff6060" .. L[4] .. "|r", function()

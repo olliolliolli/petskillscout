@@ -967,11 +967,11 @@ blockWatch:SetScript("OnEvent", function(_, event, addon, func)
     local log = PetSkillScoutDB.blockedLog or {}
     local e = log[tostring(func)] or {n = 0}
     e.n = e.n + 1
-    if not e.stack and debugstack then e.stack = debugstack(2, 12, 8) end
+    local st = debugstack and debugstack(2, 12, 8)
+    if not e.stack then e.stack = st end
     -- Every distinct call path with its own count and times (up to 8): the
     -- first stack alone hid what is blocked later in another place.
-    if debugstack then
-      local st = debugstack(2, 12, 8)
+    if st then
       e.paths = e.paths or {}
       local p = e.paths[st]
       if not p then

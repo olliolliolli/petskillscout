@@ -27,6 +27,15 @@ local function Str(v)
   return (tostring(v):gsub("\n", " | "))
 end
 
+-- "File.lua:123" of the first line of our code in a stack, both formats:
+-- "[Interface/AddOns/PetSkillScout/UI.lua]:1893" and
+-- '[string "@Interface/AddOns/PetSkillScout/UI.lua"]:1893'.
+function PSS.StackPlace(st)
+  if type(st) ~= "string" then return nil end
+  local f, n = st:match('PetSkillScout/([%w_]+%.lua)["%]]*:(%d+)')
+  return f and (f .. ":" .. n) or nil
+end
+
 function PSS:ReportText()
   local db = PetSkillScoutDB or {}
   local L = {}
@@ -39,7 +48,8 @@ function PSS:ReportText()
   local opts = {}
   for _, k in ipairs({"skinGame", "ownBags", "bagsUI", "skinPlates", "plateExtras", "plateStack", "gearTooltip",
       "gearSpec", "language", "mmButtonsFree", "petBarAuto", "spellBarAuto", "guardAggro", "guardAggressive",
-      "hawkTimer", "shotTimer", "feedButton", "petCareReminder", "specBars", "pruneSpells"}) do
+      "hawkTimer", "shotTimer", "feedButton", "petCareReminder", "specBars", "pruneSpells",
+      "skinBars", "skinChat", "skinUnits"}) do
     opts[#opts + 1] = k .. "=" .. Str(db[k])
   end
   Add("opts: " .. table.concat(opts, " "))
@@ -54,16 +64,14 @@ function PSS:ReportText()
   local list = {}
   for fn, e in pairs(db.blockedLog or {}) do
     if type(e) == "table" then
-      local where, combat
+      local where, combat, best = nil, false, -1
       for st, p in pairs(e.paths or {}) do
         if type(p) == "table" and p.combat then combat = true end
-        local hit = type(st) == "string" and st:match("PetSkillScout/([%w_]+%.lua%]?:%d+)")
-        if hit and not where then where = hit:gsub("%]", "") end
+        -- the place of the path seen most often
+        local at = PSS.StackPlace(st)
+        if at and type(p) == "table" and (p.n or 0) > best then where, best = at, p.n or 0 end
       end
-      if not where and type(e.stack) == "string" then
-        local hit = e.stack:match("PetSkillScout/([%w_]+%.lua%]?:%d+)")
-        if hit then where = hit:gsub("%]", "") end
-      end
+      if not where then where = PSS.StackPlace(e.stack) end
       list[#list + 1] = {fn = tostring(fn), n = tonumber(e.n) or 0, c = combat, at = where}
     end
   end

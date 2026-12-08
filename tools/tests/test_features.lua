@@ -937,6 +937,27 @@ try("blocked actions: one chat line per function, counted, in the report", funct
   local rep = PSS:ReportText()
   ok(rep:find("blocked: PetAttack() x3", 1, true) ~= nil, "the report names it (" .. (rep:match("blocked:[^\n]*") or "?") .. ")")
   ok(rep:find("petBarAuto=", 1, true) and rep:find("guardAggro=", 1, true), "the report lists pet options")
+  ok(PSS.StackPlace("[Interface/AddOns/PetSkillScout/UI.lua]:1893: in function x") == "UI.lua:1893"
+    and PSS.StackPlace('[string "@Interface/AddOns/PetSkillScout/Map.lua"]:57: in function y') == "Map.lua:57"
+    and PSS.StackPlace("[C]: in function 'PetAttack'") == nil, "stack place: both formats, none without our code")
+  PetSkillScoutDB.blockedLog = {["X()"] = {n = 5, paths = {
+    ["[Interface/AddOns/PetSkillScout/A.lua]:1: in"] = {n = 1},
+    ["[Interface/AddOns/PetSkillScout/B.lua]:2: in"] = {n = 4, combat = true}}}}
+  local rep2 = PSS:ReportText()
+  ok(rep2:find("X() x5 c @B.lua:2", 1, true) ~= nil, "the most frequent path, seen in combat (" .. (rep2:match("blocked:[^\n]*") or "?") .. ")")
+  -- No chat box is ever opened from addon code (it taints macros).
+  local bad = {}
+  for _, f in ipairs({"PetLink.lua", "Inventory.lua", "UI.lua", "Core.lua", "Net.lua", "NetChat.lua", "Announce.lua"}) do
+    local fh = io.open(dir .. "/" .. f)
+    local src = fh and fh:read("*a") or ""
+    if fh then fh:close() end
+    for _, pat in ipairs({"ChatFrame_OpenChat%(", "ChatFrameUtil%.OpenChat%(", "ActivateChat%(", ":SetChatType%(", ":SetStickyType%("}) do
+      for line in src:gmatch("[^\n]+") do
+        if line:find(pat) and not line:find("^%s*%-%-") and not line:find("%-%-.*" .. pat) then bad[#bad + 1] = f .. ": " .. pat end
+      end
+    end
+  end
+  ok(#bad == 0, "no chat box opened from addon code (" .. table.concat(bad, ", ") .. ")")
   PetSkillScoutDB.blockedLog = oldLog
 end)
 

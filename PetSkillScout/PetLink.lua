@@ -101,7 +101,12 @@ function P:Share()
   local box = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
   -- Only into a chat box you opened (ChatFrame_OpenChat from addon code
   -- could leave the chat box's type tainted for your macros).
-  if box and box.Insert then box:Insert(text) else PSS:Print(text) end
+  if not (box and box.Insert) then
+    PSS:Print(text)
+    PSS:Print(L("chatOpenFirst"))
+    return
+  end
+  box:Insert(text)
   if PetSkillScoutDB then PetSkillScoutDB.cardsShared = (PetSkillScoutDB.cardsShared or 0) + 1 end
   if PSS.Achieve then pcall(PSS.Achieve.Check, PSS.Achieve) end
 end
