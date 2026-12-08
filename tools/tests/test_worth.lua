@@ -53,9 +53,9 @@ MOCK.inlog[257] = nil
 ok(select(2, W:Available(531, 20)) == "prev", "needs previous quest")
 MOCK.done[271] = true
 ok(W:Available(531, 20), "previous done")
--- Class quests: Stave of the Ancients is hunter only.
+-- Class quests: The Greatest Race of Hunters is hunter only.
 MOCK.classID = 1
-ok(select(2, W:Available(7636, 60)) == "class", "class gate")
+ok(select(2, W:Available(7503, 60)) == "class", "class gate")
 
 -- XP and time --------------------------------------------------------------------------
 reset()

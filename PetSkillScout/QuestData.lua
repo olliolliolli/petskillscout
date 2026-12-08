@@ -80,11 +80,13 @@ PSS.QuestData = {
   {key="perfectPoison", kind="ranged", lvl=60, zone="Silithus",
     tag="raid", inst="Zul'Gurub, Ruins of Ahn'Qiraj", note="qNotePoison",
     name="The Perfect Poison", quests={9023}, items={22347}, inames={[22347]="Fahrad's Reloading Repeater"}},
-  {key="lamina", kind="quiver", lvl=60, zone="Felwood",
+  -- (lamina, rhokdelar: start with An Introduction from Molten Core - not in
+  -- WoW Forever yet, ATT took them out 2026-12-08; shown as not confirmed)
+  {key="lamina", kind="quiver", lvl=60, zone="Felwood", unconfirmed=true,
     tag="raid", inst="Molten Core", note="qNoteLamina",
     name="Ancient Sinew Wrapped Lamina", quests={7634}, items={18714},
     inames={[18714]="Ancient Sinew Wrapped Lamina"}},
-  {key="rhokdelar", kind="ranged", lvl=60, zone="Felwood",
+  {key="rhokdelar", kind="ranged", lvl=60, zone="Felwood", unconfirmed=true,
     tag="raid", inst="Molten Core, Onyxia's Lair", note="qNoteRhok",
     name="Stave of the Ancients", quests={7635, 7636}, items={18713},
     inames={[18713]="Rhok'delar, Longbow of the Ancient Keepers"}},

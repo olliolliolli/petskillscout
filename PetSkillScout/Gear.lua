@@ -326,6 +326,7 @@ local function RaidQuestNames()
 end
 local raidChainItems
 function G:IsRaid(rec)
+  if not rec then return false end
   if rec.raid then return true end
   -- Rewards of the hunter quest chains that need a raid (The Perfect Poison:
   -- Zul'Gurub and Ruins of Ahn'Qiraj drops).

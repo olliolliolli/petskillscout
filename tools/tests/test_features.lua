@@ -303,15 +303,13 @@ end)
 -- 12. Rewards made from a quest reward (Ancient Rune Etched Stave -> Rhok'delar) --
 try("upgraded quest rewards", function()
   local G = PSS.Gear
-  local r = G:Get(18713)
-  ok(r and r.slot == "ranged" and #G:Sources(r) > 0, "Rhok'delar is a ranged quest reward in the Gear tab")
-  local q = PSS.QuestDB[7636]
-  local has = false
-  for _, v in ipairs(q and q.i or {}) do if v == 18713 then has = true end end
-  ok(has, "Stave of the Ancients lists Rhok'delar")
-  -- A raid quest: its rewards follow the "Raids" switch, both of them alike.
-  local lok = G:Get(18715)
-  ok(r.raid and lok and lok.raid, "Rhok'delar and Lok'delar are raid rewards")
+  -- Rhok'delar needs Molten Core, which WoW Forever does not have yet: ATT
+  -- took the chain out (2026-12-08) - the Gear tab does not offer it, the
+  -- hunter quest list keeps it as not confirmed.
+  ok(PSS.QuestDB[7636] == nil and G:Get(18713) == nil, "Rhok'delar not offered while Molten Core is not in Forever")
+  local rk
+  for _, e in ipairs(PSS.QuestDataRaid or {}) do if e.key == "rhokdelar" then rk = e end end
+  ok(rk and rk.unconfirmed, "Rhok'delar quest marked not confirmed")
   -- One quest written for both factions: two quests, real name, each its side.
   local h, a2 = PSS.QuestDB[7064], PSS.QuestDB[7065]
   ok(h and a2 and h.s == "H" and a2.s == "A", "Corruption of Earth and Seed: a quest per faction")
@@ -1093,7 +1091,7 @@ try("gear armory", function()
   -- quest reward. A dungeon drop is not one.
   ok(G:IsRaid(G:Get(16846)), "Giantstalker's Helmet (Molten Core) is a raid item")
   ok(G:IsRaid(G:Get(16982)), "Corehound Boots (Fiery Core, Lava Core) count as raid items")
-  ok(G:IsRaid(G:Get(18713)), "Rhok'delar (raid quest) is a raid item")
+  ok(not G:IsRaid(nil), "no item: not a raid item (no error)")
   ok(not G:IsRaid(G:Get(888)), "Naga Battle Gloves (Blackfathom Deeps) is not")
   ok(not PSS.RAIDS_OPEN and not G:IncludeRaids(), "raids closed: the switch cannot bring them back")
   PetSkillScoutDB.gearRaids = true
