@@ -206,6 +206,10 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.233
+- Data update: quests. Rhok'delar needs Molten Core, which WoW Forever does not have yet: the quest
+  chain is marked not confirmed and the bow is not suggested in the gear tab.
+
 3.7.232
 - Combat: the window opens and closes in combat without "blocked" errors (gamepad mode: the map
   button no longer locks the window); if it ever cannot, it says so once and does it after the fight.
