@@ -206,6 +206,12 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.234
+- Pet attack macros in combat: no more chat spam. A blocked action is mentioned once, not on every press.
+- Item and pet links go only into a chat box you opened yourself; if it is closed, the addon says to
+  open it first (opening it from the addon could break your macros).
+- Bug reports now include what the game blocked and the pet options, so such problems are easier to find.
+
 3.7.233
 - Data update: quests. Rhok'delar needs Molten Core, which WoW Forever does not have yet: the quest
   chain is marked not confirmed and the bow is not suggested in the gear tab.
