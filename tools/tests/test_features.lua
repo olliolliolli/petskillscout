@@ -918,6 +918,28 @@ try("gamepad map clicker never stays anchored to our window", function()
   fr:Hide()
 end)
 
+try("blocked actions: one chat line per function, counted, in the report", function()
+  local oldLog = PetSkillScoutDB.blockedLog
+  PetSkillScoutDB.blockedLog = nil
+  local np = #MOCK.prints
+  local printed = 0
+  local oldPrint = print
+  print = function(...) printed = printed + 1 end
+  local okF, errF = pcall(function()
+    for _ = 1, 3 do MOCK.Fire("ADDON_ACTION_BLOCKED", "PetSkillScout", "PetAttack()") end
+  end)
+  print = oldPrint
+  ok(okF, "blocked events handled (" .. tostring(errF) .. ")")
+  local lines = (#MOCK.prints - np) + printed
+  ok(lines == 1, "three blocked presses: one chat line (" .. lines .. ")")
+  local e = PetSkillScoutDB.blockedLog and PetSkillScoutDB.blockedLog["PetAttack()"]
+  ok(e and e.n == 3, "all three counted")
+  local rep = PSS:ReportText()
+  ok(rep:find("blocked: PetAttack() x3", 1, true) ~= nil, "the report names it (" .. (rep:match("blocked:[^\n]*") or "?") .. ")")
+  ok(rep:find("petBarAuto=", 1, true) and rep:find("guardAggro=", 1, true), "the report lists pet options")
+  PetSkillScoutDB.blockedLog = oldLog
+end)
+
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------
 try("spell bar helper", function()
   local H = PSS.SpellBar

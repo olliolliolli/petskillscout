@@ -819,9 +819,9 @@ function I:MoreMenu(btn)
     end
     if link then
       root:CreateButton(L[3], function()
+        -- (into the chat box when it is open; no ChatFrame_OpenChat from addon code)
         if ChatFrameUtil and ChatFrameUtil.InsertLink then ChatFrameUtil.InsertLink(link)
         elseif ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
-        if ChatFrame1EditBox and not ChatFrame1EditBox:IsShown() and ChatFrame_OpenChat then ChatFrame_OpenChat(link) end
       end)
     end
     root:CreateButton("|cffff6060" .. L[4] .. "|r", function()

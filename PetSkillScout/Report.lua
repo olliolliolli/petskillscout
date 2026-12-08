@@ -38,7 +38,8 @@ function PSS:ReportText()
     Str(class), Str((Get(UnitLevel, "player"))), Str(inst)))
   local opts = {}
   for _, k in ipairs({"skinGame", "ownBags", "bagsUI", "skinPlates", "plateExtras", "plateStack", "gearTooltip",
-      "gearSpec", "language", "mmButtonsFree"}) do
+      "gearSpec", "language", "mmButtonsFree", "petBarAuto", "spellBarAuto", "guardAggro", "guardAggressive",
+      "hawkTimer", "shotTimer", "feedButton", "petCareReminder", "specBars", "pruneSpells"}) do
     opts[#opts + 1] = k .. "=" .. Str(db[k])
   end
   Add("opts: " .. table.concat(opts, " "))
@@ -47,6 +48,36 @@ function PSS:ReportText()
   local SK, MM, QP = self.Skin, self.Minimap or self.MM, self.QuestPins
   Add("errors: skin=" .. Str(SK and SK.lastError) .. " minimap=" .. Str(MM and MM._lastError)
     .. " pins=" .. Str(QP and QP._lastError) .. " holidays=" .. Str(self.Holidays and self.Holidays.lastError))
+  -- Actions the game blocked: the most frequent 6 - "fn xN", " c" when seen in
+  -- combat, "@File.lua:line" = the first line of our code in the stack (none:
+  -- the game's or a macro's own call, made while something of ours tainted it).
+  local list = {}
+  for fn, e in pairs(db.blockedLog or {}) do
+    if type(e) == "table" then
+      local where, combat
+      for st, p in pairs(e.paths or {}) do
+        if type(p) == "table" and p.combat then combat = true end
+        local hit = type(st) == "string" and st:match("PetSkillScout/([%w_]+%.lua%]?:%d+)")
+        if hit and not where then where = hit:gsub("%]", "") end
+      end
+      if not where and type(e.stack) == "string" then
+        local hit = e.stack:match("PetSkillScout/([%w_]+%.lua%]?:%d+)")
+        if hit then where = hit:gsub("%]", "") end
+      end
+      list[#list + 1] = {fn = tostring(fn), n = tonumber(e.n) or 0, c = combat, at = where}
+    end
+  end
+  table.sort(list, function(a, b) return a.n > b.n end)
+  if #list > 0 then
+    local parts = {}
+    for i = 1, math.min(6, #list) do
+      local x = list[i]
+      parts[#parts + 1] = x.fn .. " x" .. x.n .. (x.c and " c" or "") .. (x.at and (" @" .. x.at) or "")
+    end
+    Add("blocked: " .. table.concat(parts, "; "))
+  else
+    Add("blocked: -")
+  end
   return table.concat(L, "\n")
 end
 

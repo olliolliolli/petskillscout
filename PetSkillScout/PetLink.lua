@@ -99,9 +99,9 @@ function P:Share()
   local text = self:ShareText()
   if not text then PSS:Print(L("petNone")) return end
   local box = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-  if box and box.Insert then box:Insert(text)
-  elseif ChatFrame_OpenChat then ChatFrame_OpenChat(text)
-  else PSS:Print(text) end
+  -- Only into a chat box you opened (ChatFrame_OpenChat from addon code
+  -- could leave the chat box's type tainted for your macros).
+  if box and box.Insert then box:Insert(text) else PSS:Print(text) end
   if PetSkillScoutDB then PetSkillScoutDB.cardsShared = (PetSkillScoutDB.cardsShared or 0) + 1 end
   if PSS.Achieve then pcall(PSS.Achieve.Check, PSS.Achieve) end
 end

@@ -1007,19 +1007,20 @@ PSS.events:SetScript("OnEvent", function(_, event, addon)
 end)
 
 -- Which action the game blocked (shown as "PetSkillScout has been blocked"):
--- kept for the developer, and printed once.
+-- kept for the developer (the last 20, with the time); printed once per
+-- function by blockWatch above - never a line per press (a report: chat spam
+-- in combat with a pet attack macro).
 do
   local f = CreateFrame("Frame")
   f.pssNoProfile = true
   for _, e in ipairs({"ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN"}) do pcall(f.RegisterEvent, f, e) end
   f:SetScript("OnEvent", function(_, e, addon, func)
     if addon ~= "PetSkillScout" then return end
-    local line = date("%H:%M:%S") .. " " .. e .. " " .. tostring(func)
+    local line = (date and date("%H:%M:%S") or "") .. " " .. e .. " " .. tostring(func)
     if PetSkillScoutDB then
       PetSkillScoutDB.blocked = PetSkillScoutDB.blocked or {}
       table.insert(PetSkillScoutDB.blocked, 1, line)
       while #PetSkillScoutDB.blocked > 20 do table.remove(PetSkillScoutDB.blocked) end
     end
-    print("|cff70d6ffPetSkillScout|r: blocked: " .. tostring(func))
   end)
 end
