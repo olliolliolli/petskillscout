@@ -145,7 +145,15 @@ local VEND = {}
 do
   local fh = io.open(VENDORS or "")
   if fh then
-    for l in fh:lines() do local id, npc = l:match("^%[(%d+)%]={(%d+),") if id then VEND[tonumber(id)] = tonumber(npc) end end
+    for l in fh:lines() do
+      local id, npc = l:match("^%[(%d+)%]={(%d+),")
+      if id then
+        local t = {[tonumber(npc)] = true}
+        local h = l:match("h={(%d+),")
+        if h then t[tonumber(h)] = true end
+        VEND[tonumber(id)] = t
+      end
+    end
     fh:close()
   end
 end
@@ -177,7 +185,11 @@ local function walk(node, ctx, depth)
     fork(); c.map = node.mapID
   end
   local npc = rawget(node, "npcID") or rawget(node, "creatureID")
-  if npc and not rawget(node, "questID") then fork(); c.npc = npc; c.quest = nil end
+  if npc and not rawget(node, "questID") then
+    fork(); c.npc = npc; c.quest = nil
+    local r = rawget(node, "races")
+    c.side = (r ~= nil and r == HORDE_ONLY and "H") or (r ~= nil and r == ALLIANCE_ONLY and "A") or nil
+  end
   if rawget(node, "questID") then fork(); c.quest = node.questID; c.qname = QNAME and QNAME[node.questID]; c.npc = nil end
   local sk = rawget(node, "professionID") or rawget(node, "requireSkill")
   if sk then fork(); c.skill = sk; c.learned = rawget(node, "learnedAt") or c.learned end
@@ -192,8 +204,8 @@ local function walk(node, ctx, depth)
         s = {t = "c", skill = c.skill, s = c.learned}
       elseif c.quest then
         s = {t = "q", q = c.quest, n = c.qname}
-      elseif c.npc and VEND[id] == c.npc and npcName(c.npc) then
-        s = {t = "v", n = npcName(c.npc)}
+      elseif c.npc and VEND[id] and VEND[id][c.npc] and npcName(c.npc) then
+        s = {t = "v", n = npcName(c.npc), f = c.side}
       elseif c.npc and npcName(c.npc) then
         s = {t = "d", n = npcName(c.npc), i = where, m = c.map, inst = c.inst and true or nil, raid = c.raid, rare = c.rare}
       elseif c.root == "WorldDrops" then
@@ -254,7 +266,7 @@ for _, id in ipairs(ids) do
         local p = PROF[s.skill or 0]
         if p then f = tonumber(s.s) and string.format("{t=\"c\",p=%q,s=%d}", p, tonumber(s.s)) or string.format("{t=\"c\",p=%q}", p) end
       elseif s.t == "v" then
-        f = string.format("{t=\"v\",n=%q}", s.n)
+        f = s.f and string.format("{t=\"v\",n=%q,f=%q}", s.n, s.f) or string.format("{t=\"v\",n=%q}", s.n)
       elseif s.t == "w" then
         f = "{t=\"w\"}"
       elseif s.t == "z" then

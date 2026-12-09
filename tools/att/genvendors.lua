@@ -3,9 +3,9 @@
 -- the item needs (ATT ItemDB minReputation), plus holiday-only vendors.
 local BASE, OUT, COMMIT = arg[1], arg[2], arg[3]
 local vend = {} -- item -> {npc, x, y, m, rep = {faction, value}, hol}
--- The same item from a Horde-only and an Alliance-only vendor (and none for
--- both): the Alliance one is the entry, the Horde one goes in h = {...}, so
--- each side is sent to its own vendor (2026-12-09: 438 such items).
+-- Each side is sent to its own vendor: the entry is the Alliance one (or a
+-- vendor for both), h = {...} the Horde one when it is another vendor;
+-- side = "A" / "H" when only that side's vendors sell it.
 local byFac = {} -- item -> {A = vendor, H = vendor, N = vendor}
 local function coordOf(n)
   local c = rawget(n, "coord") or (type(rawget(n, "coords")) == "table" and n.coords[1])
@@ -47,12 +47,12 @@ local DB = (_ and _.ItemDB) or ItemDB or {}
 local n = 0
 local fh = assert(io.open(OUT, "w"))
 fh:write("-- Vendors of hunter-usable gear: generated from AllTheThings (Forever), commit " .. (COMMIT or "?") .. ", MIT licence (QuestDB-LICENSE.txt).\n")
-fh:write("-- [item] = {npc, x, y, uiMapID, rep = {factionID, standing}, hol = event, h = the Horde vendor when the entry is Alliance-only}\n")
+fh:write("-- [item] = {npc, x, y, uiMapID, rep = {factionID, standing}, hol = event, h = the Horde vendor when another, side = A / H when only that side can buy}\n")
 fh:write("local PSS = PetSkillScout\nPSS.VendorDB = {\n")
 local ids = {}
 for id in pairs(vend) do ids[#ids + 1] = id end
 table.sort(ids)
-local split = 0
+local split, oneSide = 0, 0
 local function Rep(v, d)
   local rep = v.rep or d.minReputation
   if type(rep) == "table" and rep[1] then return string.format(",rep={%d,%d}", rep[1], rep[2] or 0) end
@@ -62,14 +62,25 @@ for _, id in ipairs(ids) do
   local v, d = vend[id], DB[id] or {}
   if d.equippable or d.class == 2 or d.class == 4 then
     local bf = byFac[id] or {}
-    local h
-    if bf.A and bf.H and not bf.N then v, h = bf.A, bf.H; split = split + 1 end
+    local A, H = bf.A or bf.N, bf.H or bf.N
+    local h, side
+    if A and H then
+      v = A
+      if H ~= A then h = H; split = split + 1 end
+    elseif A or H then
+      v, side = A or H, A and "A" or "H"; oneSide = oneSide + 1
+    end
     local f = string.format("[%d]={%d,%.1f,%.1f,%d", id, v.npc, v.x, v.y, v.m) .. Rep(v, d)
     if v.hol then f = f .. ",hol=" .. tostring(v.hol) end
-    if h then f = f .. string.format(",h={%d,%.1f,%.1f,%d", h.npc, h.x, h.y, h.m) .. Rep(h, d) .. "}" end
+    if side then f = f .. string.format(",side=%q", side) end
+    if h then
+      f = f .. string.format(",h={%d,%.1f,%.1f,%d", h.npc, h.x, h.y, h.m) .. Rep(h, d)
+      if h.hol then f = f .. ",hol=" .. tostring(h.hol) end
+      f = f .. "}"
+    end
     fh:write(f .. "},\n"); n = n + 1
   end
 end
-io.stderr:write("vendor items per faction " .. split .. "\n")
+io.stderr:write("vendor items per faction " .. split .. ", one side only " .. oneSide .. "\n")
 fh:write("}\n"); fh:close()
 io.stderr:write("vendor gear items " .. n .. "\n")

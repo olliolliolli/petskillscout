@@ -1858,19 +1858,34 @@ try("gear: content not in Forever yet is not offered", function()
   -- Rare creatures drop their items, they are no vendors.
   ok(PSS.VendorDB[17922] == nil and PSS.VendorDB[1215] == nil, "drops of rares (Lionfur Armor, Support Girdle) are not vendor items")
   ok(PSS.VendorDB[1041] and PSS.VendorDB[1041][1] == 3362, "a real vendor item stays (1041 from 3362)")
-  -- The same item from an Alliance-only and a Horde-only vendor: each side its own.
+  -- The same item from an Alliance-only and a Horde-only vendor: each side its own
+  -- vendor - the spot, the arrow and the name in the source line.
   local v = PSS.VendorDB[19582]
   ok(v and v[1] == 14753 and type(v.h) == "table" and v.h[1] == 14754, "Windtalker's Wristguards: both sides' vendors kept")
-  local oldF = UnitFactionGroup
-  UnitFactionGroup = function() return "Horde" end
-  G:ResetIndex()
+  local oldP = PSS.player.faction
+  local function As(side) PSS.player.faction = side; G:ResetIndex() end
+  As("Horde")
   local hr = G:Get(19582)
   ok(hr and hr.vendor and hr.vendor[1] == 14754 and hr.vendor[4] == 1413, "a Horde hunter is sent to the Horde vendor")
-  UnitFactionGroup = function() return "Alliance" end
-  G:ResetIndex()
+  ok(G:Sources(hr)[1] and G:Sources(hr)[1].n == "Kelm Hargunth" and G:Sources(hr)[1].t == "v", "and sees the Horde vendor's name")
+  As("Alliance")
   local ar = G:Get(19582)
   ok(ar and ar.vendor and ar.vendor[1] == 14753, "an Alliance hunter to the Alliance vendor")
-  UnitFactionGroup = oldF
+  ok(G:Sources(ar)[1] and G:Sources(ar)[1].n == "Illiyana Moonblaze" and #G:Sources(ar) == 1, "and sees only the Alliance vendor")
+  -- Sold by a vendor for both and by one side's own: each side its own (Dense Shortbow).
+  local d = PSS.VendorDB[11305]
+  ok(d and d[1] == 3951 and d.h and d.h[1] == 9555, "Dense Shortbow: Alliance and Horde vendors")
+  -- Only the Alliance sells it: no vendor and not offered for the Horde.
+  local only = PSS.VendorDB[20051]
+  ok(only and only.side == "A", "Highlander's Mail Greaves: Alliance only")
+  As("Horde")
+  local hg = G:Get(20051)
+  ok(not hg or not hg.vendor, "the Horde is not sent to an Alliance vendor")
+  if hg then ok(hg.fac == "A" or #G:Sources(hg) == 0 or G:Sources(hg)[1].t ~= "v", "and is not offered it as a vendor item") end
+  As("Alliance")
+  local ag = G:Get(20051)
+  ok(not ag or (ag.vendor and ag.vendor[1] == 15127 and ag.fac ~= "H"), "the Alliance gets its vendor")
+  PSS.player.faction = oldP
   G:ResetIndex()
 end)
 

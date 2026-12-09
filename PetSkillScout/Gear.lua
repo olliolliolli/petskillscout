@@ -185,22 +185,39 @@ local function Index()
   -- Vendors from ATT (VendorDB): where the vendor stands, and the reputation
   -- the item needs (Revered with League of Arathor...), for every item.
   local V = PSS.VendorDB or {}
-  local horde = G.PlayerFaction and G.PlayerFaction() == "Horde"
+  local f = G.PlayerFaction and G.PlayerFaction()
+  local mine = (f == "Horde" and "H") or (f == "Alliance" and "A") or nil
   for id, rec in pairs(byId) do
+    -- (what an earlier build of the index took from a vendor)
+    if rec.vendorSet then
+      rec.vendor, rec.vendorSet = nil, nil
+      if rec.repFromVendor then rec.rep, rec.rr, rec.repFromVendor = nil, nil, nil end
+      if rec.facFromVendor then rec.fac, rec.facFromVendor = nil, nil end
+    end
     local v = V[id]
-    -- (an Alliance-only vendor with a Horde one in h: your side's vendor)
-    if v and horde and type(v.h) == "table" then v = v.h end
+    -- Your side's vendor: h = the Horde one; an item only the other side sells
+    -- has no vendor for you (and is not offered when vendors are its only source).
+    if v and mine == "H" and type(v.h) == "table" then v = v.h end
+    if v and v.side and mine and v.side ~= mine then
+      local onlyVendors = rec.src and #rec.src > 0
+      for _, s in ipairs(rec.src or {}) do if s.t ~= "v" then onlyVendors = false end end
+      if onlyVendors and not rec.fac then rec.fac, rec.facFromVendor, rec.vendorSet = v.side, true, true end
+      v = nil
+    end
     if v then
-      rec.vendor = v
+      rec.vendor, rec.vendorSet = v, true
       if v.rep and not rec.rep then
         local val = v.rep[2] or 0
         rec.rep = v.rep[1]
         rec.rr = val >= 42000 and 7 or val >= 21000 and 6 or val >= 9000 and 5 or val >= 3000 and 4 or nil
+        rec.repFromVendor = true
       end
     end
   end
 end
 function G.PlayerFaction()
+  local p = PSS.player and PSS.player.faction
+  if p == "Alliance" or p == "Horde" then return p end
   if not UnitFactionGroup then return nil end
   local ok, f = pcall(UnitFactionGroup, "player")
   if ok and type(f) == "string" and not (PSS.IsSecret and PSS.IsSecret(f)) then return f end
@@ -718,7 +735,7 @@ function G:Sources(rec, crafts)
     if s.t == "c" then
       -- Crafted: only for your own professions (also when the skill is still too low).
       if crafts or self:ProfSkill(s.p) then table.insert(out, s) end
-    elseif not (s.t == "q" and s.f and fac and s.f ~= fac) then
+    elseif not ((s.t == "q" or s.t == "v") and s.f and fac and s.f ~= fac) then
       table.insert(out, s)
     end
   end
