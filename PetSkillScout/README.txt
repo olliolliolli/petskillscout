@@ -206,6 +206,16 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.235
+- Hunter network: if the game refuses the channel, the addon now says why; if a join gets no answer,
+  it says so too. More members of the channel are found. If the network cannot work because sharing
+  with guild and group is off, the connect button says so.
+- Map buttons: the map is opened by the game itself (with its own map pin), so the game no longer
+  blocks its own map pins in combat. In combat, or without an exact spot, you get a map link in chat.
+- Vendors: the gear tab sends you to a vendor of your own faction (or one for both); items only the
+  other faction sells are no longer offered as vendor items.
+- Data update: quests.
+
 3.7.234
 - Pet attack macros in combat: no more chat spam. A blocked action is mentioned once, not on every press.
 - Item and pet links go only into a chat box you opened yourself; if it is closed, the addon says to
