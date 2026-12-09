@@ -196,7 +196,8 @@ ok(PetSkillScoutDB.questHidden[key], "hide button")
 MOCK.combat = true
 MOCK.prints = {}
 UI:OpenQuestMap(Q:Get("daryl"))
-ok(MOCK.prints[1] and MOCK.prints[1]:find("combat"), "no map in combat")
+ok(MOCK.prints[1] and (MOCK.prints[1]:find("|Hworldmap:", 1, true) or MOCK.prints[1]:find("(M)", 1, true)),
+  "in combat: a map link or where to look (" .. tostring(MOCK.prints[1]) .. ")")
 -- Header: tabs fit in every language.
 for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
   PetSkillScoutDB.language = lang

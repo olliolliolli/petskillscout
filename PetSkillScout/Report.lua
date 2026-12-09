@@ -95,7 +95,7 @@ function PSS:ReportText()
         if o and s == false then bad = bad + 1 end
       end
     end
-    Add(("map: sec=%s by=%s badPools=%d opens=%d"):format(okS and Str(sec) or "?", Str(by), bad, self.mapOpens or 0))
+    Add(("map: sec=%s by=%s badPools=%d links=%d"):format(okS and Str(sec) or "?", Str(by), bad, (self.Map and self.Map.links) or 0))
   end
   -- Actions the game blocked: the most frequent 6 - "fn xN", " c" when seen in
   -- combat, "@File.lua:line" = the first line of our code in the stack (none:

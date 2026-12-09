@@ -401,7 +401,7 @@ function TR:Show(kind)
   PSS:Print(string.format(L("trAt"), label, t.name, zone, dist))
   local target = {name = t.name, mapID = t.mapID, points = {{t.x, t.y}}, npcID = t.npc, zone = zone}
   if PSS.Nav then PSS.Nav:SetTarget(target) end
-  if PSS.UI and PSS.UI.OpenQuestMap then PSS.UI:OpenQuestMap(nil, t.mapID, target) end
+  if PSS.Map and PSS.Map.Go then PSS.Map:Go(target) end
 end
 
 -- Remember every trainer you talk to (position, and hunter or pet trainer).

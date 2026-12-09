@@ -12,42 +12,145 @@ local function HasCoords(beast)
   return beast and beast.verifiedCoords and type(beast.x) == "number" and type(beast.y) == "number"
 end
 
-function PSS.Map:CanSetWaypoint(beast)
-  -- Forever's client may expose these globals but reject calls; do not treat presence as support.
-  return HasCoords(beast) and beast.mapID and C_Map and type(C_Map.SetUserWaypoint) == "function"
-     and UiMapPoint and type(UiMapPoint.CreateFromCoordinates) == "function"
-end
+-- The world map is never opened, moved or pinned from addon code: what addon
+-- code writes into the map (its zone, its pin pools, a user waypoint while it
+-- is shown) stays tainted until /reload, and in combat the game then blocks
+-- its own map pins (Button:SetPassThroughButtons). The map is opened by the
+-- game: our secure clicker runs the game's own /mappin command
+-- (WaypointLocationDataProvider.lua: SetUserWaypoint + OpenMapToUserWaypoint)
+-- on your click, and where that cannot be (combat, no coordinates) a map link
+-- goes to the chat - clicking it is the game's own handler too.
 
-function PSS.Map:SetWaypoint(beast)
-  if not self:CanSetWaypoint(beast) then return false end
-  local nx, ny = NormalizeCoord(beast.x), NormalizeCoord(beast.y)
-  if not nx or not ny then return false end
-  local okPoint, point = pcall(UiMapPoint.CreateFromCoordinates, beast.mapID, nx, ny)
-  if not okPoint or not point then return false end
-  local ok = pcall(C_Map.SetUserWaypoint, point)
-  if ok and C_SuperTrack and type(C_SuperTrack.SetSuperTrackedUserWaypoint) == "function" then
-    pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+-- Target {name, mapID, points = {{x, y}}} (x, y in percent or 0-1) -> the
+-- first point in percent.
+local function Pct(v)
+  v = tonumber(v)
+  if not v then return nil end
+  if math.abs(v) <= 1 then v = v * 100 end
+  if v < 0 or v > 100 then return nil end
+  return v
+end
+function PSS.Map:Point(t)
+  if type(t) ~= "table" or not tonumber(t.mapID) then return nil end
+  local p = type(t.points) == "table" and t.points[1]
+  local x, y = Pct(t.x or (p and p[1])), Pct(t.y or (p and p[2]))
+  if x and y then return tonumber(t.mapID), x, y end
+end
+function PSS.Map:CanPin(mapID)
+  if not (C_Map and C_Map.CanSetUserWaypointOnMap) then return true end
+  local ok, can = pcall(C_Map.CanSetUserWaypointOnMap, mapID)
+  return not ok or can ~= false
+end
+-- The game's /mappin line for a target (the command name is translated).
+function PSS.Map:PinMacro(t)
+  local cmd = _G.SLASH_MAPPIN1
+  local m, x, y = self:Point(t)
+  if type(cmd) ~= "string" or cmd == "" or not m or not self:CanPin(m) then return nil end
+  return string.format("%s %d %.1f %.1f", cmd, m, x, y)
+end
+-- A chat link to the spot: clicking it sets the game's pin and opens the map
+-- (ItemRefHandlers.lua, LinkTypes.WorldMapWaypoint). Checked with the game's
+-- own parser when it has one.
+function PSS.Map:Link(t, label)
+  local m, x, y = self:Point(t)
+  if not m or not self:CanPin(m) then return nil end
+  local body = string.format("worldmap:%d:%d:%d", m, math.floor(x * 100 + 0.5), math.floor(y * 100 + 0.5))
+  if C_Map and C_Map.GetUserWaypointFromHyperlink then
+    local ok, p = pcall(C_Map.GetUserWaypointFromHyperlink, body)
+    local pos = ok and type(p) == "table" and p.position
+    if not (pos and p.uiMapID == m and math.abs((pos.x or -1) * 100 - x) < 1 and math.abs((pos.y or -1) * 100 - y) < 1) then
+      return nil
+    end
   end
-  return ok
+  label = (tostring(label or t.name or "?"):gsub("[|%[%]]", ""))
+  if PSS.Cut then label = PSS.Cut(label, 60) end
+  return string.format("|cffffff00|H%s|h[%s]|h|r", body, label)
+end
+-- A beast's spot: checked coordinates, else its spawn points.
+local function HasCoordsAny(b) return b and b.verifiedCoords and type(b.x) == "number" and type(b.y) == "number" end
+function PSS.Map:BeastTarget(b)
+  if not b then return nil end
+  if HasCoordsAny(b) and b.mapID then
+    return {name = b.name, mapID = b.mapID, points = {{b.x, b.y}}, npcID = b.npcID, zone = b.zone}
+  end
+  local Nav = PSS.Nav
+  return Nav and ((b.npcID and Nav.TargetFromAtlas and Nav:TargetFromAtlas(b.npcID)) or (Nav.TargetFromBeast and Nav:TargetFromBeast(b))) or nil
 end
 
--- Opens the world map on the beast's zone. The selected beast's spawn points are
--- drawn while it stays selected; it is NOT added to the persistent "Track" list,
--- so the checkbox in the results only changes when the user ticks it.
--- Opening / closing game panels from addon code while the gamepad UI is on
--- taints its frame manager: the game then blocks
--- SetPreferredGamepadInteractTarget (ADDON_ACTION_FORBIDDEN) and can freeze.
--- With the gamepad UI on, the map is not touched: pins and the arrow are set
--- and the player opens the map himself.
+-- Our window is on the DIALOG strata, the world map lower (its border is
+-- HIGH, Blizzard_WorldMap.xml): with the map open it steps aside and comes
+-- back when the map closes.
+function PSS:MapStepAside()
+  local own = _G.PetSkillScoutFrame
+  local locked = PSS.UI and PSS.UI.Locked and PSS.UI.Locked()
+  if not (own and own.IsShown and own:IsShown()) or locked or not WorldMapFrame then return end
+  own:Hide()
+  PSS.hiddenForMap = true
+  if not PSS.mapCloseHooked and WorldMapFrame.HookScript then
+    PSS.mapCloseHooked = true
+    WorldMapFrame:HookScript("OnHide", function()
+      if not PSS.hiddenForMap then return end
+      PSS.hiddenForMap = false
+      local f = _G.PetSkillScoutFrame
+      if not f then return end
+      if PSS.UI and PSS.UI.Locked and PSS.UI.Locked() then
+        PSS.UI.afterCombat = PSS.UI.afterCombat or "show"
+      else
+        f:Show()
+        -- (a list worked out while the window was away is drawn now)
+        if PSS.UI and PSS.UI.RefreshView then pcall(PSS.UI.RefreshView, PSS.UI) end
+      end
+    end)
+  end
+end
+
+-- What a map button does after the click (the secure clicker has run the
+-- game's /mappin a moment ago when it could): on the open map at the spot -
+-- step aside and ping it; otherwise the arrow and a map link in the chat.
+function PSS.Map:Go(t, label)
+  if not t then return false end
+  local shown = WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()
+  local mapID = shown and type(WorldMapFrame.GetMapID) == "function" and select(2, pcall(WorldMapFrame.GetMapID, WorldMapFrame))
+  if shown and (not t.mapID or mapID == t.mapID) then
+    PSS:MapStepAside()
+    local m, x, y = self:Point(t)
+    if m and self.Ping then pcall(self.Ping, self, {name = label or t.name, mapID = m, points = {{x, y}}}) end
+    return true
+  end
+  if PSS.Nav and PSS.Nav.SetTarget and t.points then pcall(PSS.Nav.SetTarget, PSS.Nav, t) end
+  local link = self:Link(t, label or t.name)
+  self.links = (self.links or 0) + 1
+  if link then
+    PSS:Print(string.format(PSS:L("mapLink"), link))
+  else
+    local zone = t.zone
+    if not zone and C_Map and C_Map.GetMapInfo and t.mapID then
+      local ok, info = pcall(C_Map.GetMapInfo, t.mapID)
+      zone = ok and type(info) == "table" and info.name or nil
+    end
+    PSS:Print(string.format(PSS:L("mapOpenKey"), PSS:Safe(zone or "?")))
+  end
+  return false
+end
+
+-- Shift-click on a rare's pin: the map link (the game's pin is set by your
+-- click on it, not by addon code on the open map).
+function PSS.Map:SetWaypoint(beast)
+  local t = self:BeastTarget(beast)
+  local link = t and self:Link(t, beast and beast.name)
+  if link then PSS:Print(string.format(PSS:L("mapLink"), link)) end
+  return link ~= nil
+end
+
 function PSS:GamepadUI()
   return PSS.Gamepad and PSS.Gamepad.Enabled and PSS.Gamepad:Enabled() or false
 end
 
--- Gamepad mode: opening the map from addon code is forbidden there (the
--- gamepad action bars call SetPreferredGamepadInteractTarget on a tainted
--- path). A secure button laid over our map button clicks the game's own
--- quest log / map micro button instead - your click, the game's code - and
--- our button's own click then runs on the open map (PostClick).
+-- A secure button laid over our map button while the mouse (or the gamepad)
+-- is on it: your click runs the game's /mappin for the button's spot, or
+-- clicks the game's map key when there is no spot - the game's own code, so
+-- nothing of ours touches the map. Our button's own click then runs on the
+-- open map (PostClick).
 local clicker
 -- The clicker anchored to one of our buttons makes our whole window protected
 -- (a protected frame's anchors are): the window could then not be shown or
@@ -76,6 +179,7 @@ local function Clicker()
   b:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
   b:SetAttribute("type", "click")
   b:Hide()
+  b.pssMapClicker = true
   b:SetScript("OnEnter", function(self)
     local o = self.owner
     local f = o and o.GetScript and o:GetScript("OnEnter")
@@ -106,18 +210,33 @@ do
   pcall(f.RegisterEvent, f, "PLAYER_REGEN_DISABLED")
   f:SetScript("OnEvent", function() Release() end)
 end
--- A button that opens the map: in gamepad mode the secure clicker covers it
--- while the mouse is over it (out of combat only).
-function PSS:SecureMapButton(btn)
+-- A button that shows a spot on the map: the secure clicker covers it while
+-- the mouse is over it (out of combat only). getTarget(btn) -> {name, mapID,
+-- points} read at that moment.
+function PSS:SecureMapButton(btn, getTarget)
   if not (btn and btn.HookScript) or btn.pssMapSecure then return end
   btn.pssMapSecure = true
+  btn.pssMapTarget = getTarget
   btn:HookScript("OnEnter", function(self)
-    if not PSS:GamepadUI() or (InCombatLockdown and InCombatLockdown()) then return end
-    local c, target = Clicker(), GameMapButton()
-    if not (c and target) then return end
-    if WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown() then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    local c = Clicker()
+    if not c then return end
+    local ok, t = false, nil
+    if self.pssMapTarget then ok, t = pcall(self.pssMapTarget, self) end
+    local macro = ok and t and PSS.Map:PinMacro(t)
+    if macro then
+      c:SetAttribute("type", "macro")
+      c:SetAttribute("macrotext", macro)
+      c:SetAttribute("clickbutton", nil)
+    else
+      -- No spot: the game's map key (your zone) - only when the map is closed.
+      local key = GameMapButton()
+      if not key or (WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()) then return end
+      c:SetAttribute("type", "click")
+      c:SetAttribute("clickbutton", key)
+      c:SetAttribute("macrotext", nil)
+    end
     c.owner = self
-    c:SetAttribute("clickbutton", target)
     c:ClearAllPoints()
     c:SetAllPoints(self)
     c:Show()
@@ -128,78 +247,12 @@ function PSS:SecureMapButton(btn)
   btn:HookScript("OnHide", function(self) if clicker and clicker.owner == self then Release() end end)
 end
 
-function PSS:OpenWorldMap(mapID)
-  self.mapOpens = (self.mapOpens or 0) + 1
-  if PSS:GamepadUI() then
-    -- Opened by the secure clicker a moment ago: show the zone on it.
-    local shown = WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()
-    if not shown then
-      PSS:Print(PSS:L("mapOpenYourself"))
-      return false
-    end
-    if mapID and type(WorldMapFrame.SetMapID) == "function" then pcall(WorldMapFrame.SetMapID, WorldMapFrame, mapID) end
-  end
-  if not WorldMapFrame then return false end
-  if PSS:GamepadUI() then
-    -- already open (secure click)
-  elseif OpenWorldMap and mapID then pcall(OpenWorldMap, mapID)
-  else
-    if type(ShowUIPanel) == "function" then pcall(ShowUIPanel, WorldMapFrame)
-    elseif WorldMapFrame.Show then pcall(WorldMapFrame.Show, WorldMapFrame) end
-    if mapID and type(WorldMapFrame.SetMapID) == "function" then pcall(WorldMapFrame.SetMapID, WorldMapFrame, mapID) end
-  end
-  -- Our window is on the DIALOG strata, the world map lower (its border is
-  -- HIGH, Blizzard_WorldMap.xml): opened from our window, the map was hidden
-  -- under it. Our window steps aside and comes back when the map closes.
-  local own = _G.PetSkillScoutFrame
-  local locked = PSS.UI and PSS.UI.Locked and PSS.UI.Locked()
-  if own and own.IsShown and own:IsShown() and not locked then
-    own:Hide()
-    PSS.hiddenForMap = true
-    if not PSS.mapCloseHooked and WorldMapFrame.HookScript then
-      PSS.mapCloseHooked = true
-      WorldMapFrame:HookScript("OnHide", function()
-        if not PSS.hiddenForMap then return end
-        PSS.hiddenForMap = false
-        local f = _G.PetSkillScoutFrame
-        if not f then return end
-        if PSS.UI and PSS.UI.Locked and PSS.UI.Locked() then
-          PSS.UI.afterCombat = PSS.UI.afterCombat or "show"
-        else
-          f:Show()
-          -- (a list worked out while the window was away is drawn now)
-          if PSS.UI and PSS.UI.RefreshView then pcall(PSS.UI.RefreshView, PSS.UI) end
-        end
-      end)
-    end
-  end
-  return true
-end
-
--- The game's own map pin (user waypoint), the way the game sets one
--- (Blizzard_PlunderstormPrematchUI.lua): shown on the world map and the
--- minimap and tracked until you remove it yourself. x / y in percent.
-function PSS:SetMapPin(mapID, x, y, label)
-  if not (mapID and x and y and C_Map and C_Map.SetUserWaypoint and UiMapPoint) then return false end
-  if C_Map.CanSetUserWaypointOnMap then
-    local ok, can = pcall(C_Map.CanSetUserWaypointOnMap, mapID)
-    if ok and can == false then return false end
-  end
-  local ok = pcall(function()
-    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapID, x / 100, y / 100))
-    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-  end)
-  if ok and label then PSS:Print(string.format(PSS:L("mapPinSet"), label)) end
-  return ok
-end
-
 function PSS.Map:Show(beast)
   if not beast then return end
   PSS.selected = beast
-  local hasCoords = HasCoords(beast) and beast.mapID
-
-  PSS:OpenWorldMap(hasCoords and beast.mapID or nil)
   self:RefreshTrackedPins()
+  local t = self:BeastTarget(beast) or (beast.mapID and {name = beast.name, mapID = beast.mapID, zone = beast.zone})
+  self:Go(t, beast.name)
 end
 
 -- Shared world-map canvas helpers (also used by RareMap.lua).

@@ -2151,7 +2151,7 @@ function UI:BuildBeastDetail(p)
   d.arrow:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 14, 14)
   d.map = MakeButton(d, "", 130, 34, function() if UI.bRec and PSS.Map then PSS.Map:Show(UI.bRec) end end)
   d.map:SetPoint("LEFT", d.arrow, "RIGHT", 8, 0)
-  PSS:SecureMapButton(d.map)
+  PSS:SecureMapButton(d.map, function() return UI.bRec and PSS.Map:BeastTarget(UI.bRec) end)
   d.model = MakeButton(d, "", 110, 34, function() if UI.bRec and PSS.ModelPreview then PSS.ModelPreview:Show(UI.bRec) end end)
   d.model:SetPoint("LEFT", d.map, "RIGHT", 8, 0)
   d.track = MakeButton(d, "", 120, 34, function(b)
@@ -2524,6 +2524,7 @@ function UI:BuildRares()
         function() return L("rareTamed") end)
       tile.map = IconButton(tile, TEX .. "Rare_map", 28, act(function(e) if PSS.RareMap then PSS.RareMap:Focus(e) end end),
         function() return L("map") end)
+      PSS:SecureMapButton(tile.map, function() return tile.entry and PSS.Nav and PSS.Nav:TargetFromBeast(tile.entry.beast) end)
       tile.arrow = IconButton(tile, "Interface\\Minimap\\MinimapArrow", 28,
         act(function(e) if PSS.Nav then PSS.Nav:SetTarget(PSS.Nav:TargetFromBeast(e.beast)) end end),
         function() return L("arrowButton") end)
@@ -2827,7 +2828,7 @@ function UI:BuildRoute()
       if b.stop and b.stop.beast and PSS.Map then PSS.Map:Show(b.stop.beast) end
     end, function() return L("map") end)
     row.map:SetPoint("RIGHT", row.arrow, "LEFT", -6, 0)
-    PSS:SecureMapButton(row.map)
+    PSS:SecureMapButton(row.map, function(b) return b.stop and b.stop.beast and PSS.Map:BeastTarget(b.stop.beast) end)
     ForwardWheel(row, self.rtScroll, ROUTE_ROW_H)
     self.rtRows[i] = row
   end
@@ -3009,22 +3010,23 @@ local function TwoLines(row, top, bottom, x)
 end
 
 -- "Where" button: the quest giver or the vendor on the world map.
-local function GearWhereClick(b)
+local function GearWhereTarget(b)
   if b.vendor then
     local v = b.vendor
-    UI:OpenQuestMap(nil, v[4])
-    PSS:SetMapPin(v[4], v[2], v[3], b.vname or "?")
-    return
+    return {name = b.vname or "?", mapID = v[4], points = {{v[2], v[3]}}}
   end
-  local id, r = b.questID, b.quest
-  if not (id and r and r.m and r.x) then
+  local r = b.quest
+  if not (b.questID and r and r.m and r.x) then return nil end
+  local W = PSS.QuestWorth
+  return {name = (W and W:NPCName(r.g)) or r.gn or r.n, mapID = r.m, points = {{r.x, r.y}}}
+end
+local function GearWhereClick(b)
+  local t = GearWhereTarget(b)
+  if not t then
     if b.qname then PSS:Print(string.format(L("gearQuestUnknown"), b.qname)) end
     return
   end
-  local W = PSS.QuestWorth
-  local giver = (W and W:NPCName(r.g)) or r.gn
-  UI:OpenQuestMap(nil, r.m)
-  PSS:SetMapPin(r.m, r.x, r.y, giver or r.n)
+  PSS.Map:Go(t)
 end
 local function GearWhereTip(b)
   if b.vendor then
@@ -3388,7 +3390,7 @@ local function GearRow(list, i, LW, COL)
   SetTip(row.set, GearSetTip)
   row.where = IconButton(row, "Interface\\Icons\\INV_Misc_Map_01", 24, GearWhereClick, GearWhereTip)
   row.where:SetPoint("LEFT", row, "LEFT", COL.where, 0)
-  PSS:SecureMapButton(row.where)
+  PSS:SecureMapButton(row.where, GearWhereTarget)
   row:RegisterForClicks("LeftButtonUp")
   -- Hover: the item on the model; leave: back to what is kept.
   row:SetScript("OnEnter", function(r)
@@ -4175,7 +4177,12 @@ function UI:BuildQuests()
       else UI:OpenQuestMap(nil, r.r and r.r.m, r.target or (r.r and r.r.x and {name = r.r.n, mapID = r.r.m, points = {{r.r.x, r.r.y}}})) end
     end, function() return L("qMap") end)
     row.map:SetPoint("RIGHT", row.hide, "LEFT", -6, 0)
-    PSS:SecureMapButton(row.map)
+    PSS:SecureMapButton(row.map, function(b)
+      local r = b:GetParent().data
+      if not r then return nil end
+      if r.e then return r.target or PSS.Quests:Target(r.e) end
+      return r.target or (r.r and r.r.x and {name = r.r.n, mapID = r.r.m, points = {{r.r.x, r.r.y}}})
+    end)
     row.arrow = IconButton(row, "Interface\\Minimap\\MinimapArrow", 28, function(b)
       local r = b:GetParent().data
       if not (r and PSS.Nav) then return end
@@ -4198,7 +4205,8 @@ function UI:BuildQuests()
   self.qHint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 2, 0)
 end
 
--- World map on a zone (not in combat: the map is a protected panel then).
+-- A quest giver on the world map (opened by the game: the button's secure
+-- clicker, or the map link in the chat - also in combat).
 -- target (optional): {name, mapID, points} - pinged on the map for a few seconds.
 function UI:OpenQuestMap(e, mapID, target)
   if e then
@@ -4207,9 +4215,10 @@ function UI:OpenQuestMap(e, mapID, target)
     mapID = (target and target.mapID) or PSS.Quests:ZoneMapID(e)
   end
   if not mapID then PSS:Print(string.format(L("qNoMap"), e and PSS.Quests:Info(e).zone or "?")); return end
-  if InCombatLockdown and InCombatLockdown() then PSS:Print(L("qMapCombat")); return end
-  if not PSS:OpenWorldMap(mapID) and target and PSS.Nav and PSS.Nav.SetTarget then pcall(PSS.Nav.SetTarget, PSS.Nav, target) end
-  if target and target.mapID == mapID and PSS.Map and PSS.Map.Ping then pcall(PSS.Map.Ping, PSS.Map, target) end
+  if not (target and target.mapID == mapID) then
+    target = {name = target and target.name, mapID = mapID, zone = e and PSS.Quests:Info(e).zone or nil}
+  end
+  PSS.Map:Go(target)
 end
 
 local STATUS_COLOR = {done = "green", active = "gold", ready = "green", outgrown = "muted", soon = "cream", later = "muted", locked = "cream"}

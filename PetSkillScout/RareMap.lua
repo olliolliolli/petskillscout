@@ -280,14 +280,16 @@ function RM:Debug()
   if PSS.Map._lastPinError then PSS:Print("Beast pin error: "..PSS.Map._lastPinError) end
 end
 
--- Opens the world map on a rare's zone and shows its spawn area.
+-- A rare's spawn area on the world map (opened by the game: the tile's
+-- secure clicker, or the map link in the chat).
 function RM:Focus(entry)
   if not entry then return end
   local b = entry.beast
   PSS.selected = b
   self.focus = b.npcID
   dirty = true
-  PSS:OpenWorldMap(b.mapID)
+  local t = PSS.Nav and PSS.Nav.TargetFromBeast and PSS.Nav:TargetFromBeast(b) or {name = b.name, mapID = b.mapID, zone = b.zone}
+  PSS.Map:Go(t, b.name)
 end
 
 local driver = CreateFrame("Frame")

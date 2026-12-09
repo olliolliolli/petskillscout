@@ -209,18 +209,31 @@ try("report", function()
   ok(f and f.code and f.code:find("^PSS1:"), "report window holds the PSS1 code")
 end)
 
--- 7. Map pin: the game's user waypoint at the right spot -----------------------
+-- 7. Map spot: the game's /mappin line and a map link, never a call on the map
 try("map pin", function()
-  local set, tracked
+  local oldSlash, oldCan, oldParse = SLASH_MAPPIN1, C_Map.CanSetUserWaypointOnMap, C_Map.GetUserWaypointFromHyperlink
+  SLASH_MAPPIN1 = "/mappin"
   C_Map.CanSetUserWaypointOnMap = function() return true end
-  C_Map.SetUserWaypoint = function(p) set = p end
-  UiMapPoint = {CreateFromCoordinates = function(m, x, y) return {m = m, x = x, y = y} end}
-  C_SuperTrack = {SetSuperTrackedUserWaypoint = function(v) tracked = v end}
-  ok(PSS:SetMapPin(1429, 42.5, 66.0, "Vendor") == true, "pin set")
-  ok(set and set.m == 1429 and math.abs(set.x - 0.425) < 1e-6 and math.abs(set.y - 0.66) < 1e-6, "pin at 42.5, 66 on 1429")
-  ok(tracked == true, "pin tracked")
+  local M = PSS.Map
+  local m, x, y = M:Point({mapID = 1429, points = {{0.425, 0.66}}})
+  ok(m == 1429 and math.abs(x - 42.5) < 1e-6 and math.abs(y - 66) < 1e-6, "0-1 coordinates in percent")
+  ok(M:Point({mapID = 1429, points = {{120, 5}}}) == nil, "a point off the map: none")
+  ok(M:PinMacro({mapID = 1429, points = {{42.5, 66}}}) == "/mappin 1429 42.5 66.0", "the game's /mappin line")
+  SLASH_MAPPIN1 = "/координаты"
+  ok((M:PinMacro({mapID = 1429, points = {{42.5, 66}}}) or ""):find("^/координаты 1429") ~= nil, "the translated command name")
+  SLASH_MAPPIN1 = "/mappin"
+  local link = M:Link({name = "Vendor [x]", mapID = 1429, points = {{42.5, 66}}})
+  ok(link and link:find("|Hworldmap:1429:4250:6600|h[Vendor x]|h", 1, true) ~= nil, "map link (" .. tostring(link) .. ")")
+  -- The game's parser disagrees: no link.
+  C_Map.GetUserWaypointFromHyperlink = function() return {uiMapID = 1429, position = {x = 0.1, y = 0.1}} end
+  ok(M:Link({mapID = 1429, points = {{42.5, 66}}}) == nil, "a link the game reads elsewhere is not given")
+  C_Map.GetUserWaypointFromHyperlink = function() return {uiMapID = 1429, position = {x = 0.425, y = 0.66}} end
+  ok(M:Link({mapID = 1429, points = {{42.5, 66}}}) ~= nil, "a link the game reads the same is given")
+  C_Map.GetUserWaypointFromHyperlink = nil
   C_Map.CanSetUserWaypointOnMap = function() return false end
-  ok(PSS:SetMapPin(1, 1, 1) == false, "no pin where the map does not allow it")
+  ok(M:PinMacro({mapID = 1, points = {{1, 1}}}) == nil and M:Link({mapID = 1, points = {{1, 1}}}) == nil,
+    "no pin where the map does not allow it")
+  SLASH_MAPPIN1, C_Map.CanSetUserWaypointOnMap, C_Map.GetUserWaypointFromHyperlink = oldSlash, oldCan, oldParse
 end)
 
 -- 8. Rare alert: window and sound on for a new player ---------------------------
@@ -1107,24 +1120,48 @@ try("gear attack power", function()
   C_Item.GetItemStats, C_TooltipInfo = oldStats, oldTip
 end)
 
--- 21. Map buttons in our window: the map must not open under it -----------------
+-- 21. Map buttons never open the map from addon code (it taints the map's
+-- own pins: Button:SetPassThroughButtons blocked in combat).
 try("map over our window", function()
-  local oldWM, oldOpen, oldGP = WorldMapFrame, OpenWorldMap, PSS.GamepadUI
+  local oldWM, oldOpen, oldShow, oldSlash, oldSet = WorldMapFrame, OpenWorldMap, ShowUIPanel, SLASH_MAPPIN1, C_Map.SetUserWaypoint
   WorldMapFrame = CreateFrame("Frame", "WorldMapFrame", UIParent); WorldMapFrame:Hide()
-  local opened
-  OpenWorldMap = function(m) opened = m; WorldMapFrame:Show() end
-  PSS.GamepadUI = function() return false end
+  local calls = 0
+  OpenWorldMap = function() calls = calls + 1 end
+  ShowUIPanel = function() calls = calls + 1 end
+  WorldMapFrame.SetMapID = function() calls = calls + 1 end
+  C_Map.SetUserWaypoint = function() calls = calls + 1 end
+  SLASH_MAPPIN1 = "/mappin"
   PSS.mapCloseHooked = nil
   local own = _G.PetSkillScoutFrame or CreateFrame("Frame", "PetSkillScoutFrame", UIParent)
   own:Show()
-  ok(PSS:OpenWorldMap(1446) == true and opened == 1446, "map opened on the zone")
+  -- Map closed (combat, or no secure click): a link and the arrow.
+  MOCK.prints = {}
+  local navT
+  local oldNav = PSS.Nav.SetTarget
+  PSS.Nav.SetTarget = function(_, t) navT = t end
+  ok(PSS.Map:Go({name = "Lupos", mapID = 1446, points = {{42.5, 66}}}) == false, "map closed: not opened")
+  ok(calls == 0, "nothing called on the map")
+  ok((MOCK.prints[1] or ""):find("|Hworldmap:1446:4250:6600|h", 1, true) ~= nil, "a map link in the chat")
+  ok(navT and navT.mapID == 1446, "the arrow points at it")
+  ok(own:IsShown(), "our window stays")
+  -- Map open on that zone (the game's /mappin ran): our window steps aside.
+  WorldMapFrame:Show()
+  WorldMapFrame.GetMapID = function() return 1446 end
+  ok(PSS.Map:Go({name = "Lupos", mapID = 1446, points = {{42.5, 66}}}) == true and calls == 0, "map open on the zone")
   ok(not own:IsShown(), "our window steps aside while the map is open")
   WorldMapFrame:Hide(); WorldMapFrame.scripts.OnHide()
   ok(own:IsShown(), "our window comes back when the map closes")
-  -- Opened while our window is closed: it stays closed.
-  own:Hide(); PSS:OpenWorldMap(1446); WorldMapFrame.scripts.OnHide()
-  ok(not own:IsShown(), "our window not opened when it was closed")
-  WorldMapFrame, OpenWorldMap, PSS.GamepadUI = oldWM, oldOpen, oldGP
+  -- Open on another zone: a link, our window stays.
+  WorldMapFrame:Show()
+  MOCK.prints = {}
+  PSS.Map:Go({name = "Lupos", mapID = 1451, points = {{42.5, 66}}})
+  ok(own:IsShown() and (MOCK.prints[1] or ""):find("worldmap:1451", 1, true) ~= nil, "map on another zone: a link")
+  -- No spot, only a zone: told where to look.
+  WorldMapFrame:Hide(); MOCK.prints = {}
+  PSS.Map:Go({mapID = 1446, zone = "Duskwood"})
+  ok((MOCK.prints[1] or ""):find("Duskwood", 1, true) ~= nil and calls == 0, "zone only: where to look")
+  PSS.Nav.SetTarget = oldNav
+  WorldMapFrame, OpenWorldMap, ShowUIPanel, SLASH_MAPPIN1, C_Map.SetUserWaypoint = oldWM, oldOpen, oldShow, oldSlash, oldSet
 end)
 
 -- 22. Gear: no raid items while raids are closed; the armory view ----------------
@@ -1387,34 +1424,75 @@ try("theme details", function()
   UI:ApplyTheme()
 end)
 
--- 26. Gamepad mode: the map opens through a secure click on the game's button ---
+-- 26. Map buttons: a secure click runs the game's own /mappin (both input modes)
 try("map button in gamepad mode", function()
-  local oldGP, oldWM, oldQL = PSS.GamepadUI, WorldMapFrame, QuestLogMicroButton
-  PSS.GamepadUI = function() return true end
+  local oldWM, oldQL, oldSlash, oldCan = WorldMapFrame, QuestLogMicroButton, SLASH_MAPPIN1, C_Map.CanSetUserWaypointOnMap
   WorldMapFrame = CreateFrame("Frame", "WorldMapFrame", UIParent); WorldMapFrame:Hide()
-  local mapSet
-  WorldMapFrame.SetMapID = function(_, id) mapSet = id end
+  local mapSet = 0
+  WorldMapFrame.SetMapID = function() mapSet = mapSet + 1 end
   QuestLogMicroButton = CreateFrame("Button", "QuestLogMicroButton", UIParent)
-  local opened = 0
+  SLASH_MAPPIN1 = "/mappin"
+  C_Map.CanSetUserWaypointOnMap = function() return true end
+  local spot = {name = "Lupos", mapID = 1451, points = {{42.5, 66}}}
+  local ran = 0
   local btn = CreateFrame("Button", nil, UIParent)
-  btn:SetScript("OnClick", function() if PSS:OpenWorldMap(1451) then opened = opened + 1 end end)
-  PSS:SecureMapButton(btn)
+  btn:SetScript("OnClick", function() ran = ran + 1 end)
+  PSS:SecureMapButton(btn, function() return spot end)
   btn.scripts.OnEnter(btn)
   local c = PSS.MapClicker()
-  ok(c and c.shown and c.attr.clickbutton == QuestLogMicroButton and c.attr.type == "click",
-    "the secure clicker covers the map button and clicks the game's quest log button")
-  -- The secure click opened the map; our button's work runs on it.
-  WorldMapFrame:Show()
+  ok(c and c.shown and c.attr.type == "macro" and c.attr.macrotext == "/mappin 1451 42.5 66.0",
+    "the secure clicker runs the game's /mappin (" .. tostring(c and c.attr.macrotext) .. ")")
   MOCK.timers = {}
   c.scripts.PostClick(c, "LeftButton", true)
   c.scripts.PostClick(c, "LeftButton", false)
   MOCK.RunTimers()
-  ok(opened == 1 and mapSet == 1451, "map shows the zone once (got " .. opened .. ", " .. tostring(mapSet) .. ")")
+  ok(ran == 1 and mapSet == 0, "our button's work once after it, no map call (" .. ran .. ", " .. mapSet .. ")")
   ok(not c.shown, "the clicker is gone after the click")
-  -- Map not opened (no secure click): a hint, no forbidden call.
-  WorldMapFrame:Hide()
-  ok(PSS:OpenWorldMap(1451) == false, "gamepad mode without the secure click: not opened from addon code")
-  PSS.GamepadUI, WorldMapFrame, QuestLogMicroButton = oldGP, oldWM, oldQL
+  -- No spot: the game's map key.
+  spot = nil
+  btn.scripts.OnEnter(btn)
+  ok(c.shown and c.attr.type == "click" and c.attr.clickbutton == QuestLogMicroButton, "no spot: the game's map key")
+  c.scripts.OnLeave(c)
+  -- A map without pins (CanSetUserWaypointOnMap false): the map key too.
+  spot = {mapID = 947, points = {{50, 50}}}
+  C_Map.CanSetUserWaypointOnMap = function() return false end
+  btn.scripts.OnEnter(btn)
+  ok(c.attr.type == "click", "no pin allowed there: the map key")
+  c.scripts.OnLeave(c)
+  -- In combat: nothing laid over (the button's click gives a link).
+  MOCK.combat = true
+  btn.scripts.OnEnter(btn)
+  ok(not c.shown, "combat: no clicker")
+  MOCK.combat = false
+  WorldMapFrame, QuestLogMicroButton, SLASH_MAPPIN1, C_Map.CanSetUserWaypointOnMap = oldWM, oldQL, oldSlash, oldCan
+end)
+
+-- No call that opens, moves or pins the game's world map from addon code.
+try("no map calls from addon code", function()
+  local bad = {}
+  local pats = {"OpenWorldMap%(", ":SetMapID%(", "SetMapID,", "ShowUIPanel%(%s*WorldMapFrame", "ShowUIPanel,%s*WorldMapFrame",
+    "SetUserWaypoint", "SetSuperTrackedUserWaypoint", "OpenMapToUserWaypoint", "ToggleWorldMap"}
+  local toc = io.open(dir .. "/PetSkillScout.toc")
+  local names = {}
+  for l in (toc and toc:read("*a") or ""):gmatch("[^\r\n]+") do
+    if l:match("^[%w_]+%.lua$") then names[#names + 1] = l end
+  end
+  if toc then toc:close() end
+  ok(#names > 50, "files listed from the toc (" .. #names .. ")")
+  for _, name in ipairs(names) do
+    do
+      local fh = io.open(dir .. "/" .. name)
+      local src = fh and fh:read("*a") or ""
+      if fh then fh:close() end
+      for line in src:gmatch("[^\n]+") do
+        local code = line:gsub("%-%-.*$", "")
+        for _, pat in ipairs(pats) do
+          if code:find(pat) and not code:find("CanSetUserWaypointOnMap") then bad[#bad + 1] = name .. ": " .. pat end
+        end
+      end
+    end
+  end
+  ok(#bad == 0, "no map calls (" .. table.concat(bad, ", ") .. ")")
 end)
 
 -- 27. Gear list: no other classes' sets, no replaced classic items, real set pieces
