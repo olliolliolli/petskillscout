@@ -1858,6 +1858,20 @@ try("gear: content not in Forever yet is not offered", function()
   -- Rare creatures drop their items, they are no vendors.
   ok(PSS.VendorDB[17922] == nil and PSS.VendorDB[1215] == nil, "drops of rares (Lionfur Armor, Support Girdle) are not vendor items")
   ok(PSS.VendorDB[1041] and PSS.VendorDB[1041][1] == 3362, "a real vendor item stays (1041 from 3362)")
+  -- The same item from an Alliance-only and a Horde-only vendor: each side its own.
+  local v = PSS.VendorDB[19582]
+  ok(v and v[1] == 14753 and type(v.h) == "table" and v.h[1] == 14754, "Windtalker's Wristguards: both sides' vendors kept")
+  local oldF = UnitFactionGroup
+  UnitFactionGroup = function() return "Horde" end
+  G:ResetIndex()
+  local hr = G:Get(19582)
+  ok(hr and hr.vendor and hr.vendor[1] == 14754 and hr.vendor[4] == 1413, "a Horde hunter is sent to the Horde vendor")
+  UnitFactionGroup = function() return "Alliance" end
+  G:ResetIndex()
+  local ar = G:Get(19582)
+  ok(ar and ar.vendor and ar.vendor[1] == 14753, "an Alliance hunter to the Alliance vendor")
+  UnitFactionGroup = oldF
+  G:ResetIndex()
 end)
 
 try("gear tab: the upgrades are worked out over several frames", function()

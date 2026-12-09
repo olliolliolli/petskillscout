@@ -3,6 +3,10 @@
 -- the item needs (ATT ItemDB minReputation), plus holiday-only vendors.
 local BASE, OUT, COMMIT = arg[1], arg[2], arg[3]
 local vend = {} -- item -> {npc, x, y, m, rep = {faction, value}, hol}
+-- The same item from a Horde-only and an Alliance-only vendor (and none for
+-- both): the Alliance one is the entry, the Horde one goes in h = {...}, so
+-- each side is sent to its own vendor (2026-12-09: 438 such items).
+local byFac = {} -- item -> {A = vendor, H = vendor, N = vendor}
 local function coordOf(n)
   local c = rawget(n, "coord") or (type(rawget(n, "coords")) == "table" and n.coords[1])
   if type(c) == "table" and type(c[1]) == "table" then c = c[1] end
@@ -27,12 +31,15 @@ __visit = function(node)
   if not c then return end
   local list = {}
   items(node, list, 0)
+  local r = rawget(node, "races")
+  local f = (r ~= nil and r == HORDE_ONLY and "H") or (r ~= nil and r == ALLIANCE_ONLY and "A") or "N"
   for _, it in ipairs(list) do
     local id = it.itemID
-    if not vend[id] then
-      vend[id] = {npc = npc, x = c[1], y = c[2], m = c[3], rep = rawget(it, "minReputation") or rawget(node, "minReputation"),
-        hol = rawget(it, "e") or rawget(node, "e")}
-    end
+    local v = {npc = npc, x = c[1], y = c[2], m = c[3], rep = rawget(it, "minReputation") or rawget(node, "minReputation"),
+      hol = rawget(it, "e") or rawget(node, "e")}
+    if not vend[id] then vend[id] = v end
+    byFac[id] = byFac[id] or {}
+    byFac[id][f] = byFac[id][f] or v
   end
 end
 dofile("driver.lua")
@@ -40,20 +47,29 @@ local DB = (_ and _.ItemDB) or ItemDB or {}
 local n = 0
 local fh = assert(io.open(OUT, "w"))
 fh:write("-- Vendors of hunter-usable gear: generated from AllTheThings (Forever), commit " .. (COMMIT or "?") .. ", MIT licence (QuestDB-LICENSE.txt).\n")
-fh:write("-- [item] = {npc, x, y, uiMapID, rep = {factionID, standing}, hol = event}\n")
+fh:write("-- [item] = {npc, x, y, uiMapID, rep = {factionID, standing}, hol = event, h = the Horde vendor when the entry is Alliance-only}\n")
 fh:write("local PSS = PetSkillScout\nPSS.VendorDB = {\n")
 local ids = {}
 for id in pairs(vend) do ids[#ids + 1] = id end
 table.sort(ids)
+local split = 0
+local function Rep(v, d)
+  local rep = v.rep or d.minReputation
+  if type(rep) == "table" and rep[1] then return string.format(",rep={%d,%d}", rep[1], rep[2] or 0) end
+  return ""
+end
 for _, id in ipairs(ids) do
   local v, d = vend[id], DB[id] or {}
   if d.equippable or d.class == 2 or d.class == 4 then
-    local rep = v.rep or d.minReputation
-    local f = string.format("[%d]={%d,%.1f,%.1f,%d", id, v.npc, v.x, v.y, v.m)
-    if type(rep) == "table" and rep[1] then f = f .. string.format(",rep={%d,%d}", rep[1], rep[2] or 0) end
+    local bf = byFac[id] or {}
+    local h
+    if bf.A and bf.H and not bf.N then v, h = bf.A, bf.H; split = split + 1 end
+    local f = string.format("[%d]={%d,%.1f,%.1f,%d", id, v.npc, v.x, v.y, v.m) .. Rep(v, d)
     if v.hol then f = f .. ",hol=" .. tostring(v.hol) end
+    if h then f = f .. string.format(",h={%d,%.1f,%.1f,%d", h.npc, h.x, h.y, h.m) .. Rep(h, d) .. "}" end
     fh:write(f .. "},\n"); n = n + 1
   end
 end
+io.stderr:write("vendor items per faction " .. split .. "\n")
 fh:write("}\n"); fh:close()
 io.stderr:write("vendor gear items " .. n .. "\n")

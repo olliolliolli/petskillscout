@@ -1,5 +1,5 @@
 QuestDB.lua and PetDataATT.lua are generated from the WoW Forever database of AllTheThings
-(https://github.com/ATTWoWAddon/AllTheThings, commit 0f172c7).
+(https://github.com/ATTWoWAddon/AllTheThings, commit 6300e81).
 
 MIT License
 

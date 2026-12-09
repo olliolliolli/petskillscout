@@ -185,8 +185,11 @@ local function Index()
   -- Vendors from ATT (VendorDB): where the vendor stands, and the reputation
   -- the item needs (Revered with League of Arathor...), for every item.
   local V = PSS.VendorDB or {}
+  local horde = G.PlayerFaction and G.PlayerFaction() == "Horde"
   for id, rec in pairs(byId) do
     local v = V[id]
+    -- (an Alliance-only vendor with a Horde one in h: your side's vendor)
+    if v and horde and type(v.h) == "table" then v = v.h end
     if v then
       rec.vendor = v
       if v.rep and not rec.rep then
@@ -196,6 +199,11 @@ local function Index()
       end
     end
   end
+end
+function G.PlayerFaction()
+  if not UnitFactionGroup then return nil end
+  local ok, f = pcall(UnitFactionGroup, "player")
+  if ok and type(f) == "string" and not (PSS.IsSecret and PSS.IsSecret(f)) then return f end
 end
 -- Faction name: our list first, then the game.
 function G:RepName(fid)
@@ -212,6 +220,8 @@ function G:RepName(fid)
   return "#" .. fid
 end
 function G:Get(id) Index(); return byId[id] end
+-- Built again on the next use (tests; the vendor side follows your faction).
+function G:ResetIndex() byId, bySlot = nil, nil end
 
 -- Settings -----------------------------------------------------------------
 local function DB() return PetSkillScoutDB or {} end
