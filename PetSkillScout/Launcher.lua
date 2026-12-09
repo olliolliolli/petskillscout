@@ -63,7 +63,7 @@ function PSS:CreateLauncher()
     end)
     launcher:SetScript("PostClick", function(self, button, down)
         if not PSS:ClickRan(down) then return end
-        if PSS.Net and PSS.Net.AfterJoinClick then PSS.Net:AfterJoinClick() end
+        if PSS.Net and PSS.Net.AfterJoinClick then PSS.Net:AfterJoinClick(self, button) end
         local now = GetTime and GetTime() or 0
         if self.dragStopTime and now - self.dragStopTime < 0.3 then return end
         if button == "LeftButton" and PSS.Open then PSS:Open() end
@@ -151,9 +151,9 @@ function PSS:CreateMinimapButton()
         end)
     end)
     mmButton:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
-    mmButton:SetScript("PostClick", function(_, button, down)
+    mmButton:SetScript("PostClick", function(btn, button, down)
         if not PSS:ClickRan(down) then return end
-        if PSS.Net and PSS.Net.AfterJoinClick then PSS.Net:AfterJoinClick() end
+        if PSS.Net and PSS.Net.AfterJoinClick then PSS.Net:AfterJoinClick(btn, button) end
         if button == "RightButton" then
             if PSS.UI and PSS.UI.Open then PSS.UI:Open("settings") end
         elseif PSS.Open then

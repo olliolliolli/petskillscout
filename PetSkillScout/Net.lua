@@ -42,6 +42,10 @@ end
 -- wrong password, banned, trial account...) is explained by N:OnNotice.
 N.QUIET = {YOU_JOINED = true, YOU_CHANGED = true, YOU_LEFT = true, CHANNEL_OWNER = true,
   ANNOUNCEMENTS_ON = true, ANNOUNCEMENTS_OFF = true, PLAYER_ALREADY_MEMBER = true}
+-- Refusals to enter the channel: told even without a click (the client's own
+-- rejoin at login); anything else only right after a join you tried.
+N.REFUSED = {WRONG_PASSWORD = true, BANNED = true, NOT_IN_AREA = true, WRONG_FACTION = true,
+  INVALID_NAME = true, TRIAL_RESTRICTED = true}
 local function NoticeFilter(_, _, ...)
   local ok, ours = pcall(IsOurs, ...)
   return ok and ours or false
@@ -155,13 +159,16 @@ function N:AddJoinButton(b)
 end
 -- After a click that may have joined: confirm in a moment, then drop the macro.
 -- (Only when the click really carried "/join": auto-join on, not joined yet.)
-function N:AfterJoinClick()
+function N:AfterJoinClick(btn, button)
+  if button and button ~= "LeftButton" then return end
+  if IsModifierKeyDown and IsModifierKeyDown() then return end
+  if btn and btn.GetAttribute and not btn:GetAttribute("macrotext1") then return end
   if not self:ChannelIDRaw() and Enabled() and PetSkillScoutDB and PetSkillScoutDB.netAutoJoin ~= false then
     self:JoinTried()
   end
 end
 function N:JoinTried()
-  self.checkIn = 3
+  self.checkIn = 6
   self.joinTries = (self.joinTries or 0) + 1
   self.tryAt = Now()
 end
@@ -193,7 +200,9 @@ function N:OnNotice(code, chName, chNumber, baseName)
     return
   end
   if code == "YOU_LEFT" then pcall(self.UpdateJoinButtons, self) return end
-  if self.QUIET[code] then return end
+  if self.QUIET[code] or not Enabled() then return end
+  local fresh = self.tryAt and Now() - self.tryAt < 30
+  if not (fresh or self.REFUSED[code]) then return end
   self.joinFails = (self.joinFails or 0) + 1
   self.told = self.told or {}
   if self.told[code] and Now() - self.told[code] < 300 then return end
@@ -201,7 +210,9 @@ function N:OnNotice(code, chName, chNumber, baseName)
   local g = code == "TRIAL_RESTRICTED" and _G.CHAT_TRIAL_RESTRICTED_NOTICE_TRIAL or _G["CHAT_" .. code .. "_NOTICE"]
   local why = code
   if type(g) == "string" then
-    local ok, v = pcall(string.format, g, tonumber(chNumber) or 0, self.CHANNEL)
+    -- "|Hchannel:%d|h[%s]|h" -> "[%s]"; other links (the store) -> their text
+    local plain = g:gsub("|H.-|h(.-)|h", "%1")
+    local ok, v = pcall(string.format, plain, self.CHANNEL)
     if ok and type(v) == "string" then why = v end
   end
   PSS:Print(string.format(PSS:L("netJoinFail"), why))
@@ -654,7 +665,6 @@ N.frame:SetScript("OnUpdate", function(_, elapsed)
         N.helloSoon = 3
       elseif N.tryAt and Now() - N.tryAt < 30 and not (N.lastNotice and N.lastNotice.t >= N.tryAt) then
         -- A join was tried and the game said nothing: say so (once per 5 minutes).
-        N.tryAt = nil
         if not N.noneAt or Now() - N.noneAt >= 300 then
           N.noneAt = Now()
           PSS:Print(string.format(PSS:L("netJoinNone"), N.CHANNEL))

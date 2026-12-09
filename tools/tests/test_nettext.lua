@@ -87,21 +87,37 @@ end
 -- no chat window), once per 5 minutes; joining is quiet; the report shows it.
 do
   local np = #MOCK.prints
+  -- the game's own strings (1.60.1): one %s, or a channel link
   _G.CHAT_WRONG_PASSWORD_NOTICE = "Wrong password for %s."
+  _G.CHAT_TRIAL_RESTRICTED_NOTICE_TRIAL = "|Hchannel:%d|h[%s]|h Free Trial accounts cannot send messages to this channel. |cffffd000|Hstorecategory:gametime|h[Click To Upgrade]|h|r"
   nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "WRONG_PASSWORD", "", "", "5. PSSNet1", "", "", 0, 5, "PSSNet1")
   local last = MOCK.prints[#MOCK.prints] or ""
   check("refusal told (" .. last .. ")", #MOCK.prints == np + 1 and last:find("did not let you join", 1, true) ~= nil and last:find("Wrong password", 1, true) ~= nil)
   nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "WRONG_PASSWORD", "", "", "5. PSSNet1", "", "", 0, 5, "PSSNet1")
+  check("the channel name, not its number", last:find("for PSSNet1.", 1, true) ~= nil and not last:find("for 0", 1, true))
   check("the same refusal not repeated", #MOCK.prints == np + 1)
+  nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "TRIAL_RESTRICTED", "", "", "5. PSSNet1", "", "", 0, 5, "PSSNet1")
+  local tr = MOCK.prints[#MOCK.prints] or ""
+  check("a linked text: the name, no dead channel link (" .. tr .. ")", #MOCK.prints == np + 2
+    and tr:find("[PSSNet1] Free Trial", 1, true) ~= nil and not tr:find("|Hchannel", 1, true))
+  nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "MUTED", "", "", "5. PSSNet1", "", "", 0, 5, "PSSNet1")
+  check("not a refusal to enter, no join tried: kept only", #MOCK.prints == np + 2 and N.lastNotice.c == "MUTED")
+  N.lastNotice = {c = "WRONG_PASSWORD", t = time()}
+  PetSkillScoutDB.netEnabled = false
+  N.told = {}
+  nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "BANNED", "", "", "5. PSSNet1", "", "", 0, 5, "PSSNet1")
+  check("network off: nothing told", #MOCK.prints == np + 2)
+  PetSkillScoutDB.netEnabled = nil
+  N.lastNotice = {c = "WRONG_PASSWORD", t = time()}; PetSkillScoutDB.netNotice = "WRONG_PASSWORD"
   check("refusal kept", N.lastNotice and N.lastNotice.c == "WRONG_PASSWORD" and PetSkillScoutDB.netNotice == "WRONG_PASSWORD")
   nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "BANNED", "", "", "1. General", "", "", 0, 1, "General")
-  check("other channels ignored", N.lastNotice.c == "WRONG_PASSWORD" and #MOCK.prints == np + 1)
+  check("other channels ignored", N.lastNotice.c == "WRONG_PASSWORD" and #MOCK.prints == np + 2)
   nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", "", "5. PSSNet1", "", "", 0, 5, "PSSNet1")
-  check("joining is quiet (no try: no check)", #MOCK.prints == np + 1 and N.checkIn == nil)
+  check("joining is quiet (no try: no check)", #MOCK.prints == np + 2 and N.checkIn == nil)
   N.lastNotice = {c = "WRONG_PASSWORD", t = time()}
   local rep = PSS:ReportText()
   local line = rep:match("net:[^\n]*") or "?"
-  check("report: network line (" .. line .. ")", line:find("on=111", 1, true) and line:find("ntc=WRONG_PASSWORD", 1, true) and line:find("try=0/2", 1, true) and line:find("n=?", 1, true))
+  check("report: network line (" .. line .. ")", line:find("on=111", 1, true) and line:find("ntc=WRONG_PASSWORD", 1, true) and line:find("try=0/3", 1, true) and line:find("n=?", 1, true))
 end
 -- A tried join with no answer at all: said once.
 do
@@ -111,12 +127,40 @@ do
   local np = #MOCK.prints
   N:JoinTried()
   local tick = N.frame.pssTick or N.frame:GetScript("OnUpdate")
-  for _ = 1, 8 do tick(N.frame, 0.5) end
+  for _ = 1, 14 do tick(N.frame, 0.5) end
   local last = MOCK.prints[#MOCK.prints] or ""
   check("no answer: told once (" .. last .. ")", #MOCK.prints == np + 1 and last:find("/join PSSNet1", 1, true) ~= nil)
   N:JoinTried()
-  for _ = 1, 8 do tick(N.frame, 0.5) end
+  for _ = 1, 14 do tick(N.frame, 0.5) end
   check("no answer again: not repeated within 5 minutes", #MOCK.prints == np + 1)
+  GetChannelName = oC
+end
+-- A late answer still confirms the join; a right click (settings) is no join.
+do
+  N.noneAt = nil
+  local oC = GetChannelName
+  local inCh = false
+  GetChannelName = function() return inCh and 5 or 0 end
+  local tick = N.frame.pssTick or N.frame:GetScript("OnUpdate")
+  local np = #MOCK.prints
+  N:JoinTried()
+  for _ = 1, 14 do tick(N.frame, 0.5) end
+  inCh = true
+  nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", "", "5. PSSNet1", "", "", 0, 5, "PSSNet1")
+  tick(N.frame, 0.5); tick(N.frame, 0.5)
+  local last = MOCK.prints[#MOCK.prints] or ""
+  check("late answer: joined is said (" .. last .. ")", last == (MOCK.prints[#MOCK.prints]) and last:find(PSS:L("netJoined"), 1, true) ~= nil)
+  inCh = false
+  N.tryAt, N.noneAt = nil, nil
+  local tries = N.joinTries
+  local btn = {GetAttribute = function(_, k) if k == "macrotext1" then return "/join PSSNet1" end end}
+  N:AfterJoinClick(btn, "RightButton")
+  check("right click: no join tried", N.joinTries == tries)
+  N:AfterJoinClick({GetAttribute = function() return nil end}, "LeftButton")
+  check("no macro on the button: no join tried", N.joinTries == tries)
+  N:AfterJoinClick(btn, "LeftButton")
+  check("left click with the macro: join tried", N.joinTries == tries + 1)
+  N.checkIn, N.tryAt = nil, nil
   GetChannelName = oC
 end
 -- Sharing with guild and group off: the network cannot work - the chip says why.
