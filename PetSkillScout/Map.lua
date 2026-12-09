@@ -2,12 +2,6 @@
 local PSS = PetSkillScout
 PSS.Map = {}
 
-local function NormalizeCoord(v)
-  if type(v) ~= "number" then return nil end
-  if math.abs(v) > 1 then return v / 100 end
-  return v
-end
-
 local function HasCoords(beast)
   return beast and beast.verifiedCoords and type(beast.x) == "number" and type(beast.y) == "number"
 end
@@ -46,6 +40,7 @@ function PSS.Map:PinMacro(t)
   local cmd = _G.SLASH_MAPPIN1
   local m, x, y = self:Point(t)
   if type(cmd) ~= "string" or cmd == "" or not m or not self:CanPin(m) then return nil end
+  if type(SlashCmdList) == "table" and not SlashCmdList.MAPPIN then return nil end
   return string.format("%s %d %.1f %.1f", cmd, m, x, y)
 end
 -- A chat link to the spot: clicking it sets the game's pin and opens the map
@@ -67,10 +62,9 @@ function PSS.Map:Link(t, label)
   return string.format("|cffffff00|H%s|h[%s]|h|r", body, label)
 end
 -- A beast's spot: checked coordinates, else its spawn points.
-local function HasCoordsAny(b) return b and b.verifiedCoords and type(b.x) == "number" and type(b.y) == "number" end
 function PSS.Map:BeastTarget(b)
   if not b then return nil end
-  if HasCoordsAny(b) and b.mapID then
+  if HasCoords(b) and b.mapID then
     return {name = b.name, mapID = b.mapID, points = {{b.x, b.y}}, npcID = b.npcID, zone = b.zone}
   end
   local Nav = PSS.Nav
@@ -111,13 +105,17 @@ function PSS.Map:Go(t, label)
   if not t then return false end
   local shown = WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()
   local mapID = shown and type(WorldMapFrame.GetMapID) == "function" and select(2, pcall(WorldMapFrame.GetMapID, WorldMapFrame))
+  if PSS.Nav and PSS.Nav.SetTarget and t.points then pcall(PSS.Nav.SetTarget, PSS.Nav, t) end
+  -- Our clicker just opened the map (the game's map key: your zone): our
+  -- window steps aside either way.
+  local byClicker = self.byClicker and GetTime and GetTime() - self.byClicker < 2
+  self.byClicker = nil
+  if shown and (byClicker or not t.mapID or mapID == t.mapID) then PSS:MapStepAside() end
   if shown and (not t.mapID or mapID == t.mapID) then
-    PSS:MapStepAside()
     local m, x, y = self:Point(t)
     if m and self.Ping then pcall(self.Ping, self, {name = label or t.name, mapID = m, points = {{x, y}}}) end
     return true
   end
-  if PSS.Nav and PSS.Nav.SetTarget and t.points then pcall(PSS.Nav.SetTarget, PSS.Nav, t) end
   local link = self:Link(t, label or t.name)
   self.links = (self.links or 0) + 1
   if link then
@@ -161,6 +159,8 @@ local clicker
 local function Release(b)
   b = b or clicker
   if not b or (InCombatLockdown and InCombatLockdown()) then return end
+  local o = b.owner
+  if o and o.UnlockHighlight then pcall(o.UnlockHighlight, o) end
   b.owner = nil
   pcall(b.Hide, b)
   pcall(b.ClearAllPoints, b)
@@ -169,6 +169,28 @@ end
 PSS.ReleaseMapClicker = Release
 local function GameMapButton()
   return _G.QuestLogMicroButton or _G.WorldMapMicroButton
+end
+-- What the clicker does for its owner's spot right now: the game's /mappin,
+-- or the game's map key when there is no spot (map closed); false: nothing.
+local function Arm(c, owner)
+  local ok, t = false, nil
+  if owner and owner.pssMapTarget then ok, t = pcall(owner.pssMapTarget, owner) end
+  local macro = ok and t and PSS.Map:PinMacro(t)
+  if macro then
+    c:SetAttribute("type", "macro")
+    c:SetAttribute("macrotext", macro)
+    c:SetAttribute("clickbutton", nil)
+    return true
+  end
+  local key = _G.QuestLogMicroButton or _G.WorldMapMicroButton
+  if key and not (WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()) then
+    c:SetAttribute("type", "click")
+    c:SetAttribute("clickbutton", key)
+    c:SetAttribute("macrotext", nil)
+    return true
+  end
+  c:SetAttribute("type", nil)
+  return false
 end
 local function Clicker()
   if clicker or not CreateFrame then return clicker end
@@ -191,10 +213,15 @@ local function Clicker()
     if f then pcall(f, o) end
     Release(self)
   end)
+  b:SetScript("PreClick", function(self)
+    if InCombatLockdown and InCombatLockdown() then return end
+    if self.owner then Arm(self, self.owner) end
+  end)
   b:SetScript("PostClick", function(self, button, down)
     if not PSS:ClickRan(down) then return end
     -- Done: it must not stay over the spot once our window steps aside.
     local o = self.owner
+    PSS.Map.byClicker = GetTime and GetTime() or 0
     Release(self)
     local f = o and o.GetScript and o:GetScript("OnClick")
     if not f then return end
@@ -220,26 +247,13 @@ function PSS:SecureMapButton(btn, getTarget)
   btn:HookScript("OnEnter", function(self)
     if InCombatLockdown and InCombatLockdown() then return end
     local c = Clicker()
-    if not c then return end
-    local ok, t = false, nil
-    if self.pssMapTarget then ok, t = pcall(self.pssMapTarget, self) end
-    local macro = ok and t and PSS.Map:PinMacro(t)
-    if macro then
-      c:SetAttribute("type", "macro")
-      c:SetAttribute("macrotext", macro)
-      c:SetAttribute("clickbutton", nil)
-    else
-      -- No spot: the game's map key (your zone) - only when the map is closed.
-      local key = GameMapButton()
-      if not key or (WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()) then return end
-      c:SetAttribute("type", "click")
-      c:SetAttribute("clickbutton", key)
-      c:SetAttribute("macrotext", nil)
-    end
+    if not c or not Arm(c, self) then return end
+    if c.owner and c.owner ~= self and c.owner.UnlockHighlight then pcall(c.owner.UnlockHighlight, c.owner) end
     c.owner = self
     c:ClearAllPoints()
     c:SetAllPoints(self)
     c:Show()
+    if self.LockHighlight then pcall(self.LockHighlight, self) end
   end)
   btn:HookScript("OnLeave", function(self)
     if clicker and clicker.owner == self and not (clicker.IsMouseOver and clicker:IsMouseOver()) then Release() end

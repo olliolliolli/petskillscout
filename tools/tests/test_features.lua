@@ -213,6 +213,7 @@ end)
 try("map pin", function()
   local oldSlash, oldCan, oldParse = SLASH_MAPPIN1, C_Map.CanSetUserWaypointOnMap, C_Map.GetUserWaypointFromHyperlink
   SLASH_MAPPIN1 = "/mappin"
+  SlashCmdList = SlashCmdList or {}; SlashCmdList.MAPPIN = SlashCmdList.MAPPIN or function() end
   C_Map.CanSetUserWaypointOnMap = function() return true end
   local M = PSS.Map
   local m, x, y = M:Point({mapID = 1429, points = {{0.425, 0.66}}})
@@ -1156,6 +1157,13 @@ try("map over our window", function()
   MOCK.prints = {}
   PSS.Map:Go({name = "Lupos", mapID = 1451, points = {{42.5, 66}}})
   ok(own:IsShown() and (MOCK.prints[1] or ""):find("worldmap:1451", 1, true) ~= nil, "map on another zone: a link")
+  -- Our clicker opened the map on your zone (no pin there): our window steps aside anyway.
+  WorldMapFrame:Hide(); own:Show(); WorldMapFrame:Show()
+  WorldMapFrame.GetMapID = function() return 1429 end
+  PSS.Map.byClicker = GetTime()
+  PSS.Map:Go({name = "Lupos", mapID = 1446, zone = "Duskwood"})
+  ok(not own:IsShown(), "opened by our clicker on another zone: our window steps aside")
+  WorldMapFrame:Hide(); WorldMapFrame.scripts.OnHide()
   -- No spot, only a zone: told where to look.
   WorldMapFrame:Hide(); MOCK.prints = {}
   PSS.Map:Go({mapID = 1446, zone = "Duskwood"})
@@ -1432,6 +1440,7 @@ try("map button in gamepad mode", function()
   WorldMapFrame.SetMapID = function() mapSet = mapSet + 1 end
   QuestLogMicroButton = CreateFrame("Button", "QuestLogMicroButton", UIParent)
   SLASH_MAPPIN1 = "/mappin"
+  SlashCmdList = SlashCmdList or {}; SlashCmdList.MAPPIN = SlashCmdList.MAPPIN or function() end
   C_Map.CanSetUserWaypointOnMap = function() return true end
   local spot = {name = "Lupos", mapID = 1451, points = {{42.5, 66}}}
   local ran = 0
@@ -1447,6 +1456,20 @@ try("map button in gamepad mode", function()
   c.scripts.PostClick(c, "LeftButton", false)
   MOCK.RunTimers()
   ok(ran == 1 and mapSet == 0, "our button's work once after it, no map call (" .. ran .. ", " .. mapSet .. ")")
+  -- The row scrolled to another entry under the mouse: the click uses the new one.
+  btn.scripts.OnEnter(btn)
+  spot = {name = "Other", mapID = 1429, points = {{10, 20}}}
+  c.scripts.PreClick(c, "LeftButton", true)
+  ok(c.attr.macrotext == "/mappin 1429 10.0 20.0", "the spot at the moment of the click (" .. tostring(c.attr.macrotext) .. ")")
+  c.scripts.OnLeave(c)
+  -- The command missing (map add-on not loaded): the map key, no "unknown command".
+  local oldList = SlashCmdList
+  SlashCmdList = {}
+  btn.scripts.OnEnter(btn)
+  ok(c.attr.type == "click", "no /mappin command: the map key")
+  c.scripts.OnLeave(c)
+  SlashCmdList = oldList
+  spot = {name = "Lupos", mapID = 1451, points = {{42.5, 66}}}
   ok(not c.shown, "the clicker is gone after the click")
   -- No spot: the game's map key.
   spot = nil
@@ -1471,7 +1494,8 @@ end)
 try("no map calls from addon code", function()
   local bad = {}
   local pats = {"OpenWorldMap%(", ":SetMapID%(", "SetMapID,", "ShowUIPanel%(%s*WorldMapFrame", "ShowUIPanel,%s*WorldMapFrame",
-    "SetUserWaypoint", "SetSuperTrackedUserWaypoint", "OpenMapToUserWaypoint", "ToggleWorldMap"}
+    "SetUserWaypoint", "SetSuperTrackedUserWaypoint", "OpenMapToUserWaypoint", "ToggleWorldMap", "ToggleQuestLog",
+    "OpenQuestLog", "HideUIPanel%(%s*WorldMapFrame", "ClearUserWaypoint", "WorldMapFrame:Show%(", "WorldMapFrame:Hide%("}
   local toc = io.open(dir .. "/PetSkillScout.toc")
   local names = {}
   for l in (toc and toc:read("*a") or ""):gmatch("[^\r\n]+") do
