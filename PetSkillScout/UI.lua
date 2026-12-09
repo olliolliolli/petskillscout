@@ -1566,7 +1566,9 @@ function UI:Create()
     if UI.Locked and UI.Locked() then UI:ShowView("network") return end
     UI:ShowView("network")
     if N:ChannelID() then return end
-    if InCombatLockdown and InCombatLockdown() then
+    if N.Blocked and N:Blocked() == "sync" then
+      PSS:Print(N:NeedsSyncText())
+    elseif InCombatLockdown and InCombatLockdown() then
       PSS:Print(L("netChipCombat"))
     else
       N:ShowConnect(true, b)
@@ -5870,7 +5872,13 @@ local SETTINGS = {
     {key="netChatTab", label="optNetChat", hint="optNetChatHint", kind="toggle", default=false,
       apply=function() PetSkillScoutDB.netChatMade = nil; if PSS.NetChat then PSS.NetChat.tried = nil; PSS.NetChat:Sync() end end},
     {key="netConnect", label="optNetConnect", hint="optNetConnectHint", kind="action", button="netConnectBtn",
-      run=function() if PSS.Net and not PSS.Net:ShowConnect(true) then PSS:Print(PSS:L(PSS.Net:ChannelID() and "netJoined" or "netNoConnect")) end end},
+      run=function()
+        local N = PSS.Net
+        if not N or N:ShowConnect(true) then return end
+        if N:ChannelID() then PSS:Print(PSS:L("netJoined"))
+        elseif N.Blocked and N:Blocked() == "sync" then PSS:Print(N:NeedsSyncText())
+        else PSS:Print(PSS:L("netNoConnect")) end
+      end},
     {key="netInfo", label="optNetInfo", hint="", kind="info",
       text=function()
         local N = PSS.Net

@@ -38,6 +38,10 @@ local function IsOurs(...)
   end
   return false
 end
+-- Notices of our channel that are only noise; any other notice (a refusal:
+-- wrong password, banned, trial account...) is explained by N:OnNotice.
+N.QUIET = {YOU_JOINED = true, YOU_CHANGED = true, YOU_LEFT = true, CHANNEL_OWNER = true,
+  ANNOUNCEMENTS_ON = true, ANNOUNCEMENTS_OFF = true, PLAYER_ALREADY_MEMBER = true}
 local function NoticeFilter(_, _, ...)
   local ok, ours = pcall(IsOurs, ...)
   return ok and ours or false
@@ -91,7 +95,7 @@ local function MakeConnect()
     if not PSS:ClickRan(down) then return end
     N.dismissed = true
     if not InCombat() then self:Hide() end
-    N.checkIn = 3 -- confirm the channel shortly after joining
+    N:JoinTried() -- confirm the channel shortly after joining
   end)
   -- Plain child button: closes the prompt for this session.
   local close = CreateFrame("Button", nil, b)
@@ -150,8 +154,57 @@ function N:AddJoinButton(b)
   self:UpdateJoinButtons()
 end
 -- After a click that may have joined: confirm in a moment, then drop the macro.
+-- (Only when the click really carried "/join": auto-join on, not joined yet.)
 function N:AfterJoinClick()
-  if not self:ChannelIDRaw() and Enabled() then self.checkIn = 3 end
+  if not self:ChannelIDRaw() and Enabled() and PetSkillScoutDB and PetSkillScoutDB.netAutoJoin ~= false then
+    self:JoinTried()
+  end
+end
+function N:JoinTried()
+  self.checkIn = 3
+  self.joinTries = (self.joinTries or 0) + 1
+  self.tryAt = Now()
+end
+
+-- Why the network cannot connect right now: nil (it can), "off" (the
+-- network switch), "sync" (sharing with guild and group is off - the network
+-- needs it), "combat".
+function N:Blocked()
+  local db = PetSkillScoutDB
+  if db and db.netEnabled == false then return "off" end
+  if db and db.syncEnabled == false then return "sync" end
+  if InCombatLockdown and InCombatLockdown() then return "combat" end
+end
+function N:NeedsSyncText()
+  return string.format(PSS:L("netNeedsSync"), PSS:L("optSync"), PSS:L("setAlerts"))
+end
+
+-- A notice about our channel: kept for the report; a refusal is told in the
+-- game's own words (CHAT_<CODE>_NOTICE), once per kind per 5 minutes.
+function N:OnNotice(code, chName, chNumber, baseName)
+  if not IsOurs(chName, baseName) then return end
+  if type(code) ~= "string" or (PSS.IsSecret and PSS.IsSecret(code)) then return end
+  self.lastNotice = {c = code, t = Now()}
+  if PetSkillScoutDB then PetSkillScoutDB.netNotice = code end
+  if code == "YOU_JOINED" or code == "YOU_CHANGED" then
+    -- (the client rejoins at every login: only a join you just tried is confirmed)
+    if self.tryAt and Now() - self.tryAt < 30 then self.checkIn = 0.5 end
+    pcall(self.UpdateJoinButtons, self)
+    return
+  end
+  if code == "YOU_LEFT" then pcall(self.UpdateJoinButtons, self) return end
+  if self.QUIET[code] then return end
+  self.joinFails = (self.joinFails or 0) + 1
+  self.told = self.told or {}
+  if self.told[code] and Now() - self.told[code] < 300 then return end
+  self.told[code] = Now()
+  local g = code == "TRIAL_RESTRICTED" and _G.CHAT_TRIAL_RESTRICTED_NOTICE_TRIAL or _G["CHAT_" .. code .. "_NOTICE"]
+  local why = code
+  if type(g) == "string" then
+    local ok, v = pcall(string.format, g, tonumber(chNumber) or 0, self.CHANNEL)
+    if ok and type(v) == "string" then why = v end
+  end
+  PSS:Print(string.format(PSS:L("netJoinFail"), why))
 end
 function N:UpdateJoinButtons()
   if InCombat() then self.joinPending = true return end
@@ -363,7 +416,11 @@ function N:AddMember(who, target, guid)
   if t:find("-", 1, true) then
     local realm = GetNormalizedRealmName and GetNormalizedRealmName()
     local theirs = t:match("%-(.+)$")
-    if not (realm and theirs and theirs:gsub("%s", "") == realm) then return end
+    if not (realm and theirs and theirs:gsub("%s", "") == realm) then
+      self.otherRealm = self.otherRealm or {}
+      self.otherRealm[who] = true
+      return
+    end
     t = t:match("^[^-]+")
   end
   if Ambiguate and t:find("-", 1, true) then
@@ -485,7 +542,7 @@ function N:ReadRoster(idx)
     local ok, c = pcall(GetNumChannelMembers, idx); count = ok and tonumber(c) or 0
   end
   if count == 0 then
-    local ok, _, _, _, c = pcall(GetChannelDisplayInfo, idx); count = ok and tonumber(c) or 0
+    local ok, _, _, _, _, c = pcall(GetChannelDisplayInfo, idx); count = ok and tonumber(c) or 0
   end
   local added = 0
   for i = 1, math.min(count, 200) do
@@ -541,6 +598,7 @@ pcall(N.frame.RegisterEvent, N.frame, "CHAT_MSG_CHANNEL_JOIN")
 pcall(N.frame.RegisterEvent, N.frame, "CHAT_MSG_CHANNEL_LEAVE")
 pcall(N.frame.RegisterEvent, N.frame, "CHAT_MSG_CHANNEL_LIST")
 pcall(N.frame.RegisterEvent, N.frame, "CHANNEL_ROSTER_UPDATE")
+pcall(N.frame.RegisterEvent, N.frame, "CHAT_MSG_CHANNEL_NOTICE")
 pcall(N.frame.RegisterEvent, N.frame, "PLAYER_REGEN_ENABLED")
 local promptIn, helloIn = nil, nil
 N.frame:SetScript("OnEvent", function(_, event, ...)
@@ -548,6 +606,9 @@ N.frame:SetScript("OnEvent", function(_, event, ...)
     pcall(N.OnChannelMember, N, event, ...)
   elseif event == "CHAT_MSG_CHANNEL_LIST" then
     pcall(N.OnChannelList, N, ...)
+  elseif event == "CHAT_MSG_CHANNEL_NOTICE" then
+    local code, _, _, chName, _, _, _, chNumber, baseName = ...
+    pcall(N.OnNotice, N, code, chName, chNumber, baseName)
   elseif event == "CHANNEL_ROSTER_UPDATE" then
     local idx = ...
     if idx and idx == N:DisplayIndex() then pcall(N.ReadRoster, N, idx) end
@@ -588,8 +649,16 @@ N.frame:SetScript("OnUpdate", function(_, elapsed)
       if N:ChannelID() then
         if connect and not InCombat() then connect:Hide() end
         PSS:Print(PSS:L("netJoined"))
+        N.tryAt = nil
         pcall(N.RequestList, N)
         N.helloSoon = 3
+      elseif N.tryAt and Now() - N.tryAt < 30 and not (N.lastNotice and N.lastNotice.t >= N.tryAt) then
+        -- A join was tried and the game said nothing: say so (once per 5 minutes).
+        N.tryAt = nil
+        if not N.noneAt or Now() - N.noneAt >= 300 then
+          N.noneAt = Now()
+          PSS:Print(string.format(PSS:L("netJoinNone"), N.CHANNEL))
+        end
       end
     end
   end

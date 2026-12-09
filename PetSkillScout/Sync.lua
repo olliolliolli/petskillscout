@@ -47,6 +47,16 @@ local function RawSend(msg, dist, target)
   -- The game's own answer: a whisper target that is not online is dropped
   -- for a while (no guessing from system chat lines); the server's throttle
   -- holds our queue back a moment.
+  if r ~= nil then
+    S.results = S.results or {}
+    local k = tostring(r)
+    if not S.results[k] then
+      local n = 0
+      for _ in pairs(S.results) do n = n + 1 end
+      if n >= 12 then k = "other" end
+    end
+    S.results[k] = (S.results[k] or 0) + 1
+  end
   if type(r) == "number" then
     if r == (RESULT.TargetOffline or 12) and dist == "WHISPER" and PSS.Net and PSS.Net.OnUnreachable then
       pcall(PSS.Net.OnUnreachable, PSS.Net, target)

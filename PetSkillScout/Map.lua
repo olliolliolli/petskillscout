@@ -129,6 +129,7 @@ function PSS:SecureMapButton(btn)
 end
 
 function PSS:OpenWorldMap(mapID)
+  self.mapOpens = (self.mapOpens or 0) + 1
   if PSS:GamepadUI() then
     -- Opened by the secure clicker a moment ago: show the zone on it.
     local shown = WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()

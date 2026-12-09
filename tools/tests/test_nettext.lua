@@ -67,4 +67,79 @@ S:Send("H~z", "WHISPER", "Kim Bo")
 check("no send inside an instance", #sent == 0)
 check("SendAll refuses inside an instance", S:SendAll("H~z", true) == false)
 IsInInstance = function() return false, "none" end
+-- Roster: the member count is the 5th value of GetChannelDisplayInfo (the
+-- 4th is the channel number - only 5 members were read).
+do
+  local oN, oI, oM, oR = GetNumDisplayChannels, GetChannelDisplayInfo, GetNumChannelMembers, C_ChatInfo.GetChannelRosterInfo
+  GetNumDisplayChannels = function() return 1 end
+  GetChannelDisplayInfo = function() return "PSSNet1", false, false, 5, 37 end
+  GetNumChannelMembers = nil
+  C_ChatInfo.GetChannelRosterInfo = function(_, i) return "Rosterhunter" .. string.char(96 + i % 26) .. i, false, false, nil end
+  check("roster: all 37 members read (" .. tostring(N:ReadRoster(1)) .. ")", N:ReadRoster(1) == 37)
+  GetNumDisplayChannels, GetChannelDisplayInfo, GetNumChannelMembers, C_ChatInfo.GetChannelRosterInfo = oN, oI, oM, oR
+end
+do
+  local reg = false
+  for _, f in ipairs(MOCK.events.CHAT_MSG_CHANNEL_NOTICE or {}) do if f == N.frame then reg = true end end
+  check("channel notices are listened to", reg)
+end
+-- A refusal of the channel is told (the game drops it itself for a channel in
+-- no chat window), once per 5 minutes; joining is quiet; the report shows it.
+do
+  local np = #MOCK.prints
+  _G.CHAT_WRONG_PASSWORD_NOTICE = "Wrong password for %s."
+  nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "WRONG_PASSWORD", "", "", "5. PSSNet1", "", "", 0, 5, "PSSNet1")
+  local last = MOCK.prints[#MOCK.prints] or ""
+  check("refusal told (" .. last .. ")", #MOCK.prints == np + 1 and last:find("did not let you join", 1, true) ~= nil and last:find("Wrong password", 1, true) ~= nil)
+  nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "WRONG_PASSWORD", "", "", "5. PSSNet1", "", "", 0, 5, "PSSNet1")
+  check("the same refusal not repeated", #MOCK.prints == np + 1)
+  check("refusal kept", N.lastNotice and N.lastNotice.c == "WRONG_PASSWORD" and PetSkillScoutDB.netNotice == "WRONG_PASSWORD")
+  nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "BANNED", "", "", "1. General", "", "", 0, 1, "General")
+  check("other channels ignored", N.lastNotice.c == "WRONG_PASSWORD" and #MOCK.prints == np + 1)
+  nf(N.frame, "CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", "", "5. PSSNet1", "", "", 0, 5, "PSSNet1")
+  check("joining is quiet (no try: no check)", #MOCK.prints == np + 1 and N.checkIn == nil)
+  N.lastNotice = {c = "WRONG_PASSWORD", t = time()}
+  local rep = PSS:ReportText()
+  local line = rep:match("net:[^\n]*") or "?"
+  check("report: network line (" .. line .. ")", line:find("on=111", 1, true) and line:find("ntc=WRONG_PASSWORD", 1, true) and line:find("try=0/2", 1, true) and line:find("n=?", 1, true))
+end
+-- A tried join with no answer at all: said once.
+do
+  N.lastNotice = nil
+  local oC = GetChannelName
+  GetChannelName = function() return 0 end
+  local np = #MOCK.prints
+  N:JoinTried()
+  local tick = N.frame.pssTick or N.frame:GetScript("OnUpdate")
+  for _ = 1, 8 do tick(N.frame, 0.5) end
+  local last = MOCK.prints[#MOCK.prints] or ""
+  check("no answer: told once (" .. last .. ")", #MOCK.prints == np + 1 and last:find("/join PSSNet1", 1, true) ~= nil)
+  N:JoinTried()
+  for _ = 1, 8 do tick(N.frame, 0.5) end
+  check("no answer again: not repeated within 5 minutes", #MOCK.prints == np + 1)
+  GetChannelName = oC
+end
+-- Sharing with guild and group off: the network cannot work - the chip says why.
+do
+  PetSkillScoutDB.syncEnabled = false
+  check("blocked: sync", N:Blocked() == "sync")
+  local t = N:NeedsSyncText()
+  check("needs-sync text names the switch", t:find(PSS:L("optSync"), 1, true) ~= nil and t:find(PSS:L("setAlerts"), 1, true) ~= nil)
+  PetSkillScoutDB.syncEnabled = nil
+  check("not blocked by default", N:Blocked() == nil)
+end
+-- Sends: the game's answers are counted for the report.
+do
+  S.results = nil
+  C_ChatInfo.SendAddonMessage = function() return 12 end
+  S:Send("H~r", "WHISPER", "Kim Bo")
+  if MOCK.RunTimers then MOCK.RunTimers() end
+  check("send results counted", S.results and S.results["12"] == 1)
+end
+for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
+  local Lc = PSS.Locale[lang] or {}
+  check("net texts in " .. lang, Lc.netJoinFail and Lc.netJoinNone and Lc.netNeedsSync
+    and select(2, Lc.netJoinFail:gsub("%%s", "")) == 1 and select(2, Lc.netJoinNone:gsub("%%s", "")) == 1
+    and select(2, Lc.netNeedsSync:gsub("%%s", "")) == 2)
+end
 print(string.format("passed %d, failed %d", passes, fails))

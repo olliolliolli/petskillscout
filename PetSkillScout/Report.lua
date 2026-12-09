@@ -58,6 +58,45 @@ function PSS:ReportText()
   local SK, MM, QP = self.Skin, self.Minimap or self.MM, self.QuestPins
   Add("errors: skin=" .. Str(SK and SK.lastError) .. " minimap=" .. Str(MM and MM._lastError)
     .. " pins=" .. Str(QP and QP._lastError) .. " holidays=" .. Str(self.Holidays and self.Holidays.lastError))
+  -- Network: switches (net/sync/autojoin), channel id, channels joined, last
+  -- notice of our channel, join tries/refusals, members (confirmed), roster
+  -- read, other-realm members, known hunters, online, send results, chat
+  -- restriction, trial account.
+  local N, SY = self.Net, self.Sync
+  if N then
+    local function b(v) return v == false and "0" or "1" end
+    local okc, nch = pcall(function() return math.floor(select("#", GetChannelList()) / 3) end)
+    if not okc then nch = "?" end
+    local mem, conf = 0, 0
+    for _, m in pairs(N.members or {}) do mem = mem + 1; if m.ok then conf = conf + 1 end end
+    local xr = 0
+    for _ in pairs(N.otherRealm or {}) do xr = xr + 1 end
+    local peers = 0
+    for _, p in pairs(db.peers or {}) do if type(p) == "table" and p.v then peers = peers + 1 end end
+    local res = {}
+    for r, n in pairs(SY and SY.results or {}) do res[#res + 1] = tostring(r) .. ":" .. tostring(n) end
+    table.sort(res)
+    local RA, E = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
+    local chatR = RA and E and E.Chat and Get(RA.IsAddOnRestrictionActive, E.Chat)
+    local ln = N.lastNotice
+    Add(("net: on=%s%s%s ch=%s n=%s ntc=%s try=%d/%d mem=%d/%d ro=%s xr=%d peers=%d onl=%s tx=%s chatR=%s trial=%s"):format(
+      b(db.netEnabled), b(db.syncEnabled), b(db.netAutoJoin), Str(Get(N.ChannelIDRaw, N)), Str(nch),
+      ln and Str(ln.c) or Str(db.netNotice), N.joinTries or 0, N.joinFails or 0, mem, conf, Str(N.rosterSeen), xr, peers,
+      Str(Get(N.OnlineCount, N)), #res > 0 and table.concat(res, ",") or "-", Str(chatR), Str(Get(IsTrialAccount))))
+  end
+  -- World map state written by addon code (taints the map's own pins in combat).
+  local wm = _G.WorldMapFrame
+  if wm and type(issecurevariable) == "function" then
+    local okS, sec, by = pcall(issecurevariable, wm, "mapID")
+    local bad = 0
+    if type(wm.pinPools) == "table" then
+      for k in pairs(wm.pinPools) do
+        local o, s = pcall(issecurevariable, wm.pinPools, k)
+        if o and s == false then bad = bad + 1 end
+      end
+    end
+    Add(("map: sec=%s by=%s badPools=%d opens=%d"):format(okS and Str(sec) or "?", Str(by), bad, self.mapOpens or 0))
+  end
   -- Actions the game blocked: the most frequent 6 - "fn xN", " c" when seen in
   -- combat, "@File.lua:line" = the first line of our code in the stack (none:
   -- the game's or a macro's own call, made while something of ours tainted it).
