@@ -181,35 +181,106 @@ local function SpellOn(id, except)
   end
 end
 
--- The game put a spell on a button by itself (a spell it counts as newly
--- learned). Right after a spec switch, or when that spell is on the bars
--- already, it is taken off again: the spec's own bars decide. A really new
--- spell (a new level) stays.
-function SB:Pushed(spellID, slot)
-  if not self:Enabled() then return end
-  spellID, slot = tonumber(spellID), tonumber(slot)
-  if not (spellID and slot and slot >= 1 and slot <= self.SLOTS) then return end
-  local now = GetTime and GetTime() or 0
-  local recent = self.switching or self.settling or (self.doneAt and now - self.doneAt < 30)
-  local twice = SpellOn(spellID, slot)
-  self:Log("game pushed spell %d to slot %d (recent %s, also on %s)", spellID, slot, tostring(recent), tostring(twice))
-  if not (recent or twice) then return end
-  if InCombat() then self.pendingOff = self.pendingOff or {}; self.pendingOff[slot] = spellID; return end
-  -- The button is filled up to a few seconds after the event: try until then.
-  local tries = 0
-  local function try()
-    tries = tries + 1
-    local t, sid = Call(GetActionInfo, slot)
-    if Plain(t) == "spell" and Plain(sid) == spellID then
-      self.restoring = true
-      Call(ClearCursor); Call(PickupAction, slot); Call(ClearCursor)
-      self.restoring = false
-      self:Log("took spell %d off slot %d", spellID, slot)
-    elseif tries < 20 and C_Timer and C_Timer.After then
-      C_Timer.After(0.5, function() pcall(try) end)
+-- The game puts a spell on a free button by itself (SPELL_PUSHED_TO_ACTIONBAR:
+-- the icon flies there, IconIntroAnimation.lua, and the button is filled
+-- ~1.5 s later by C_SpellBook.SetBarSlotFromIntro) - talent spells each time
+-- you come back to a spec. Option pushDedupe (on by default, on its own, not
+-- tied to the spell bar helper or the spec bars): when that spell is on
+-- another button already, the copy the game just made comes off again. Only
+-- the button the game named, only when it is first filled, within 10 s:
+-- a spell you put twice yourself is never touched. With the spec bars on,
+-- anything pushed right after a switch comes off (the spec's own bars decide).
+function SB:DedupeOn() local d = DB(); return d ~= nil and d.pushDedupe ~= false end
+-- RevUI and PetSkillScout both loaded: one of them does it (PetSkillScout).
+function SB:Yield()
+  local O = rawget(_G, "Pet" .. "SkillScout")
+  return O ~= nil and O ~= PSS and O.SpecBars ~= nil and O.SpecBars.DedupeOn ~= nil and O.SpecBars:DedupeOn() and true or false
+end
+local function PushLog(fmt, ...)
+  SB:Log(fmt, ...)
+  local L = PSS.SpellBar and PSS.SpellBar.Log
+  if L then pcall(L, fmt, ...) end
+end
+local function Now() return GetTime and GetTime() or 0 end
+local function CursorBusy() return Call(GetCursorInfo) ~= nil end
+local function Base(id)
+  local b = C_Spell and C_Spell.GetBaseSpell and Plain(Call(C_Spell.GetBaseSpell, id))
+  return type(b) == "number" and b or id
+end
+-- Another "spell" button with this spell (its ID, its base spell).
+local function OtherCopy(id, slot)
+  local s = SpellOn(id, slot)
+  if s then return s end
+  local b = Base(id)
+  if b ~= id then s = SpellOn(b, slot); if s then return s end end
+  local F = C_ActionBar and C_ActionBar.FindSpellActionButtons
+  if F then
+    local list = Call(F, b)
+    if type(list) == "table" then
+      for _, x in ipairs(list) do
+        x = Plain(x)
+        if type(x) == "number" and x ~= slot then
+          local t = Plain(Call(GetActionInfo, x))
+          if t == "spell" then return x end
+        end
+      end
     end
   end
-  try()
+end
+SB.pushWatch = {}
+function SB:Pushed(spellID, slot, page)
+  spellID, slot = tonumber(spellID), tonumber(slot)
+  local cur = slot and Plain(Call(GetActionInfo, slot))
+  PushLog("game pushed spell %s to slot %s (page %s), now %s, also on %s", tostring(spellID), tostring(slot),
+    tostring(page), tostring(cur), tostring(spellID and slot and OtherCopy(spellID, slot)))
+  if not (spellID and slot and slot >= 1 and slot <= self.SLOTS) then return end
+  local recent = self:Enabled() and (self.switching or self.settling or (self.doneAt and Now() - self.doneAt < 30)) and true or false
+  local dedupe = self:DedupeOn() and not self:Yield()
+  if not (recent or dedupe) then return end
+  self.pushWatch[slot] = {id = spellID, untilT = Now() + 10, recent = recent}
+  -- The button is filled up to a few seconds after the event: look again
+  -- (the slot change event does it too).
+  local tries = 0
+  local function poll()
+    tries = tries + 1
+    if not self.pushWatch[slot] then return end
+    pcall(self.PushFilled, self, slot)
+    if self.pushWatch[slot] and tries < 20 and C_Timer and C_Timer.After then C_Timer.After(0.5, poll) end
+  end
+  poll()
+end
+-- The watched button: decided once, when it is first filled.
+function SB:PushFilled(slot)
+  local w = self.pushWatch[slot]
+  if not w then return end
+  if not w.later and Now() > w.untilT then self.pushWatch[slot] = nil; return end
+  local t, sid = Call(GetActionInfo, slot)
+  t, sid = Plain(t), Plain(sid)
+  if not t then return end -- not filled yet
+  if not (t == "spell" and (sid == w.id or Base(sid or 0) == Base(w.id))) then
+    self.pushWatch[slot] = nil -- something else is there now: not ours to touch
+    return
+  end
+  if not w.decided then
+    w.decided = true
+    w.other = OtherCopy(sid, slot)
+    if not (w.recent or w.other) then
+      self.pushWatch[slot] = nil
+      PushLog("kept spell %d on slot %d (a new spell)", sid, slot)
+      return
+    end
+  end
+  -- Not in combat and not while you hold something: after that.
+  if InCombat() or CursorBusy() then
+    w.later = true
+    if not InCombat() and C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(SB.PushFilled, SB, slot) end) end
+    return
+  end
+  self.pushWatch[slot] = nil
+  self.restoring = true
+  Call(ClearCursor); Call(PickupAction, slot); Call(ClearCursor)
+  self.restoring = false
+  PushLog("took the extra spell %d off slot %d (also on %s)", sid, slot, tostring(w.other))
 end
 
 -- One slot changed by you (or the game): the current spec's copy follows.
@@ -370,7 +441,7 @@ if CreateFrame then
                       "SPELL_PUSHED_TO_ACTIONBAR", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED"}) do
     pcall(f.RegisterEvent, f, e)
   end
-  f:SetScript("OnEvent", function(_, event, a, b)
+  f:SetScript("OnEvent", function(_, event, a, b, c)
     if event == "PLAYER_LOGIN" then
       SB.group = SB:Group()
       -- What you know at login (the bars are filled a moment later).
@@ -387,11 +458,11 @@ if CreateFrame then
     elseif event == "CHARACTER_POINTS_CHANGED" or event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED" then
       pcall(SB.TalentsChanged, SB)
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
+      local slot = tonumber(a)
+      if slot and SB.pushWatch[slot] then pcall(SB.PushFilled, SB, slot) end
       pcall(SB.SlotChanged, SB, a)
     elseif event == "SPELL_PUSHED_TO_ACTIONBAR" then
-      -- The button is filled right after the event: look a moment later.
-      if C_Timer and C_Timer.After then C_Timer.After(0.1, function() pcall(SB.Pushed, SB, a, b) end)
-      else pcall(SB.Pushed, SB, a, b) end
+      pcall(SB.Pushed, SB, a, b, c)
     elseif event == "PLAYER_REGEN_ENABLED" then
       if SB.pending then pcall(SB.Switched, SB) end
       if SB.prunePending and SB:PruneOn() then
@@ -399,9 +470,7 @@ if CreateFrame then
         SB.prunePending = nil
         pcall(SB.Prune, SB, all); pcall(SB.Remember, SB)
       end
-      local off = SB.pendingOff
-      SB.pendingOff = nil
-      for slot, id in pairs(off or {}) do pcall(SB.Pushed, SB, id, slot) end
+      for slot, w in pairs(SB.pushWatch) do if w.later then pcall(SB.PushFilled, SB, slot) end end
     end
   end)
 end

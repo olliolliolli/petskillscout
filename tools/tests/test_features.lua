@@ -1129,6 +1129,86 @@ try("own bags: the key ring window opens (the game's bag windows stay hidden)", 
   if PSS.Skin then PSS.Skin.Wanted = oldWanted end
 end)
 
+try("game pushes: duplicate spells taken off, on by default and on its own", function()
+  local SB = PSS.SpecBars
+  local old = {GetActionInfo, HasAction, PickupAction, ClearCursor, GetCursorInfo, PetSkillScoutDB.spellBarAuto,
+    PetSkillScoutDB.specBars, PetSkillScoutDB.pushDedupe}
+  local bars, cursor = {}, nil
+  GetActionInfo = function(s2) local v = bars[s2]; if v then return "spell", v end end
+  HasAction = function(s2) return bars[s2] ~= nil end
+  PickupAction = function(s2) cursor = bars[s2]; bars[s2] = nil end
+  ClearCursor = function() cursor = nil end
+  GetCursorInfo = function() if cursor then return "spell", nil, nil, cursor end end
+  local function fill(slot, id) bars[slot] = id; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", slot) end
+  -- T1: a player with the defaults (helper off, spec bars off): the copy the
+  -- game makes of Strider Kick (on slot 5 already) comes off slot 8 once filled.
+  PetSkillScoutDB.spellBarAuto, PetSkillScoutDB.specBars, PetSkillScoutDB.pushDedupe = false, nil, nil
+  SB.pushWatch = {}
+  bars[5] = 1317257
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 1317257, 8, 1)
+  fill(8, 1317257); MOCK.RunTimers()
+  ok(bars[8] == nil and bars[5] == 1317257, "defaults: the game's extra copy comes off")
+  -- T2: two pushes of a spell that is nowhere else: one copy stays.
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19263, 64, 1); MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19263, 66, 1)
+  fill(64, 19263); fill(66, 19263); MOCK.RunTimers()
+  local n = 0
+  for _, v in pairs(bars) do if v == 19263 then n = n + 1 end end
+  ok(n == 1, "two pushes of one spell: exactly one copy left (" .. n .. ")")
+  -- T3: a really new spell stays.
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19574, 20, 1); fill(20, 19574); MOCK.RunTimers()
+  ok(bars[20] == 19574, "a new spell the game pushes stays")
+  -- T4: the slot the game named gets something else (your item): untouched;
+  -- later you put the spell there yourself: it stays.
+  bars[30] = 1317257
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 1317257, 31, 1)
+  bars[31] = 6948; GetActionInfo = function(s2) local v = bars[s2]; if v == 6948 then return "item", v elseif v then return "spell", v end end
+  MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 31)
+  bars[31] = 1317257; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 31); MOCK.RunTimers()
+  ok(bars[31] == 1317257, "a spell you put twice yourself stays")
+  -- T5: filled in combat: after the fight.
+  bars[40] = 3045
+  MOCK.combat = true
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 3045, 41, 1); fill(41, 3045); MOCK.RunTimers()
+  ok(bars[41] == 3045, "in combat: not touched")
+  MOCK.combat = false
+  MOCK.Fire("PLAYER_REGEN_ENABLED"); MOCK.RunTimers()
+  ok(bars[41] == nil and bars[40] == 3045, "after the fight: the copy comes off")
+  -- T6: something on the cursor: left alone, the copy comes off later.
+  bars[50] = 3044
+  cursor = 9999
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 3044, 51, 1); fill(51, 3044)
+  ok(bars[51] == 3044 and cursor == 9999, "something on the cursor: not touched")
+  cursor = nil; MOCK.RunTimers()
+  ok(bars[51] == nil, "the cursor free again: the copy comes off")
+  -- T7: the option off: stays, but the push is logged.
+  PetSkillScoutDB.pushDedupe = false
+  bars[60] = 1499
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 1499, 61, 1); fill(61, 1499); MOCK.RunTimers()
+  ok(bars[61] == 1499, "option off: the copy stays")
+  local logged = false
+  for _, l in ipairs(PetSkillScoutDB.spellBarLog or {}) do if l:find("game pushed spell 1499 to slot 61", 1, true) then logged = true end end
+  ok(logged, "the game's push is logged anyway")
+  PetSkillScoutDB.pushDedupe = nil
+  -- T8: RevUI and PetSkillScout both loaded: RevUI's copy yields.
+  local fakeOther = {SpecBars = {DedupeOn = function() return true end}}
+  local realG = rawget(_G, "PetSkillScout")
+  ok(SB:Yield() == false, "PetSkillScout itself never yields")
+  rawset(_G, "PetSkillScout", fakeOther)
+  ok(SB:Yield() == true, "another copy (RevUI's view) yields to PetSkillScout")
+  rawset(_G, "PetSkillScout", realG)
+  -- T11: the pushed ID differs, its base spell is on the bars.
+  local oldSpell = C_Spell
+  C_Spell = setmetatable({GetBaseSpell = function(id) if id == 777002 then return 777001 end return id end}, {__index = oldSpell or {}})
+  bars[70] = 777001
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 777002, 71, 1); fill(71, 777002); MOCK.RunTimers()
+  ok(bars[71] == nil, "an override of a spell on the bars: the copy comes off")
+  C_Spell = oldSpell
+  GetActionInfo, HasAction, PickupAction, ClearCursor, GetCursorInfo = old[1], old[2], old[3], old[4], old[5]
+  PetSkillScoutDB.spellBarAuto, PetSkillScoutDB.specBars, PetSkillScoutDB.pushDedupe = old[6], old[7], old[8]
+  SB.pushWatch = {}
+  MOCK.combat = false
+end)
+
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------
 try("spell bar helper", function()
   local H = PSS.SpellBar
@@ -1204,8 +1284,12 @@ try("spell bar helper", function()
   local logged = false
   for _, l in ipairs(PetSkillScoutDB.spellBarLog or {}) do if l:find("slot 22 now spell 19574", 1, true) then logged = true end end
   ok(logged, "a button change is written to the saved log")
-  H.log = {}; PetSkillScoutDB.spellBarLog = {"old line"}
+  -- The same thing on the button again (a cooldown fires the event): no new line.
+  local nlog = #PetSkillScoutDB.spellBarLog
   MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 22)
+  ok(#PetSkillScoutDB.spellBarLog == nlog, "an unchanged button is not logged again")
+  H.log = {}; PetSkillScoutDB.spellBarLog = {"old line"}
+  bars[22] = 19577; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 22)
   ok(PetSkillScoutDB.spellBarLog[1] == "old line" and #PetSkillScoutDB.spellBarLog >= 3, "the saved log goes on after a reload")
   bars[22] = nil
   local np = #MOCK.prints; H:Print()

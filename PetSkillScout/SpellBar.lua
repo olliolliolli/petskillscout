@@ -162,35 +162,8 @@ local function Place(item, slot, isNew)
   return true
 end
 
--- The game put a spell on a free button by itself (it does so for spells it
--- counts as newly learned, e.g. talent spells on a spec switch). When that
--- spell is on the bars already, the extra copy is taken off again.
-function SB:Pushed(spellID, slot)
-  spellID, slot = tonumber(spellID), tonumber(slot)
-  if not (self:Enabled() and spellID and slot and slot >= 1 and slot <= ACTION_SLOTS) then return end
-  local name, rank = SpellNameRank(spellID)
-  local other = AlreadyOn({id = spellID, name = name, rank = rank}, slot)
-  Log("game pushed %s (%d) to slot %d, also on %s", tostring(name), spellID, slot, tostring(other))
-  if not other then return end
-  -- The game sends the event first and fills the button up to a few seconds
-  -- later (seen: 1.3 s): watch that button until the spell is there.
-  self.watch = self.watch or {}
-  self.watch[slot] = {id = spellID, name = name, untilT = (GetTime and GetTime() or 0) + 10}
-  self:TakeOff(slot)
-end
-
--- Take a watched extra copy off once it is really on the button.
-function SB:TakeOff(slot)
-  local w = self.watch and self.watch[slot]
-  if not w then return end
-  if (GetTime and GetTime() or 0) > w.untilT then self.watch[slot] = nil; return end
-  local kind, id = Call(GetActionInfo, slot)
-  if not (Plain(kind) == "spell" and Plain(id) == w.id) then return end -- not there yet
-  if InCombat() then self.pushedOff = self.pushedOff or {}; self.pushedOff[slot] = w.id; return end
-  self.watch[slot] = nil
-  ClearCursor(); Call(PickupAction, slot); ClearCursor()
-  Log("took the extra %s off slot %d", tostring(w.name), slot)
-end
+-- (The game's own pushes of a spell onto a free button: SpecBars.lua,
+-- option pushDedupe - on its own, not tied to this helper.)
 
 -- A spec switch rebuilds the spellbook and talent spells come and go: the
 -- helper waits until it has settled.
@@ -250,16 +223,10 @@ end
 
 SB.frame = CreateFrame("Frame")
 for _, e in ipairs({"LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ACTIVE_TALENT_GROUP_CHANGED",
-                    "SPELL_PUSHED_TO_ACTIONBAR", "ACTIONBAR_SLOT_CHANGED"}) do
+                    "ACTIONBAR_SLOT_CHANGED"}) do
   pcall(SB.frame.RegisterEvent, SB.frame, e)
 end
 SB.frame:SetScript("OnEvent", function(_, event, a, b)
-  if event == "SPELL_PUSHED_TO_ACTIONBAR" then
-    -- The button is filled right after the event: look a moment later.
-    if C_Timer and C_Timer.After then C_Timer.After(0.1, function() pcall(SB.Pushed, SB, a, b) end)
-    else pcall(SB.Pushed, SB, a, b) end
-    return
-  end
   if event == "ACTIVE_TALENT_GROUP_CHANGED" then lastSpecSwitch = GetTime and GetTime() or 0; Log("spec switch %s -> %s", tostring(b), tostring(a)) end
   if event == "ACTIONBAR_SLOT_CHANGED" then
     local slot = tonumber(a)
@@ -267,20 +234,17 @@ SB.frame:SetScript("OnEvent", function(_, event, a, b)
       local kind, id = Call(GetActionInfo, slot)
       kind, id = Plain(kind), Plain(id)
       local name = kind == "spell" and id and SpellNameRank(id) or nil
-      if kind or not (SB.lastNil and SB.lastNil == (GetTime and GetTime() or 0)) then
+      SB.lastSlot = SB.lastSlot or {}
+      local key = tostring(kind) .. ":" .. tostring(id)
+      if SB.lastSlot[slot] ~= key and (kind or not (SB.lastNil and SB.lastNil == (GetTime and GetTime() or 0))) then
         Log("slot %d now %s %s %s", slot, tostring(kind), tostring(id), tostring(name))
       end
+      SB.lastSlot[slot] = key
       if not kind then SB.lastNil = GetTime and GetTime() or 0 end
-      if SB.watch and SB.watch[slot] then pcall(SB.TakeOff, SB, slot) end
     end
     return
   end
   if event == "LEARNED_SPELL_IN_TAB" then Log("learned spell %s", tostring(a)) end
-  if event == "PLAYER_REGEN_ENABLED" then
-    local off = SB.pushedOff
-    SB.pushedOff = nil
-    for slot, id in pairs(off or {}) do pcall(SB.Pushed, SB, id, slot) end
-  end
   if event == "PLAYER_REGEN_ENABLED" and not SB.pending then return end
   PSS:Soon("spellbar", function() SB:Update() end, 1)
 end)

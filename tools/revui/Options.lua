@@ -96,6 +96,7 @@ local ROWS = {
   {key = "skinBars", label = "optSkinBars", hint = "optSkinBarsHint", apply = SkinApply},
   {key = "specBars", label = "optSpecBars", hint = "optSpecBarsHint", default = false,
     apply = function() local S = R.SpecBars; if S and S:Enabled() then pcall(S.Snapshot, S, S:Group()) end end},
+  {key = "pushDedupe", label = "optPushDedupe", hint = "optPushDedupeHint", default = true},
   {key = "pruneSpells", label = "optPruneSpells", hint = "optPruneSpellsHint", default = false,
     apply = function() local S = R.SpecBars; if S and S:PruneOn() then if InCombatLockdown and InCombatLockdown() then S.prunePending = "all" else pcall(S.Prune, S, true); pcall(S.Remember, S) end end end},
   {key = "cdmAbove", label = "optCdmAbove", hint = "optCdmAboveHint",

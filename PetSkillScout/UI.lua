@@ -5794,6 +5794,7 @@ local SETTINGS = {
     {key="skinBars", label="optSkinBars", hint="optSkinBarsHint", kind="toggle", default=true, apply=SkinApply},
     {key="specBars", label="optSpecBars", hint="optSpecBarsHint", kind="toggle", default=false,
       apply=function() local S = PSS.SpecBars; if S and S:Enabled() then pcall(S.Snapshot, S, S:Group()) end end},
+    {key="pushDedupe", label="optPushDedupe", hint="optPushDedupeHint", kind="toggle", default=true},
     {key="pruneSpells", label="optPruneSpells", hint="optPruneSpellsHint", kind="toggle", default=false,
       apply=function() local S = PSS.SpecBars; if S and S:PruneOn() then if InCombatLockdown and InCombatLockdown() then S.prunePending = "all" else pcall(S.Prune, S, true); pcall(S.Remember, S) end end end},
     {key="skinChat", label="optSkinChat", hint="optSkinChatHint", kind="toggle", default=true, apply=SkinApply},
