@@ -1088,6 +1088,46 @@ try("blocked actions: one chat line per function, counted, in the report", funct
   PetSkillScoutDB.blockedLog = oldLog
 end)
 
+try("own bags: the key ring window opens (the game's bag windows stay hidden)", function()
+  local I = PSS.Inventory
+  local oldOwn, oldRev = PetSkillScoutDB.ownBags, PSS.RevUILoaded
+  PetSkillScoutDB.ownBags = true
+  PSS.RevUILoaded = function() return false end
+  local oldWanted = PSS.Skin and PSS.Skin.Wanted
+  if PSS.Skin then PSS.Skin.Wanted = function() return true end end
+  MOCK.combat = false
+  I.gameBagsHidden = nil
+  ok(I:Enabled(), "own bags on")
+  local frames = {}
+  for i = 1, 3 do
+    local f = CreateFrame("Frame", "ContainerFrame" .. i, UIParent)
+    f.bagID = 0
+    f.MatchesBagID = function(self, id) return self.bagID == id end
+    frames[i] = f
+  end
+  I:HideGameBags()
+  local hidden = frames[1]:GetParent()
+  ok(hidden ~= UIParent and frames[2]:GetParent() == hidden, "the game's bag windows are hidden")
+  -- The game opens the key ring in its second window.
+  frames[2].bagID = I.KEYRING; frames[2]:Show()
+  I:ShowKeyring()
+  ok(frames[2]:GetParent() == UIParent and frames[1]:GetParent() == hidden, "the key ring window is shown, the others stay hidden")
+  frames[2]:Hide(); frames[2].scripts.OnHide(frames[2])
+  ok(frames[2]:GetParent() == hidden, "closed: back under the hidden frame")
+  -- Closed in combat: put back when the fight ends.
+  frames[2]:Show(); I:ShowKeyring()
+  MOCK.combat = true
+  frames[2]:Hide(); frames[2].scripts.OnHide(frames[2])
+  ok(frames[2]:GetParent() == UIParent and I.rehideKeyring, "closed in combat: waits")
+  MOCK.combat = false
+  MOCK.Fire("PLAYER_REGEN_ENABLED")
+  ok(frames[2]:GetParent() == hidden, "after the fight: hidden again")
+  for i = 1, 3 do _G["ContainerFrame" .. i] = nil end
+  I.gameBagsHidden = nil
+  PetSkillScoutDB.ownBags, PSS.RevUILoaded = oldOwn, oldRev
+  if PSS.Skin then PSS.Skin.Wanted = oldWanted end
+end)
+
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------
 try("spell bar helper", function()
   local H = PSS.SpellBar

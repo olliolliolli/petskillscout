@@ -956,6 +956,42 @@ function I:HideGameBags()
   for i = 1, 13 do local f = G("ContainerFrame" .. i); if f then f:SetParent(hiddenParent) end end
   self.gameBagsHidden = true
 end
+-- The key ring is not a bag of ours: its own game window (one of the hidden
+-- ContainerFrames, Camelot KeyRingMixin -> ToggleBag(KEYRING_CONTAINER)) is
+-- taken out of the hidden frame while it shows the keys, and put back when
+-- it closes (out of combat; in combat at its end).
+I.KEYRING = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or KEYRING_CONTAINER or -2
+local function IsKeyring(f)
+  local ok, yes = pcall(function() return f:IsShown() and f.MatchesBagID and f:MatchesBagID(I.KEYRING) end)
+  return ok and yes and true or false
+end
+function I:ShowKeyring()
+  if InCombat() or not hiddenParent then return end
+  for i = 1, 13 do
+    local f = G("ContainerFrame" .. i)
+    if f and f:GetParent() == hiddenParent and IsKeyring(f) then
+      f:SetParent(UIParent)
+      f.pssKeyring = true
+      if not f.pssKeyHook and f.HookScript then
+        f.pssKeyHook = true
+        f:HookScript("OnHide", function(self)
+          if not self.pssKeyring then return end
+          self.pssKeyring = nil
+          if InCombat() then I.rehideKeyring = true else self:SetParent(hiddenParent) end
+        end)
+      end
+    end
+  end
+end
+function I:RehideKeyring()
+  if InCombat() or not hiddenParent then return end
+  self.rehideKeyring = nil
+  for i = 1, 13 do
+    local f = G("ContainerFrame" .. i)
+    if f and f:GetParent() ~= hiddenParent and not f.pssKeyring then f:SetParent(hiddenParent) end
+  end
+end
+
 -- Windows the game opens your bags with: our inventory opens next to them,
 -- closes with them, and LT / RT jump between them and ours.
 local PARTNERS = {
@@ -1014,6 +1050,15 @@ local function HookGame()
     if type(_G[fn]) == "function" then hooksecurefunc(fn, function() Want("open") end) end
   end
   if type(CloseAllBags) == "function" then hooksecurefunc("CloseAllBags", function() Want("close") end) end
+  -- The key ring (a moment later: after the game's own code has run).
+  for _, fn in ipairs({"ToggleBag", "OpenBag"}) do
+    if type(_G[fn]) == "function" then
+      hooksecurefunc(fn, function(id)
+        if id ~= I.KEYRING or not I:Enabled() then return end
+        if C_Timer and C_Timer.After then C_Timer.After(0, function() I:ShowKeyring() end) else I:ShowKeyring() end
+      end)
+    end
+  end
 end
 
 local ev = CreateFrame("Frame")
@@ -1050,6 +1095,7 @@ ev:SetScript("OnEvent", function(_, e)
     if I:Enabled() then MakeSecure() end
     I.combat = nil
     I:HideGameBags()
+    if I.rehideKeyring then I:RehideKeyring() end
     if I.closed and win then win:EnableMouse(false); MuteChildren(win, true) end
     if I:IsOpen() and win then MuteChildren(win, false) end
     if I:IsOpen() then I:Refresh() elseif I.securePending then I:PlaceSecure() end
