@@ -117,6 +117,8 @@ try("plates", function()
   ok(not PSS:IsBoss("nameplate1"), "no dungeon boss before the encounter")
   MOCK.Fire("ENCOUNTER_START", 480, "Nerub'enkan"); MOCK.RunTimers()
   ok(PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate2"), "the one top elite at the start is the boss")
+  local fb1 = P.Ours and P:Ours(plates.nameplate1)
+  ok(fb1 and fb1.pssBoss == true, "the pinned plate gets the boss look at once")
   local scans = P.pinScans or 0
   Add("nameplate3", 60, "elite"); Add("nameplate4", 61, "elite")
   for k = 5, 24 do Add("nameplate" .. k, 59, "elite") end
@@ -145,6 +147,32 @@ try("plates", function()
   MOCK.Fire("ENCOUNTER_END", 2795, "Black Guard Swordsmith")
   P.SquareStyle = oldSq
   ok(full <= 1 and not PSS:IsBoss("nameplate1"), "the end: only the boss's plate restyled (" .. full .. ")")
+  Clear()
+  -- The plate skin off (unit frames on): the target frame still knows the boss.
+  Add("nameplate1", 62, "elite"); Add("nameplate2", 60, "elite")
+  local keepOn = P.on
+  P.on = false
+  MOCK.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); MOCK.Fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+  MOCK.Fire("ENCOUNTER_START", 2795, "Black Guard Swordsmith"); MOCK.RunTimers()
+  local oldGP = C_NamePlate.GetNamePlateForUnit
+  C_NamePlate.GetNamePlateForUnit = function(u) local uf = plates[(u == "target" or u == "targettarget") and "nameplate1" or u]; return uf and {UnitFrame = uf} end
+  UnitIsUnit = function() return nil end -- (secret / not allowed on restricted maps)
+  ok(PSS:IsBoss("target") and PSS:IsBoss("targettarget"), "skin off: target and target-of-target frames know the boss by its plate")
+  UnitIsUnit = function(a, b) return a == b end
+  C_NamePlate.GetNamePlateForUnit = oldGP
+  P.on = keepOn
+  MOCK.Fire("ENCOUNTER_END", 2795, "Black Guard Swordsmith")
+  Clear()
+  -- Back in the instance after dying (no /reload) while the fight goes on: no pin from the trash at the door.
+  C_InstanceEncounter = {IsEncounterInProgress = function() return true end}
+  Add("nameplate1", 60, "elite")
+  MOCK.Fire("PLAYER_ENTERING_WORLD", false, false); MOCK.RunTimers()
+  ok(PSS.inEncounter and not PSS:IsBoss("nameplate1"), "a ghost run back: no guess at the door")
+  MOCK.Fire("PLAYER_ENTERING_WORLD", false, true); MOCK.RunTimers()
+  ok(PSS:IsBoss("nameplate1"), "a /reload in the fight: pinned again")
+  C_InstanceEncounter = {IsEncounterInProgress = function() return false end}
+  MOCK.Fire("PLAYER_ENTERING_WORLD", false, false)
+  P.enc = {}
   Clear()
   -- T3: two elites share the top level at the start: no guess.
   Add("nameplate1", 60, "elite"); Add("nameplate2", 60, "elite")

@@ -48,6 +48,8 @@ end
 PSS.inEncounter = false
 local ours = setmetatable({}, {__mode = "k"}) -- unit frame -> our bar frame
 local unitOf = {}                              -- unit token -> unit frame
+local live = {}                                -- plate tokens in view (also with the skin off)
+function P:Ours(uf) return ours[uf] end
 local function Lvl(unit)
   local v = Plain(Call(UnitLevel, unit))
   return type(v) == "number" and v or nil
@@ -65,7 +67,7 @@ P.enc = {}
 local function Candidate()
   P.pinScans = (P.pinScans or 0) + 1
   local top, which, count = nil, nil, 0
-  for u in pairs(unitOf) do
+  for u in pairs(live) do
     if Call(UnitExists, u) and Hostile(u) then
       if Strong(u) then return nil end
       local c = Classif(u)
@@ -80,8 +82,19 @@ local function Candidate()
   end
   if count == 1 then return which end
 end
+local function PlateOf(u)
+  local GP = C_NamePlate and C_NamePlate.GetNamePlateForUnit
+  local p = GP and Call(GP, u, issecure and issecure() or false)
+  return p and (p.UnitFrame or p) or nil
+end
 local function SameUnit(a, b)
   if a == b then return true end
+  -- (two plate tokens are two units; "target" / "targettarget" / "focus":
+  -- their plate frame - a comparison of such tokens with a plate is secret
+  -- or not allowed on restricted maps)
+  if a:find("^nameplate") and b:find("^nameplate") then return false end
+  local pa, pb = PlateOf(a), PlateOf(b)
+  if pa and pb then return pa == pb end
   return Plain(Call(UnitIsUnit, a, b)) == true
 end
 function PSS:IsBoss(unit)
@@ -98,12 +111,13 @@ function PSS:IsBoss(unit)
   return false
 end
 -- Restyles only the given plates (the old and the new boss).
-local function Restyle(list)
+local function Restyle(a, b)
   if not On() then return end
-  for _, u in ipairs(list) do
+  for _, u in ipairs({a or false, b or false}) do
     local uf = u and unitOf[u]
     if uf then pcall(P.SquareStyle, P, uf, u) end
   end
+  P.restyled = (P.restyled or 0) + 1
 end
 function P:PinBoss()
   local e = self.enc
@@ -111,7 +125,7 @@ function P:PinBoss()
   if e.pin and Call(UnitExists, e.pin) then return end
   local old = e.pin
   e.pin = Candidate()
-  if e.pin ~= old then Restyle({old, e.pin}) end
+  if e.pin ~= old then Restyle(old, e.pin) end
 end
 
 -- Temporary (2026-12-10): what the game shows on the plates at a boss pull,
@@ -135,14 +149,15 @@ local function Probe(tag)
     end
   end
   local plates = {}
-  for u in pairs(unitOf) do
+  for u in pairs(live) do
     if #plates >= 40 then break end
     if Call(UnitExists, u) then
-      local cmp = C_Secrets and C_Secrets.CanCompareUnitTokens and Call(C_Secrets.CanCompareUnitTokens, u, "boss1")
+      local cmp = C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret and Call(C_Secrets.ShouldUnitIdentityBeSecret, u)
       plates[#plates + 1] = table.concat({u, "l" .. V(Call(UnitLevel, u)), V(Call(UnitClassification, u)),
         "atk" .. V(Call(UnitCanAttack, "player", u)), "cb" .. V(Call(UnitAffectingCombat, u)),
         "th" .. V(Call(UnitThreatSituation, "player", u)), "tgt" .. V(Call(UnitIsUnit, u, "target")),
-        "hp" .. (IsS(Call(UnitHealthMax, u)) and "S" or "ok"), "cmp" .. V(cmp), "bm" .. V(Call(UnitIsBossMob, u)),
+        "hp" .. (IsS(Call(UnitHealthMax, u)) and "S" or "ok"), "idS" .. V(cmp),
+        "cid" .. (IsS(Call(UnitCreatureID, u)) and "S" or "ok"), "bm" .. V(Call(UnitIsBossMob, u)),
         (P.enc.pin == u) and "PIN" or ""}, " ")
     end
   end
@@ -516,7 +531,7 @@ encEv:SetScript("OnEvent", function(_, event, a1, a2)
     local old = P.enc.pin
     PSS.inEncounter = false
     P.enc = {}
-    Restyle({old})
+    Restyle(old)
   elseif event == "PLAYER_REGEN_DISABLED" then
     if PSS.inEncounter then
       pcall(P.PinBoss, P)
@@ -531,7 +546,7 @@ encEv:SetScript("OnEvent", function(_, event, a1, a2)
     if not PSS.inEncounter then P.enc = {} end
     -- (the boss diagnostic of 3.7.225-3.7.227 is gone: its saved log too)
     if PetSkillScoutDB then PetSkillScoutDB.bossDiag = nil end
-    if PSS.inEncounter then PSS:Soon("plates-boss-reload", function() pcall(P.PinBoss, P) end, 1) end
+    if PSS.inEncounter and a2 == true then PSS:Soon("plates-boss-reload", function() pcall(P.PinBoss, P) end, 1) end
   end
 end)
 
@@ -544,7 +559,9 @@ ev:SetScript("OnEvent", function(_, event, unit)
     return
   end
   if type(unit) ~= "string" or not unit:find("^nameplate") then return end
+  if event == "NAME_PLATE_UNIT_ADDED" then live[unit] = true end
   if event == "NAME_PLATE_UNIT_REMOVED" then
+    live[unit] = nil
     local uf = unitOf[unit]
     if uf and ours[uf] then ours[uf]:Hide() end
     if uf and P.selUF == uf then P.selUF = nil end
