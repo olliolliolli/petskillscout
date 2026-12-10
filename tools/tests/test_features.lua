@@ -85,54 +85,139 @@ try("plates", function()
   local fb = P.Ours and P:Ours(boss)
   ok(true, "quest icon styled without error")
 
-  -- Encounter: the top-level elite is the boss, only while it lasts.
-  PSS.inEncounter = false
-  ok(not PSS:IsBoss("nameplate1"), "no boss outside an encounter")
-  PSS.inEncounter = true
-  ok(PSS:IsBoss("nameplate1"), "top elite is the boss in an encounter")
-  ok(not PSS:IsBoss("nameplate2"), "lower elite is not the boss")
-  -- Urok Doomhowl (LBRS): the boss is a level 60 rare elite, his ogres 54 elites.
-  local urok, ogre = Plate(60, "rareelite"), Plate(54, "elite")
-  plates.nameplate3, plates.nameplate4 = urok, ogre
-  P:InvalidateTop() -- (plates came into view: in game NAME_PLATE_UNIT_ADDED does this)
-  ok(PSS:IsBoss("nameplate3"), "rare elite boss in an encounter (Urok Doomhowl)")
-  ok(not PSS:IsBoss("nameplate4") and not PSS:IsBoss("nameplate1"), "his elites are not the boss")
-  -- Cost: a target change restyles no plate fully and only two edges; the
-  -- encounter's top level is worked out once, not per plate.
-  plates.nameplate3, plates.nameplate4 = nil, nil
-  P:InvalidateTop()
-  local plist = {}
-  for i = 5, 24 do
-    local uf = Plate(50, "elite"); plates["nameplate" .. i] = uf
-    MOCK.Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i)
-  end
-  local full, edges = 0, 0
-  local oldSq, oldEdge = P.SquareStyle, P.SquareEdge
+  -- Bosses. Plates register through the game's event (unitOf); helpers:
+  local oldIsUnit, oldBossMob, oldSecrets, oldIE = UnitIsUnit, UnitIsBossMob, C_Secrets, C_InstanceEncounter
+  UnitIsUnit = function(a, b) return a == b end
+  UnitIsBossMob = function() return false end
+  local function Add(u, lvl, cls) plates[u] = Plate(lvl, cls); MOCK.Fire("NAME_PLATE_UNIT_ADDED", u) end
+  local function Gone(u) MOCK.Fire("NAME_PLATE_UNIT_REMOVED", u); plates[u] = nil end
+  local function Clear() for u in pairs(plates) do Gone(u) end end
+  Clear()
+  -- T5: "??" alone is no boss (a mob far above you); the game's "worldboss" is.
+  Add("nameplate1", -1, "normal"); Add("nameplate2", -1, "elite"); Add("nameplate3", -1, "worldboss")
+  ok(not PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate2"), "a ?? mob is not a boss by its level")
+  ok(PSS:IsBoss("nameplate3"), "the game's world boss mark is a boss, before the pull too")
+  Clear()
+  -- T1: Onyxia (worldboss, ??) with her Warders (63 elite): only Onyxia.
+  Add("nameplate1", -1, "worldboss"); Add("nameplate2", 63, "elite"); Add("nameplate3", 63, "elite")
+  MOCK.Fire("ENCOUNTER_START", 1084, "Onyxia"); MOCK.RunTimers()
+  ok(PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate2") and not PSS:IsBoss("nameplate3"),
+    "raid: the boss only, never her adds")
+  MOCK.Fire("ENCOUNTER_END", 1084, "Onyxia")
+  Clear()
+  -- ... and with a single Warder in view, he is no boss either.
+  Add("nameplate1", -1, "worldboss"); Add("nameplate2", 63, "elite")
+  MOCK.Fire("ENCOUNTER_START", 1084, "Onyxia"); MOCK.RunTimers(); MOCK.Fire("PLAYER_REGEN_DISABLED")
+  ok(PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate2"), "raid: one add in view is no boss")
+  MOCK.Fire("ENCOUNTER_END", 1084, "Onyxia")
+  Clear()
+  -- T2: Stratholme - boss 60 and trash 58 at the start: the 60 is pinned;
+  -- two more 60 elites come into view: they are no bosses.
+  Add("nameplate1", 60, "elite"); Add("nameplate2", 58, "elite")
+  ok(not PSS:IsBoss("nameplate1"), "no dungeon boss before the encounter")
+  MOCK.Fire("ENCOUNTER_START", 480, "Nerub'enkan"); MOCK.RunTimers()
+  ok(PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate2"), "the one top elite at the start is the boss")
+  local scans = P.pinScans or 0
+  Add("nameplate3", 60, "elite"); Add("nameplate4", 61, "elite")
+  for k = 5, 24 do Add("nameplate" .. k, 59, "elite") end
+  MOCK.Fire("PLAYER_REGEN_DISABLED")
+  ok(PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate3") and not PSS:IsBoss("nameplate4"),
+    "adds coming into view never take the boss mark")
+  ok((P.pinScans or 0) - scans == 0, "T9: no plate scan after the pin (" .. ((P.pinScans or 0) - scans) .. ")")
+  -- T4: the boss's plate goes, lower elites come: no boss (no new guess).
+  Gone("nameplate1")
+  Add("nameplate30", 57, "elite"); MOCK.Fire("PLAYER_REGEN_DISABLED")
+  local any = false
+  for u in pairs(plates) do if PSS:IsBoss(u) then any = true end end
+  ok(not any, "the boss's plate gone: no add becomes the boss")
+  -- The target frame: the pinned plate compared with "target".
+  MOCK.Fire("ENCOUNTER_END", 480, "Nerub'enkan")
+  Clear()
+  Add("nameplate1", 62, "elite"); Add("nameplate2", 60, "elite")
+  MOCK.Fire("ENCOUNTER_START", 2795, "Black Guard Swordsmith"); MOCK.RunTimers()
+  UnitIsUnit = function(a, b) return a == b or (a == "target" and b == "nameplate1") or (b == "target" and a == "nameplate1") end
+  ok(PSS:IsBoss("target"), "your target is the pinned boss: the target frame knows it")
+  UnitIsUnit = function(a, b) return a == b end
+  -- T6: the end restyles only the boss's plate.
+  local full = 0
+  local oldSq = P.SquareStyle
+  P.SquareStyle = function(...) full = full + 1; return oldSq(...) end
+  MOCK.Fire("ENCOUNTER_END", 2795, "Black Guard Swordsmith")
+  P.SquareStyle = oldSq
+  ok(full <= 1 and not PSS:IsBoss("nameplate1"), "the end: only the boss's plate restyled (" .. full .. ")")
+  Clear()
+  -- T3: two elites share the top level at the start: no guess.
+  Add("nameplate1", 60, "elite"); Add("nameplate2", 60, "elite")
+  MOCK.Fire("ENCOUNTER_START", 479, "Anastari"); MOCK.RunTimers(); MOCK.Fire("PLAYER_REGEN_DISABLED")
+  ok(not PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate2"), "two top elites: no boss mark")
+  MOCK.Fire("ENCOUNTER_END", 479, "Anastari")
+  Clear()
+  -- Urok Doomhowl (LBRS): a level 60 rare elite, his ogres 54 elites.
+  Add("nameplate3", 60, "rareelite"); Add("nameplate4", 54, "elite")
+  MOCK.Fire("ENCOUNTER_START", 999, "Urok Doomhowl"); MOCK.RunTimers()
+  ok(PSS:IsBoss("nameplate3") and not PSS:IsBoss("nameplate4"), "rare elite boss pinned, not his ogres")
+  MOCK.Fire("ENCOUNTER_END", 999, "Urok Doomhowl")
+  Clear()
+  -- T7: BossDB only where the game shows who a unit is; a secret ID: no error.
+  PSS.BossNPC = PSS.BossNPC or {}
+  local oldCID = UnitCreatureID
+  PSS.BossNPC[777001] = true
+  UnitCreatureID = function() return 777001 end
+  C_Secrets = {ShouldUnitIdentityBeSecret = function() return true end}
+  Add("nameplate1", 50, "elite")
+  ok(not PSS:IsBoss("nameplate1"), "identity secret: BossDB is not used")
+  C_Secrets = {ShouldUnitIdentityBeSecret = function() return false end}
+  ok(PSS:IsBoss("nameplate1"), "identity shown (open world): BossDB works")
+  UnitCreatureID = oldCID; PSS.BossNPC[777001] = nil
+  Clear()
+  -- /reload in the middle of a boss fight: the encounter is known again.
+  C_InstanceEncounter = {IsEncounterInProgress = function() return true end}
+  MOCK.Fire("PLAYER_ENTERING_WORLD")
+  ok(PSS.inEncounter == true, "a reload during a boss fight keeps the encounter")
+  C_InstanceEncounter = {IsEncounterInProgress = function() return false end}
+  MOCK.Fire("PLAYER_ENTERING_WORLD")
+  ok(PSS.inEncounter == false, "and outside one it is off")
+  local wasOn, wasActive = P.on, PSS.Skin.active
+  P.on, PSS.Skin.active = true, true -- (the mock's world entry turns the theme off)
+  -- The pull probe (temporary): only in instances, the plates kept.
+  local oldInst = IsInInstance
+  IsInInstance = function() return true, "party" end
+  PetSkillScoutDB.bossProbe = nil
+  Add("nameplate1", 60, "elite")
+  MOCK.Fire("ENCOUNTER_START", 480, "Nerub'enkan"); MOCK.RunTimers()
+  local pr = PetSkillScoutDB.bossProbe
+  ok(pr and #pr >= 2 and pr[1].id == 480 and pr[1].plates[1]:find("nameplate1 l60 elite", 1, true) and pr[1].plates[1]:find("PIN", 1, true),
+    "pull probe: encounter, plates, the pin (" .. tostring(pr and pr[1] and pr[1].plates[1]) .. ")")
+  MOCK.Fire("ENCOUNTER_END", 480, "Nerub'enkan")
+  IsInInstance = function() return false, "none" end
+  PetSkillScoutDB.bossProbe = nil
+  MOCK.Fire("ENCOUNTER_START", 1, "x"); MOCK.RunTimers(); MOCK.Fire("ENCOUNTER_END", 1, "x")
+  ok(PetSkillScoutDB.bossProbe == nil, "no probe outside instances")
+  IsInInstance = oldInst
+  P.on, PSS.Skin.active = wasOn, wasActive
+  Clear()
+  -- Cost: a target change restyles no plate fully and only two edges.
+  for k = 5, 24 do Add("nameplate" .. k, 50, "elite") end
+  local edges
+  full, edges = 0, 0
+  local oldEdge = P.SquareEdge
   P.SquareStyle = function(...) full = full + 1; return oldSq(...) end
   P.SquareEdge = function(...) edges = edges + 1; return oldEdge(...) end
   local target = "nameplate7"
-  local oldIsUnit = UnitIsUnit
   UnitIsUnit = function(a, b) return (a == target and b == "target") or (b == target and a == "target") or a == b end
   C_NamePlate.GetNamePlateForUnit = function(u) local uf = plates[u == "target" and target or u]; return uf and {UnitFrame = uf} end
   MOCK.Fire("PLAYER_TARGET_CHANGED")
   target = "nameplate9"
   MOCK.Fire("PLAYER_TARGET_CHANGED")
   ok(full == 0 and edges <= 3, "target change: no full restyle, only the old and new target's edges (" .. full .. " full, " .. edges .. " edges)")
-  local fr9 = P.Ours and P:Ours(plates.nameplate9)
   for _ = 1, 10 do MOCK.Fire("QUEST_LOG_UPDATE") end
   ok(full == 0, "quest log updates: no full restyle (" .. full .. ")")
   MOCK.RunTimers()
-  -- In an encounter: a new plate scans the top level once.
-  PSS.inEncounter = true
-  local scans = P.topScans or 0
-  full = 0
-  plates.nameplate30 = Plate(52, "elite")
-  MOCK.Fire("NAME_PLATE_UNIT_ADDED", "nameplate30")
-  ok((P.topScans or 0) - scans <= 2, "a new plate in an encounter: the top level worked out once (" .. ((P.topScans or 0) - scans) .. ")")
-  ok(full <= 21, "the boss moved to the new top plate: the others restyled only if their state changed (" .. full .. ")")
-  P.SquareStyle, P.SquareEdge, UnitIsUnit = oldSq, oldEdge, oldIsUnit
-  for i = 5, 30 do plates["nameplate" .. i] = nil end
+  P.SquareStyle, P.SquareEdge = oldSq, oldEdge
+  Clear()
+  UnitIsUnit, UnitIsBossMob, C_Secrets, C_InstanceEncounter = oldIsUnit, oldBossMob, oldSecrets, oldIE
   PSS.inEncounter = false
+  P.enc = {}
   UnitLevel, UnitClassification, UnitCanAttack = oldLevel, oldCls, oldAtk
   UnitExists = function() return false end
 end)

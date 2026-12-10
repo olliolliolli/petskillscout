@@ -29,73 +29,129 @@ local function On()
   return P.on and PSS.Skin and PSS.Skin.active and not (PetSkillScoutDB and PetSkillScoutDB.plateExtras == false)
 end
 
--- Is this unit a boss? The game's own flag (UnitIsBossMob, Forever API),
--- world bosses, or a dungeon / raid boss from BossDB by NPC ID. Lives here and
--- not in BossDB.lua, which tools/att/genbosses.py rewrites on every check.
--- In Forever dungeons a boss looks like trash to addons: no boss1..5 unit,
--- name and GUID are secret, UnitClassification "elite", UnitIsBossMob false;
--- only the level is readable (boss 47, trash 43-44; a boss can be a rare elite - Urok Doomhowl). ENCOUNTER_START comes
--- before the pull and ENCOUNTER_END after the fight (OneButtonRotation's
--- bossLog, 2026-11-20). So during an encounter the boss is the hostile elite
--- with the highest level among the plates.
+-- Is this unit a boss? What the game lets addons know on WoW: Forever:
+-- * UnitIsBossMob / classification "worldboss" - the game's own mark (raid
+--   bosses like Onyxia, Rend, Drakkisath, world bosses): readable before the
+--   pull and in the fight, always a boss.
+-- * Dungeon bosses are plain elites to addons: name, GUID and NPC ID are
+--   secret on restricted maps (UnitGUID / UnitCreatureID:
+--   SecretWhenUnitIdentityRestricted), no boss1..5 unit, UnitHealthMax secret,
+--   and a nameplate may not be compared with "boss1" (RequiresComparableUnitTokens).
+--   So during an encounter (ENCOUNTER_START before the pull - OneButtonRotation's
+--   bossLog) ONE plate is pinned at the start: the only hostile elite of the
+--   highest level in view - none when two share that level or a real boss
+--   (above) is in view. It stays until its plate goes or the fight ends; it
+--   never jumps to an add. Before the pull nothing tells a dungeon boss from
+--   trash (Stratholme diagnostic, 2026-12-03).
+-- * BossDB (NPC IDs from ATT): only where the game shows who a unit is.
+-- Lives here and not in BossDB.lua, which tools/att/genbosses.py rewrites.
 PSS.inEncounter = false
+local ours = setmetatable({}, {__mode = "k"}) -- unit frame -> our bar frame
+local unitOf = {}                              -- unit token -> unit frame
 local function Lvl(unit)
   local v = Plain(Call(UnitLevel, unit))
   return type(v) == "number" and v or nil
 end
 local function Classif(unit) return Plain(Call(UnitClassification, unit)) end
-local function EncounterTopLevel()
-  local top
-  for i = 1, 40 do
-    local u = "nameplate" .. i
-    local c = Classif(u)
-    if Call(UnitExists, u) and Plain(Call(UnitCanAttack, "player", u)) and (c == "elite" or c == "rareelite") then
-      local l = Lvl(u)
-      if l and l > 0 and (not top or l > top) then top = l end
+local function Hostile(u) return Plain(Call(UnitCanAttack, "player", u)) == true end
+local function Strong(u)
+  if Plain(Call(UnitIsBossMob, u)) == true then return true end
+  return Classif(u) == "worldboss"
+end
+P.Strong = Strong
+-- The encounter: its id / name, the pinned plate, and "lost" once that plate
+-- went (no new guess: it would be an add).
+P.enc = {}
+local function Candidate()
+  P.pinScans = (P.pinScans or 0) + 1
+  local top, which, count = nil, nil, 0
+  for u in pairs(unitOf) do
+    if Call(UnitExists, u) and Hostile(u) then
+      if Strong(u) then return nil end
+      local c = Classif(u)
+      if c == "elite" or c == "rareelite" then
+        local l = Lvl(u)
+        if l and l > 0 then
+          if not top or l > top then top, which, count = l, u, 1
+          elseif l == top then count = count + 1 end
+        end
+      end
     end
   end
-  return top
+  if count == 1 then return which end
 end
--- Cached: a scan of 40 plates for every plate styled was the main cost of a
--- restyle. Invalid after anything that can change it (plates added / removed,
--- level, classification, faction, the encounter, the target).
-local topLvl, topDirty, topEnc = nil, true, nil
-local function TopLevel()
-  if topDirty or topEnc ~= PSS.inEncounter then
-    topLvl = EncounterTopLevel()
-    topDirty, topEnc = false, PSS.inEncounter
-    P.topScans = (P.topScans or 0) + 1
-  end
-  return topLvl
+local function SameUnit(a, b)
+  if a == b then return true end
+  return Plain(Call(UnitIsUnit, a, b)) == true
 end
-function P:InvalidateTop() topDirty = true end
 function PSS:IsBoss(unit)
   if not unit then return false end
-  local yes = false
-  pcall(function() if UnitIsBossMob and UnitIsBossMob(unit) then yes = true end end)
-  if yes then return true end
-  local cls = Classif(unit)
-  if cls == "worldboss" then return true end
-  local lvl = Lvl(unit)
-  if lvl == -1 and Plain(Call(UnitCanAttack, "player", unit)) then return true end -- skull
-  local id = Call(UnitCreatureID, unit)
-  if not id then
-    local guid = Call(UnitGUID, unit)
-    pcall(function() id = tonumber(select(6, strsplit("-", guid))) end)
+  if Strong(unit) then return true end
+  local S = C_Secrets
+  if PSS.BossNPC and S and S.ShouldUnitIdentityBeSecret
+      and Plain(Call(S.ShouldUnitIdentityBeSecret, unit)) == false then
+    local id = Plain(Call(UnitCreatureID, unit))
+    if type(id) == "number" and PSS.BossNPC[id] then return true end
   end
-  pcall(function() if id and PSS.BossNPC and PSS.BossNPC[id] then yes = true end end)
-  if yes then return true end
-  -- (rare elites too: Urok Doomhowl, LBRS, is a level 60 rare elite and his ogres 54 elites - the boss frame
-  -- went on an ogre, 2026-11-28)
-  if self.inEncounter and (cls == "elite" or cls == "rareelite") and lvl and lvl > 0 and Plain(Call(UnitCanAttack, "player", unit)) then
-    local top = TopLevel()
-    return top ~= nil and lvl >= top
-  end
+  local pin = self.inEncounter and P.enc.pin
+  if pin and Call(UnitExists, pin) then return SameUnit(unit, pin) end
   return false
 end
+-- Restyles only the given plates (the old and the new boss).
+local function Restyle(list)
+  if not On() then return end
+  for _, u in ipairs(list) do
+    local uf = u and unitOf[u]
+    if uf then pcall(P.SquareStyle, P, uf, u) end
+  end
+end
+function P:PinBoss()
+  local e = self.enc
+  if not PSS.inEncounter or e.lost then return end
+  if e.pin and Call(UnitExists, e.pin) then return end
+  local old = e.pin
+  e.pin = Candidate()
+  if e.pin ~= old then Restyle({old, e.pin}) end
+end
 
-local ours = setmetatable({}, {__mode = "k"}) -- unit frame -> our bar frame
-local unitOf = {}                              -- unit token -> unit frame
+-- Temporary (2026-12-10): what the game shows on the plates at a boss pull,
+-- to find a better boss sign (step 2). In instances only, the last 40
+-- snapshots, kept in the saved variables; nothing is printed.
+local function Probe(tag)
+  if not PetSkillScoutDB then return end
+  local inInst, kind = Call(IsInInstance)
+  if not Plain(inInst) then return end
+  local list = PetSkillScoutDB.bossProbe or {}
+  PetSkillScoutDB.bossProbe = list
+  local IsS = PSS.IsSecret or function() return false end
+  local function V(v) if IsS(v) then return "S" end return tostring(v) end
+  local bosses = {}
+  for i = 1, 5 do bosses[#bosses + 1] = Plain(Call(UnitExists, "boss" .. i)) and "1" or "0" end
+  local RA, E = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
+  local restr = {}
+  if RA and RA.IsAddOnRestrictionActive and E then
+    for _, k in ipairs({"Combat", "Encounter", "Map", "ChallengeMode", "PvPMatch"}) do
+      if E[k] then restr[#restr + 1] = k .. "=" .. V(Call(RA.IsAddOnRestrictionActive, E[k])) end
+    end
+  end
+  local plates = {}
+  for u in pairs(unitOf) do
+    if #plates >= 40 then break end
+    if Call(UnitExists, u) then
+      local cmp = C_Secrets and C_Secrets.CanCompareUnitTokens and Call(C_Secrets.CanCompareUnitTokens, u, "boss1")
+      plates[#plates + 1] = table.concat({u, "l" .. V(Call(UnitLevel, u)), V(Call(UnitClassification, u)),
+        "atk" .. V(Call(UnitCanAttack, "player", u)), "cb" .. V(Call(UnitAffectingCombat, u)),
+        "th" .. V(Call(UnitThreatSituation, "player", u)), "tgt" .. V(Call(UnitIsUnit, u, "target")),
+        "hp" .. (IsS(Call(UnitHealthMax, u)) and "S" or "ok"), "cmp" .. V(cmp), "bm" .. V(Call(UnitIsBossMob, u)),
+        (P.enc.pin == u) and "PIN" or ""}, " ")
+    end
+  end
+  list[#list + 1] = {t = time and time() or 0, tag = tag, id = P.enc.id, name = P.enc.name, kind = Plain(kind),
+    combat = Plain(Call(InCombatLockdown)) and true or false, boss = table.concat(bosses), restr = table.concat(restr, " "),
+    plates = plates}
+  while #list > 40 do table.remove(list, 1) end
+end
+P.Probe = Probe
 
 local function Hide(region)
   if type(region) ~= "table" or not region.SetAlpha then return end
@@ -437,20 +493,46 @@ end
 
 -- Encounter start / end: restyle every plate (boss frame on / off).
 local encEv = CreateFrame("Frame")
-for _, e in ipairs({"ENCOUNTER_START", "ENCOUNTER_END", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE"}) do pcall(encEv.RegisterEvent, encEv, e) end
-encEv:SetScript("OnEvent", function(_, event)
+for _, e in ipairs({"ENCOUNTER_START", "ENCOUNTER_END", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE",
+    "PLAYER_REGEN_DISABLED", "INSTANCE_ENCOUNTER_ENGAGE_UNIT"}) do pcall(encEv.RegisterEvent, encEv, e) end
+encEv:SetScript("OnEvent", function(_, event, a1, a2)
   -- Quest log changed (objective done, quest taken / handed in): only the
   -- quest icons, a moment later (it comes in bursts).
   if event == "QUEST_LOG_UPDATE" then
     if On() then PSS:Soon("plates-quest", function() pcall(P.QuestIcons, P) end, 0.2) end
     return
   end
-  PSS.inEncounter = event == "ENCOUNTER_START"
-  topDirty = true
-  -- (the boss diagnostic of 3.7.225-3.7.227 is gone: its saved log too)
-  if event == "PLAYER_ENTERING_WORLD" and PetSkillScoutDB then PetSkillScoutDB.bossDiag = nil end
-  if not On() then return end
-  P:SquareAll()
+  if event == "ENCOUNTER_START" then
+    PSS.inEncounter = true
+    P.enc = {id = Plain(a1), name = Plain(a2)}
+    pcall(P.PinBoss, P)
+    if On() then pcall(Probe, "start") end
+    PSS:Soon("plates-boss", function()
+      pcall(P.PinBoss, P)
+      if On() then pcall(Probe, "start+0.5") end
+    end, 0.5)
+  elseif event == "ENCOUNTER_END" then
+    if On() then pcall(Probe, "end") end
+    local old = P.enc.pin
+    PSS.inEncounter = false
+    P.enc = {}
+    Restyle({old})
+  elseif event == "PLAYER_REGEN_DISABLED" then
+    if PSS.inEncounter then
+      pcall(P.PinBoss, P)
+      if On() then pcall(Probe, "combat") end
+    end
+  elseif event == "INSTANCE_ENCOUNTER_ENGAGE_UNIT" then
+    if On() then pcall(Probe, "engage") end
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    -- (a /reload in the middle of a boss fight)
+    local IE = C_InstanceEncounter
+    PSS.inEncounter = IE and IE.IsEncounterInProgress and Plain(Call(IE.IsEncounterInProgress)) == true or false
+    if not PSS.inEncounter then P.enc = {} end
+    -- (the boss diagnostic of 3.7.225-3.7.227 is gone: its saved log too)
+    if PetSkillScoutDB then PetSkillScoutDB.bossDiag = nil end
+    if PSS.inEncounter then PSS:Soon("plates-boss-reload", function() pcall(P.PinBoss, P) end, 1) end
+  end
 end)
 
 local ev = CreateFrame("Frame")
@@ -458,17 +540,17 @@ for _, e in ipairs({"NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_
     "UNIT_MAXHEALTH", "UNIT_FACTION", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED"}) do pcall(ev.RegisterEvent, ev, e) end
 ev:SetScript("OnEvent", function(_, event, unit)
   if event == "PLAYER_TARGET_CHANGED" then
-    topDirty = true
     if On() then P:TargetChanged() end
     return
   end
   if type(unit) ~= "string" or not unit:find("^nameplate") then return end
-  if event ~= "UNIT_HEALTH" and event ~= "UNIT_MAXHEALTH" then topDirty = true end
   if event == "NAME_PLATE_UNIT_REMOVED" then
     local uf = unitOf[unit]
     if uf and ours[uf] then ours[uf]:Hide() end
     if uf and P.selUF == uf then P.selUF = nil end
     unitOf[unit] = nil
+    -- The boss's plate went: no new guess in this fight (it would be an add).
+    if P.enc.pin == unit then P.enc.pin, P.enc.lost = nil, true end
     return
   end
   if not On() then return end
@@ -476,20 +558,5 @@ ev:SetScript("OnEvent", function(_, event, unit)
   local uf = plate and (plate.UnitFrame or plate)
   if not uf or (uf.IsForbidden and uf:IsForbidden()) then return end
   if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then pcall(P.SquareHealth, P, uf, unit)
-  elseif event == "NAME_PLATE_UNIT_ADDED" and PSS.inEncounter then
-    -- A higher-level elite may have come into view: the boss frame can move -
-    -- the other plates again only when the encounter's top level changed, and
-    -- only those whose boss state is now different.
-    local before = topLvl
-    local after = TopLevel()
-    pcall(P.SquareStyle, P, uf, unit)
-    if after ~= before then
-      for u, f2 in pairs(unitOf) do
-        local fr = ours[f2]
-        if f2 ~= uf and fr and ((PSS:IsBoss(u) and true or false) ~= (fr.pssBoss or false)) then
-          pcall(P.SquareStyle, P, f2, u)
-        end
-      end
-    end
   else pcall(P.SquareStyle, P, uf, unit) end
 end)
