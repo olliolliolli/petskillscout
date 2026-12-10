@@ -206,6 +206,10 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.236
+- Data update: quests (Darkmoon decks, Legacy of Valor, Head of the Obliterator), the bosses of the new
+  raids Barrow Deeps and Hyjal Summit, two new quest rewards in the gear tab.
+
 3.7.235
 - Hunter network: if the game refuses the channel, the addon now says why; if a join gets no answer,
   it says so too. More members of the channel are found. If the network cannot work because sharing
