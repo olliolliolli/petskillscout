@@ -54,6 +54,7 @@ local function newObj(kind)
   mt.m_SetHeight = function(self, h) self.h = h end
   mt.m_SetPoint = function(self, ...) self.points[#self.points + 1] = {...} end
   mt.m_ClearAllPoints = function(self) self.points = {} end
+  mt.m_SetAllPoints = function(self, rel) self.points = {{"TOPLEFT", rel}, {"BOTTOMRIGHT", rel}} end
   mt.m_GetParent = function(self) return self.parent end
   mt.m_SetParent = function(self, p) self.parent = p end
   mt.m_GetName = function(self) return self.name end

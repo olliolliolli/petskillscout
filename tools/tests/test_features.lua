@@ -1108,20 +1108,21 @@ try("own bags: the key ring window opens (the game's bag windows stay hidden)", 
   I:HideGameBags()
   local hidden = frames[1]:GetParent()
   ok(hidden ~= UIParent and frames[2]:GetParent() == hidden, "the game's bag windows are hidden")
+  ok(hidden.points and #hidden.points > 0, "the hidden frame has a place on the screen (the game anchors bag windows to it)")
   -- The game opens the key ring in its second window.
   frames[2].bagID = I.KEYRING; frames[2]:Show()
   I:ShowKeyring()
-  ok(frames[2]:GetParent() == UIParent and frames[1]:GetParent() == hidden, "the key ring window is shown, the others stay hidden")
+  ok(frames[2]:GetParent() ~= hidden and frames[1]:GetParent() == hidden, "the key ring window is shown, the others stay hidden")
   frames[2]:Hide(); frames[2].scripts.OnHide(frames[2])
   ok(frames[2]:GetParent() == hidden, "closed: back under the hidden frame")
-  -- Closed in combat: put back when the fight ends.
-  frames[2]:Show(); I:ShowKeyring()
+  -- In combat too (the game's bag windows are not protected).
   MOCK.combat = true
+  frames[2]:Show(); I:ShowKeyring()
+  ok(frames[2]:GetParent() ~= hidden, "opened in combat: shown")
   frames[2]:Hide(); frames[2].scripts.OnHide(frames[2])
-  ok(frames[2]:GetParent() == UIParent and I.rehideKeyring, "closed in combat: waits")
+  ok(frames[2]:GetParent() == hidden, "closed in combat: hidden at once")
   MOCK.combat = false
-  MOCK.Fire("PLAYER_REGEN_ENABLED")
-  ok(frames[2]:GetParent() == hidden, "after the fight: hidden again")
+
   for i = 1, 3 do _G["ContainerFrame" .. i] = nil end
   I.gameBagsHidden = nil
   PetSkillScoutDB.ownBags, PSS.RevUILoaded = oldOwn, oldRev

@@ -949,7 +949,12 @@ function I:CloseGameBags() end
 local hiddenParent
 function I:HideGameBags()
   if InCombat() or self.gameBagsHidden or not self:Enabled() then return end
-  hiddenParent = hiddenParent or CreateFrame("Frame", "PetSkillScoutHiddenBags")
+  if not hiddenParent then
+    hiddenParent = CreateFrame("Frame", "PetSkillScoutHiddenBags", UIParent)
+    -- (the game anchors a bag window to its parent - UpdateContainerFrameAnchors:
+    -- a parent without a place on the screen left the key ring window nowhere)
+    hiddenParent:SetAllPoints(UIParent)
+  end
   hiddenParent:Hide()
   local cb = G("ContainerFrameCombinedBags")
   if cb then cb:SetParent(hiddenParent) end
@@ -960,35 +965,76 @@ end
 -- ContainerFrames, Camelot KeyRingMixin -> ToggleBag(KEYRING_CONTAINER)) is
 -- taken out of the hidden frame while it shows the keys, and put back when
 -- it closes (out of combat; in combat at its end).
-I.KEYRING = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or KEYRING_CONTAINER or -2
+I.KEYRING = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or KEYRING_CONTAINER or -1
 local function IsKeyring(f)
   local ok, yes = pcall(function() return f:IsShown() and f.MatchesBagID and f:MatchesBagID(I.KEYRING) end)
   return ok and yes and true or false
 end
+-- Where the key ring window goes: left of our bag window when it is open,
+-- else where the game put it (its anchor, the hidden frame, covers the screen).
+-- (The game's bag windows are not protected: allowed in combat too.)
+local function PlaceKeyring(f)
+  if not (win and win.IsShown and win:IsShown()) then return end
+  pcall(f.ClearAllPoints, f)
+  pcall(f.SetPoint, f, "BOTTOMRIGHT", win, "BOTTOMLEFT", -8, 0)
+end
 function I:ShowKeyring()
-  if InCombat() or not hiddenParent then return end
+  if not hiddenParent then return end
   for i = 1, 13 do
     local f = G("ContainerFrame" .. i)
     if f and f:GetParent() == hiddenParent and IsKeyring(f) then
-      f:SetParent(UIParent)
+      f:SetParent(G("ContainerFrameContainer") or UIParent)
       f.pssKeyring = true
+      PlaceKeyring(f)
       if not f.pssKeyHook and f.HookScript then
         f.pssKeyHook = true
         f:HookScript("OnHide", function(self)
           if not self.pssKeyring then return end
           self.pssKeyring = nil
-          if InCombat() then I.rehideKeyring = true else self:SetParent(hiddenParent) end
+          self:SetParent(hiddenParent)
         end)
       end
     end
   end
 end
+-- Temporary (2026-12-10): what happens on a key ring click (the key ring
+-- still did not open in game). The last 6 records in keyDiag.
+function I:KeyDiag(tag, id)
+  local db = DB()
+  local list = db.keyDiag or {}
+  db.keyDiag = list
+  local function S(v) if PSS.IsSecret and PSS.IsSecret(v) then return "S" end return tostring(v) end
+  local function Q(fn, ...) local ok, a = pcall(fn, ...); return ok and S(a) or "err" end
+  local fr = {}
+  for i = 1, 13 do
+    local f = G("ContainerFrame" .. i)
+    if f then
+      local p = f:GetParent()
+      local pn = p and (p.GetName and p:GetName()) or tostring(p)
+      local pt = {pcall(f.GetPoint, f, 1)}
+      local rel = pt[3]
+      fr[#fr + 1] = string.format("%d:id%s sh%s vis%s a%s par%s pt%s/%s/%s", i, Q(f.GetID, f), Q(f.IsShown, f), Q(f.IsVisible, f),
+        Q(f.GetEffectiveAlpha, f), tostring(pn), tostring(pt[2]), tostring(rel and rel.GetName and rel:GetName() or rel),
+        tostring(pt[5]) .. "," .. tostring(pt[6]))
+    end
+  end
+  local kb = G("KeyRingButton")
+  local key = kb and string.format("sh%s en%s vis%s", Q(kb.IsShown, kb), Q(kb.IsEnabled, kb), Q(kb.IsVisible, kb)) or "none"
+  local cv = GetCVarBool and Q(GetCVarBool, "showKeyring") or "?"
+  local should = C_ActionBar and C_ActionBar.ShouldShowKeyring and Q(C_ActionBar.ShouldShowKeyring) or "?"
+  local size = GetKeyRingSize and Q(GetKeyRingSize) or (C_Container and Q(C_Container.GetContainerNumSlots, I.KEYRING)) or "?"
+  list[#list + 1] = {t = time and time() or 0, tag = tag, id = tostring(id), on = self:Enabled() and true or false,
+    hp = hiddenParent and hiddenParent:GetName() or "none", key = key, cvar = cv, should = should, size = size,
+    combined = ContainerFrameSettingsManager and Q(ContainerFrameSettingsManager.IsUsingCombinedBags, ContainerFrameSettingsManager, I.KEYRING) or "?",
+    frames = fr}
+  while #list > 6 do table.remove(list, 1) end
+end
 function I:RehideKeyring()
-  if InCombat() or not hiddenParent then return end
+  if not hiddenParent then return end
   self.rehideKeyring = nil
   for i = 1, 13 do
     local f = G("ContainerFrame" .. i)
-    if f and f:GetParent() ~= hiddenParent and not f.pssKeyring then f:SetParent(hiddenParent) end
+    if f and f:GetParent() ~= hiddenParent and not f.pssKeyring and not IsKeyring(f) then f:SetParent(hiddenParent) end
   end
 end
 
@@ -1050,12 +1096,21 @@ local function HookGame()
     if type(_G[fn]) == "function" then hooksecurefunc(fn, function() Want("open") end) end
   end
   if type(CloseAllBags) == "function" then hooksecurefunc("CloseAllBags", function() Want("close") end) end
+  if type(UpdateContainerFrameAnchors) == "function" then
+    hooksecurefunc("UpdateContainerFrameAnchors", function()
+      for i = 1, 13 do local f = G("ContainerFrame" .. i); if f and f.pssKeyring then PlaceKeyring(f) end end
+    end)
+  end
   -- The key ring (a moment later: after the game's own code has run).
   for _, fn in ipairs({"ToggleBag", "OpenBag"}) do
     if type(_G[fn]) == "function" then
       hooksecurefunc(fn, function(id)
-        if id ~= I.KEYRING or not I:Enabled() then return end
-        if C_Timer and C_Timer.After then C_Timer.After(0, function() I:ShowKeyring() end) else I:ShowKeyring() end
+        if id ~= I.KEYRING then return end
+        pcall(I.KeyDiag, I, fn, id)
+        if not I:Enabled() then return end
+        if C_Timer and C_Timer.After then
+          C_Timer.After(0, function() I:ShowKeyring(); pcall(I.KeyDiag, I, fn .. "+1", id) end)
+        else I:ShowKeyring() end
       end)
     end
   end
@@ -1075,6 +1130,11 @@ end
 ev:SetScript("OnEvent", function(_, e)
   if e == "PLAYER_ENTERING_WORLD" then
     HookGame()
+    local kb = G("KeyRingButton")
+    if kb and not kb.pssKeyDiag and kb.HookScript then
+      kb.pssKeyDiag = true
+      kb:HookScript("OnClick", function(_, button) pcall(I.KeyDiag, I, "click " .. tostring(button), nil) end)
+    end
     if not InCombat() and I:Enabled() then MakeSecure() end
     return
   end
