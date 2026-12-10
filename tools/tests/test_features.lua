@@ -1121,6 +1121,11 @@ try("own bags: the key ring window opens (the game's bag windows stay hidden)", 
   ok(frames[2]:GetParent() ~= hidden, "opened in combat: shown")
   frames[2]:Hide(); frames[2].scripts.OnHide(frames[2])
   ok(frames[2]:GetParent() == hidden, "closed in combat: hidden at once")
+  -- Alt+Z (the whole interface hidden): OnHide comes, the window stays open.
+  frames[2]:Show(); I:ShowKeyring()
+  frames[2].scripts.OnHide(frames[2])
+  ok(frames[2]:GetParent() ~= hidden, "interface hidden (Alt+Z): the key ring stays out")
+  frames[2]:Hide(); frames[2].scripts.OnHide(frames[2])
   MOCK.combat = false
 
   for i = 1, 3 do _G["ContainerFrame" .. i] = nil end

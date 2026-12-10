@@ -974,7 +974,8 @@ end
 -- else where the game put it (its anchor, the hidden frame, covers the screen).
 -- (The game's bag windows are not protected: allowed in combat too.)
 local function PlaceKeyring(f)
-  if not (win and win.IsShown and win:IsShown()) then return end
+  -- (our window "closed" keeps its shown flag with alpha 0: IsOpen)
+  if not (win and I:IsOpen()) then return end
   pcall(f.ClearAllPoints, f)
   pcall(f.SetPoint, f, "BOTTOMRIGHT", win, "BOTTOMLEFT", -8, 0)
 end
@@ -985,11 +986,13 @@ function I:ShowKeyring()
     if f and f:GetParent() == hiddenParent and IsKeyring(f) then
       f:SetParent(G("ContainerFrameContainer") or UIParent)
       f.pssKeyring = true
+      pcall(f.SetClampedToScreen, f, true)
       PlaceKeyring(f)
       if not f.pssKeyHook and f.HookScript then
         f.pssKeyHook = true
         f:HookScript("OnHide", function(self)
-          if not self.pssKeyring then return end
+          -- (the whole interface hidden - Alt+Z - hides it too, but it stays open)
+          if not self.pssKeyring or self:IsShown() then return end
           self.pssKeyring = nil
           self:SetParent(hiddenParent)
         end)
@@ -1029,14 +1032,7 @@ function I:KeyDiag(tag, id)
     frames = fr}
   while #list > 6 do table.remove(list, 1) end
 end
-function I:RehideKeyring()
-  if not hiddenParent then return end
-  self.rehideKeyring = nil
-  for i = 1, 13 do
-    local f = G("ContainerFrame" .. i)
-    if f and f:GetParent() ~= hiddenParent and not f.pssKeyring and not IsKeyring(f) then f:SetParent(hiddenParent) end
-  end
-end
+
 
 -- Windows the game opens your bags with: our inventory opens next to them,
 -- closes with them, and LT / RT jump between them and ours.
@@ -1155,7 +1151,6 @@ ev:SetScript("OnEvent", function(_, e)
     if I:Enabled() then MakeSecure() end
     I.combat = nil
     I:HideGameBags()
-    if I.rehideKeyring then I:RehideKeyring() end
     if I.closed and win then win:EnableMouse(false); MuteChildren(win, true) end
     if I:IsOpen() and win then MuteChildren(win, false) end
     if I:IsOpen() then I:Refresh() elseif I.securePending then I:PlaceSecure() end
