@@ -219,6 +219,7 @@ quests = {
   [84148] = {n = "Серьезное предложение", g = 230319, gn = nil, f = "A", m = 1455, x = 43.4, y = 52.1, i = {226885}},
   [8415] = {n = "Chillwind Point", g = 928, gn = nil, f = "A", m = 1453, x = 48.5, y = 50.1, i = {}},
   [84164] = {n = "Just Compensation", g = 230319, gn = nil, f = "A", m = 1455, x = 43.5, y = 52.2, i = {226883, 226888}},
+  [84377] = {n = "End of the Dark Horde", g = nil, gn = nil, f = "A", m = nil, x = nil, y = nil, i = {}},
   [848] = {n = "Spores fongiques", g = 3390, gn = nil, f = "H", m = 1413, x = 51.5, y = 30.2, i = {}},
   [8551] = {n = "The Captain's Chest", g = 2500, gn = nil, f = "A", m = 1434, x = 26.8, y = 73.7, i = {11469, 270100}},
   [8552] = {n = "The Monogrammed Sash", g = nil, gn = nil, f = "A", m = nil, x = nil, y = nil, i = {}},
