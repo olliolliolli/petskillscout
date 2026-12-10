@@ -230,12 +230,14 @@ SB.frame:SetScript("OnEvent", function(_, event, a, b)
   if event == "ACTIVE_TALENT_GROUP_CHANGED" then lastSpecSwitch = GetTime and GetTime() or 0; Log("spec switch %s -> %s", tostring(b), tostring(a)) end
   if event == "ACTIONBAR_SLOT_CHANGED" then
     local slot = tonumber(a)
-    if slot and slot >= 1 and slot <= ACTION_SLOTS and not SB.placing then
+    local pad = slot and slot > ACTION_SLOTS and C_GamepadUI and C_GamepadUI.IsValidGamepadActionStorageSlotIndex
+      and Plain(Call(C_GamepadUI.IsValidGamepadActionStorageSlotIndex, slot)) == true
+    if slot and slot >= 1 and (slot <= ACTION_SLOTS or pad) and not SB.placing then
       local kind, id = Call(GetActionInfo, slot)
       kind, id = Plain(kind), Plain(id)
       local name = kind == "spell" and id and SpellNameRank(id) or nil
       SB.lastSlot = SB.lastSlot or {}
-      local key = tostring(kind) .. ":" .. tostring(id)
+      local key = tostring(kind) .. ":" .. tostring(kind == "macro" and Plain(Call(GetActionText, slot)) or id)
       if SB.lastSlot[slot] ~= key and (kind or not (SB.lastNil and SB.lastNil == (GetTime and GetTime() or 0))) then
         Log("slot %d now %s %s %s", slot, tostring(kind), tostring(id), tostring(name))
       end

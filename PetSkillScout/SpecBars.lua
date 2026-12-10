@@ -190,11 +190,19 @@ end
 -- the button the game named, only when it is first filled, within 10 s:
 -- a spell you put twice yourself is never touched. With the spec bars on,
 -- anything pushed right after a switch comes off (the spec's own bars decide).
-function SB:DedupeOn() local d = DB(); return d ~= nil and d.pushDedupe ~= false end
--- RevUI and PetSkillScout both loaded: one of them does it (PetSkillScout).
+function SB:DedupeOn()
+  local d = DB()
+  if not (d ~= nil and d.pushDedupe ~= false) then return false end
+  -- Both add-ons loaded: on only when on in both (RevUI's switch counts too).
+  local Rv = rawget(_G, "Rev" .. "UI")
+  local rdb = rawget(_G, "Rev" .. "UIDB")
+  if Rv ~= nil and Rv ~= PSS and type(rdb) == "table" and rdb.pushDedupe == false then return false end
+  return true
+end
+-- RevUI and PetSkillScout both loaded: PetSkillScout does it, RevUI's copy waits.
 function SB:Yield()
   local O = rawget(_G, "Pet" .. "SkillScout")
-  return O ~= nil and O ~= PSS and O.SpecBars ~= nil and O.SpecBars.DedupeOn ~= nil and O.SpecBars:DedupeOn() and true or false
+  return O ~= nil and O ~= PSS and O.SpecBars ~= nil and O.SpecBars.DedupeOn ~= nil
 end
 local function PushLog(fmt, ...)
   SB:Log(fmt, ...)
@@ -203,23 +211,52 @@ local function PushLog(fmt, ...)
 end
 local function Now() return GetTime and GetTime() or 0 end
 local function CursorBusy() return Call(GetCursorInfo) ~= nil end
+local function PadUI() return InputUtil and InputUtil.IsGamepadUIEnabled and Plain(Call(InputUtil.IsGamepadUIEnabled)) == true or false end
+local function PadSlot(s)
+  local G = C_GamepadUI and C_GamepadUI.IsValidGamepadActionStorageSlotIndex
+  return G ~= nil and Plain(Call(G, s)) == true
+end
+-- A copy you can see and use (the game's own rule: ActionButtonUtil): the bar
+-- of its page is shown - not page 2 while page 1 is up, not another stance's
+-- or form's bar, not a bar switched off.
+local function Visible(s)
+  local page = math.floor((s - 1) / 12) + 1
+  local cur = Plain(Call(GetActionBarPage)) or 1
+  local bonus = Plain(Call(GetBonusBarOffset)) or 0
+  if page == 1 then return cur == 1 and bonus == 0 end
+  if page == 2 then return cur == 2 end
+  if page >= 7 and page <= 10 then return bonus > 0 and page == 6 + bonus end
+  local GB = _G.MultiActionBar_GetBarForPage
+  if GB then
+    local ok, bar = pcall(GB, page)
+    if ok and type(bar) == "table" and bar.IsShown then return bar:IsShown() and true or false end
+  end
+  return true
+end
+SB.Visible = Visible
 local function Base(id)
   local b = C_Spell and C_Spell.GetBaseSpell and Plain(Call(C_Spell.GetBaseSpell, id))
   return type(b) == "number" and b or id
 end
--- Another "spell" button with this spell (its ID, its base spell).
-local function OtherCopy(id, slot)
-  local s = SpellOn(id, slot)
-  if s then return s end
+-- Another "spell" button with this spell (its ID, its base spell) on the
+-- bars you use now: the gamepad's bars in the gamepad interface, else the
+-- visible keyboard / mouse bars.
+local SET = Enum and Enum.ActionBarSet or {}
+local function OtherCopy(id, slot, pad)
+  if pad == nil then pad = PadUI() end
   local b = Base(id)
-  if b ~= id then s = SpellOn(b, slot); if s then return s end end
+  if not pad then
+    local s = SpellOn(id, slot)
+    if s and Visible(s) then return s end
+    if b ~= id then s = SpellOn(b, slot); if s and Visible(s) then return s end end
+  end
   local F = C_ActionBar and C_ActionBar.FindSpellActionButtons
   if F then
-    local list = Call(F, b)
+    local list = Call(F, b, pad and (SET.Gamepad or 2) or (SET.Mkb or 1))
     if type(list) == "table" then
       for _, x in ipairs(list) do
         x = Plain(x)
-        if type(x) == "number" and x ~= slot then
+        if type(x) == "number" and x ~= slot and (pad or Visible(x)) then
           local t = Plain(Call(GetActionInfo, x))
           if t == "spell" then return x end
         end
@@ -227,16 +264,28 @@ local function OtherCopy(id, slot)
     end
   end
 end
+SB.OtherCopy = OtherCopy
 SB.pushWatch = {}
 function SB:Pushed(spellID, slot, page)
   spellID, slot = tonumber(spellID), tonumber(slot)
   local cur = slot and Plain(Call(GetActionInfo, slot))
   PushLog("game pushed spell %s to slot %s (page %s), now %s, also on %s", tostring(spellID), tostring(slot),
     tostring(page), tostring(cur), tostring(spellID and slot and OtherCopy(spellID, slot)))
-  if not (spellID and slot and slot >= 1 and slot <= self.SLOTS) then return end
+  if not spellID or not slot then return end
   local recent = self:Enabled() and (self.switching or self.settling or (self.doneAt and Now() - self.doneAt < 30)) and true or false
   local dedupe = self:DedupeOn() and not self:Yield()
-  if not (recent or dedupe) then return end
+  if not (recent or dedupe) then
+    PushLog("left alone: %s", self:DedupeOn() and "the other add-on does it" or "option off")
+    return
+  end
+  -- Gamepad interface: the event names no slot (0); the gamepad bars pick a
+  -- free button themselves - the first gamepad slot that gets this spell.
+  if slot == 0 then
+    self.padPush = self.padPush or {}
+    self.padPush[Base(spellID)] = {id = spellID, untilT = Now() + 10, recent = recent}
+    return
+  end
+  if slot < 1 then return end
   self.pushWatch[slot] = {id = spellID, untilT = Now() + 10, recent = recent}
   -- The button is filled up to a few seconds after the event: look again
   -- (the slot change event does it too).
@@ -249,37 +298,81 @@ function SB:Pushed(spellID, slot, page)
   end
   poll()
 end
+-- A gamepad slot was filled: the gamepad push it answers.
+function SB:PadFilled(slot)
+  if not (self.padPush and next(self.padPush)) or not PadSlot(slot) then return end
+  local t, sid = Call(GetActionInfo, slot)
+  t, sid = Plain(t), Plain(sid)
+  if t ~= "spell" or not sid then return end
+  local p = self.padPush[Base(sid)]
+  if not p then return end
+  self.padPush[Base(sid)] = nil
+  if Now() > p.untilT then return end
+  self.pushWatch[slot] = {id = p.id, untilT = Now() + 10, recent = p.recent, pad = true}
+  PushLog("game pushed spell %d to gamepad slot %d", sid, slot)
+  self:PushFilled(slot)
+end
 -- The watched button: decided once, when it is first filled.
 function SB:PushFilled(slot)
   local w = self.pushWatch[slot]
   if not w then return end
-  if not w.later and Now() > w.untilT then self.pushWatch[slot] = nil; return end
+  local now = Now()
+  if w.later then
+    if now > w.laterUntil then self.pushWatch[slot] = nil; PushLog("slot %d: waited too long, left alone", slot); return end
+  elseif now > w.untilT then
+    self.pushWatch[slot] = nil
+    PushLog("slot %d: not filled in 10 s, left alone", slot)
+    return
+  end
   local t, sid = Call(GetActionInfo, slot)
   t, sid = Plain(t), Plain(sid)
-  if not t then return end -- not filled yet
+  if not t then
+    -- Emptied after it was filled (you moved it): not ours any more.
+    if w.decided then self.pushWatch[slot] = nil end
+    return
+  end
   if not (t == "spell" and (sid == w.id or Base(sid or 0) == Base(w.id))) then
     self.pushWatch[slot] = nil -- something else is there now: not ours to touch
+    PushLog("slot %d: something else there now, left alone", slot)
     return
   end
   if not w.decided then
     w.decided = true
-    w.other = OtherCopy(sid, slot)
+    w.other = OtherCopy(sid, slot, w.pad)
     if not (w.recent or w.other) then
       self.pushWatch[slot] = nil
       PushLog("kept spell %d on slot %d (a new spell)", sid, slot)
       return
     end
   end
-  -- Not in combat and not while you hold something: after that.
+  -- Not in combat and not while you hold something: after that (5 minutes at most).
   if InCombat() or CursorBusy() then
-    w.later = true
-    if not InCombat() and C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(SB.PushFilled, SB, slot) end) end
+    if not w.later then
+      w.later, w.laterUntil = true, now + 300
+      PushLog("slot %d: later (%s)", slot, InCombat() and "combat" or "cursor")
+    end
+    if not InCombat() and not w.timer and C_Timer and C_Timer.After then
+      w.timer = true
+      C_Timer.After(1, function() w.timer = nil; pcall(SB.PushFilled, SB, slot) end)
+    end
     return
   end
+  -- After a wait: the other copy must still be there.
+  if w.later and not w.recent then
+    w.other = OtherCopy(sid, slot, w.pad)
+    if not w.other then self.pushWatch[slot] = nil; PushLog("kept spell %d on slot %d (no other copy now)", sid, slot); return end
+  end
   self.pushWatch[slot] = nil
+  local was = self.restoring
   self.restoring = true
   Call(ClearCursor); Call(PickupAction, slot); Call(ClearCursor)
-  self.restoring = false
+  self.restoring = was
+  -- The spec's own copy of the bars forgets it too (else it comes back).
+  if self:Enabled() and not (self.switching or self.settling) then
+    local st = self:Store()
+    local g = self.group or self:Group()
+    if st and st[g] then st[g][slot] = false end
+  end
   PushLog("took the extra spell %d off slot %d (also on %s)", sid, slot, tostring(w.other))
 end
 
@@ -459,6 +552,7 @@ if CreateFrame then
       pcall(SB.TalentsChanged, SB)
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
       local slot = tonumber(a)
+      if slot and SB.padPush and next(SB.padPush) then pcall(SB.PadFilled, SB, slot) end
       if slot and SB.pushWatch[slot] then pcall(SB.PushFilled, SB, slot) end
       pcall(SB.SlotChanged, SB, a)
     elseif event == "SPELL_PUSHED_TO_ACTIONBAR" then

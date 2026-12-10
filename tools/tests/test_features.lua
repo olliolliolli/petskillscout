@@ -1201,6 +1201,12 @@ try("game pushes: duplicate spells taken off, on by default and on its own", fun
   rawset(_G, "PetSkillScout", fakeOther)
   ok(SB:Yield() == true, "another copy (RevUI's view) yields to PetSkillScout")
   rawset(_G, "PetSkillScout", realG)
+  -- Both loaded and switched off in RevUI: off (on only when on in both).
+  local fakeRev = {}
+  rawset(_G, "RevUI", fakeRev); rawset(_G, "RevUIDB", {pushDedupe = false})
+  ok(SB:DedupeOn() == false, "RevUI's switch off: PetSkillScout leaves it too")
+  rawset(_G, "RevUIDB", {}); ok(SB:DedupeOn() == true, "RevUI's switch on: PetSkillScout does it")
+  rawset(_G, "RevUI", nil); rawset(_G, "RevUIDB", nil)
   -- T11: the pushed ID differs, its base spell is on the bars.
   local oldSpell = C_Spell
   C_Spell = setmetatable({GetBaseSpell = function(id) if id == 777002 then return 777001 end return id end}, {__index = oldSpell or {}})
@@ -1208,6 +1214,59 @@ try("game pushes: duplicate spells taken off, on by default and on its own", fun
   MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 777002, 71, 1); fill(71, 777002); MOCK.RunTimers()
   ok(bars[71] == nil, "an override of a spell on the bars: the copy comes off")
   C_Spell = oldSpell
+  -- As in game: taking a spell off fires the slot event at once (synchronous).
+  PickupAction = function(s2) cursor = bars[s2]; bars[s2] = nil; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", s2) end
+  -- A copy on page 2 (not shown while page 1 is up) does not count: the button stays.
+  bars[14] = 5116
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 5116, 9, 1); fill(9, 5116); MOCK.RunTimers()
+  ok(bars[9] == 5116, "a copy only on a hidden page: the visible button stays")
+  -- Gamepad interface: the event names slot 0, the gamepad bars fill their own slot.
+  local oldIU, oldGP, oldFind = InputUtil, C_GamepadUI, C_ActionBar and C_ActionBar.FindSpellActionButtons
+  InputUtil = {IsGamepadUIEnabled = function() return true end}
+  C_GamepadUI = {IsValidGamepadActionStorageSlotIndex = function(x) return x >= 200 end}
+  C_ActionBar = C_ActionBar or {}
+  C_ActionBar.FindSpellActionButtons = function(id, set)
+    local out = {}
+    for x, v in pairs(bars) do if v == id and ((set == 2 and x >= 200) or (set ~= 2 and x < 200)) then out[#out + 1] = x end end
+    return out
+  end
+  bars[201] = 3044
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 3044, 0, 0); fill(205, 3044); MOCK.RunTimers()
+  ok(bars[205] == nil and bars[201] == 3044, "gamepad: the game's copy on the gamepad bar comes off")
+  -- ... a copy only on the keyboard bars (not used now) does not count.
+  bars[33] = 19801
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 19801, 0, 0); fill(206, 19801); MOCK.RunTimers()
+  ok(bars[206] == 19801, "gamepad: a copy only on the keyboard bars does not count")
+  InputUtil, C_GamepadUI = oldIU, oldGP
+  C_ActionBar.FindSpellActionButtons = oldFind
+  -- Waiting (cursor busy), you move the copy away and later put the spell there
+  -- yourself: it stays.
+  bars[26] = 2643
+  cursor = 9999
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 2643, 27, 1); fill(27, 2643)
+  bars[27] = nil; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 27) -- moved away
+  cursor = nil; MOCK.RunTimers()
+  bars[27] = 2643; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 27); MOCK.RunTimers()
+  ok(bars[27] == 2643, "moved away while waiting, put back later by you: stays")
+  -- Waiting, the original goes: the copy stays (the spell keeps one button).
+  bars[28] = 1510
+  cursor = 9999
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 1510, 29, 1); fill(29, 1510)
+  bars[28] = nil; MOCK.Fire("ACTIONBAR_SLOT_CHANGED", 28)
+  cursor = nil; MOCK.RunTimers()
+  ok(bars[29] == 1510, "the original gone while waiting: the copy stays")
+  -- Spec bars on: a copy taken off after the fight is gone from the spec's copy too.
+  PetSkillScoutDB.specBars = true
+  local st = SB:Store()
+  local g = SB.group or SB:Group()
+  if st then st[g] = st[g] or {} end
+  bars[100] = 3045
+  MOCK.combat = true
+  MOCK.Fire("SPELL_PUSHED_TO_ACTIONBAR", 3045, 101, 1); fill(101, 3045)
+  MOCK.combat = false
+  MOCK.Fire("PLAYER_REGEN_ENABLED"); MOCK.RunTimers()
+  ok(bars[101] == nil and st and st[g] and st[g][101] == false, "spec bars: the spec's copy forgets the removed duplicate")
+  PetSkillScoutDB.specBars = nil
   GetActionInfo, HasAction, PickupAction, ClearCursor, GetCursorInfo = old[1], old[2], old[3], old[4], old[5]
   PetSkillScoutDB.spellBarAuto, PetSkillScoutDB.specBars, PetSkillScoutDB.pushDedupe = old[6], old[7], old[8]
   SB.pushWatch = {}
