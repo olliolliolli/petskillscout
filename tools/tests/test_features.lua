@@ -1305,7 +1305,31 @@ try("pet teachers: Forever's own teachers, raids not in Forever yet", function()
   PSS.Atlas:Build()
   local rec = PSS.Atlas:Get(11357)
   ok(rec and rec.unavailable, "the beast list marks Son of Hakkar")
-  ok(PSS.Locale.uk.tagClosed and PSS.Locale.ru.tagClosed, "the mark in every language")
+  local all = true
+  for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do if not (PSS.Locale[lang] or {}).tagClosed then all = false end end
+  ok(all, "the mark in every language")
+  -- Every ability some beast teaches is learned from beasts (route, "where to learn").
+  local wrong = {}
+  for _, b in ipairs(PSS.Beasts) do
+    local a2 = PSS.Abilities[b.ability]
+    if a2 and a2.learn ~= "beast" and not wrong[b.ability] then wrong[b.ability] = true; wrong[#wrong + 1] = b.ability end
+  end
+  ok(#wrong == 0, "abilities with teaching beasts are learned from beasts (" .. table.concat(wrong, ", ") .. ")")
+  -- One beast, one set of points (the old Sewer Beast record had the classic map's).
+  local first, clash = {}, {}
+  for _, b in ipairs(PSS.Beasts) do
+    if b.mapID and b.spawnPoints and b.spawnPoints[1] then
+      local k = b.mapID .. ":" .. b.spawnPoints[1][1] .. "," .. b.spawnPoints[1][2]
+      if first[b.npcID] and first[b.npcID] ~= k then clash[#clash + 1] = tostring(b.npcID) end
+      first[b.npcID] = first[b.npcID] or k
+    end
+  end
+  ok(#clash == 0, "one set of points per beast (" .. table.concat(clash, ", ") .. ")")
+  -- Beasts the map data knows without a position get the checked points.
+  local owl = PSS.Atlas:Get(249053)
+  ok(owl and owl.spawnPoints and #owl.spawnPoints > 0 and owl.mapID == 2482, "Hyjal Owl has its points in the beast list")
+  local sewer = PSS.Atlas:Get(3581)
+  ok(sewer and sewer.spawnPoints and sewer.spawnPoints[1][1] == 47.1, "Sewer Beast: the Forever map's points")
   -- Giant Surf Glider is a Turtle on Forever.
   for _, b in ipairs(PSS.Beasts) do if b.npcID == 5432 then ok(b.family == "Turtle", "Giant Surf Glider: Turtle") end end
 end)

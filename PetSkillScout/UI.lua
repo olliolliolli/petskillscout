@@ -2303,7 +2303,7 @@ function UI:UpdateBeastList(rebuild)
       if rec.isRare then table.insert(tags, "|cffb592f5" .. L("tagRare") .. "|r") end
       if rec.elite then table.insert(tags, "|cffff8040" .. L("rareElite") .. "|r") end
       if rec.teaches then table.insert(tags, "|cff8fc8ff" .. L("tagTeaches") .. "|r") end
-      if rec.unavailable then tags = {"|cff8a8a8a" .. L("tagClosed") .. "|r"} end
+      if rec.unavailable then table.insert(tags, 1, "|cff8a8a8a" .. L("tagClosed") .. "|r") end
       row.tags:SetText(table.concat(tags, " · "))
       row:Show()
     else

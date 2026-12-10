@@ -92,7 +92,7 @@ function R:BestRank(ability)
   local best
   for _, b in ipairs(PSS.Beasts or {}) do
     local r = tonumber(b.rank)
-    if b.ability == ability and r and (b.minLevel or 1) <= level and FactionOK(b) and Located(b) then
+    if b.ability == ability and r and (b.minLevel or 1) <= level and FactionOK(b) and Located(b) and not PSS:Unavailable(b) then
       if not best or r > best then best = r end
     end
   end
