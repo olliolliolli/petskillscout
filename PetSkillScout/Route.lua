@@ -66,7 +66,7 @@ function R:Candidates(ability, rank)
   local here = PSS.Nav and { PSS.Nav:PlayerPos() } or {}
   local out = {}
   for _, b in ipairs(PSS.Beasts or {}) do
-    if b.ability == ability and tonumber(b.rank) == tonumber(rank) and FactionOK(b) then
+    if b.ability == ability and tonumber(b.rank) == tonumber(rank) and FactionOK(b) and not PSS:Unavailable(b) then
       local c = {beast = b, canTame = (b.minLevel or 1) <= level, located = Located(b) and true or false}
       if c.located and here[1] then
         local p = b.spawnPoints and b.spawnPoints[1] or {b.x, b.y}

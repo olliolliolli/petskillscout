@@ -345,6 +345,15 @@ PSS.BeastPositionsATT = {
 [276189]={mapID=1429,points={{52.4,79.8},{59.8,80.2},{65.6,76.4}}},
 [276198]={mapID=1411,points={{69,71.6},{60.6,89.6},{63.6,95.6}}},
 }
+-- Instances not in WoW: Forever yet (commented out in ATT): their beasts cannot be reached.
+PSS.UnavailableZones = {
+  ["Blackwing Lair"] = true,
+  ["Molten Core"] = true,
+  ["Naxxramas"] = true,
+  ["Ruins of Ahn'Qiraj"] = true,
+  ["Temple of Ahn'Qiraj"] = true,
+  ["Zul'Gurub"] = true,
+}
 -- Hunter and pet trainers (ATT zone entries): f = faction when only one may use them.
 PSS.TrainersATT = {
 

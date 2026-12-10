@@ -369,7 +369,7 @@ local function Candidates(mapID)
   end
   local tracked = PetSkillScoutDB and PetSkillScoutDB.tracked or {}
   for _, b in ipairs(PSS.Beasts or {}) do
-    if tracked[b.id] and b.mapID == mapID then
+    if tracked[b.id] and b.mapID == mapID and not PSS:Unavailable(b) then
       local t = Nav:TargetFromBeast(b)
       if t then
         table.insert(list, {target = t, icon = "Interface\\Icons\\Ability_Hunter_BeastTaming",

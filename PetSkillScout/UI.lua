@@ -2231,6 +2231,8 @@ function UI:UpdateBeastList(rebuild)
     end
     self.bDistAt = GetTime and GetTime() or 0
     table.sort(list, function(a, b)
+      -- (beasts only in an instance not in WoW: Forever yet: last)
+      if (a.unavailable or false) ~= (b.unavailable or false) then return not a.unavailable end
       if st.sort == "near" then
         local ka = a._dist and 0 or (a._other and 1 or 2)
         local kb = b._dist and 0 or (b._other and 1 or 2)
@@ -2301,6 +2303,7 @@ function UI:UpdateBeastList(rebuild)
       if rec.isRare then table.insert(tags, "|cffb592f5" .. L("tagRare") .. "|r") end
       if rec.elite then table.insert(tags, "|cffff8040" .. L("rareElite") .. "|r") end
       if rec.teaches then table.insert(tags, "|cff8fc8ff" .. L("tagTeaches") .. "|r") end
+      if rec.unavailable then tags = {"|cff8a8a8a" .. L("tagClosed") .. "|r"} end
       row.tags:SetText(table.concat(tags, " · "))
       row:Show()
     else

@@ -120,6 +120,22 @@ for _, file in ipairs(__files(BASE .. "/forever")) do
 end
 table.sort(trainers)
 
+-- Instances WoW: Forever does not have yet: ATT keeps their whole file
+-- commented out (Zul'Gurub, Molten Core...). Beasts there are shown as such.
+local closed = {}
+for _, file in ipairs(__files(BASE .. "/forever/dungeons & raids")) do
+  local src = read(file)
+  local code = src:gsub("^%s*", "")
+  while code:match("^%-%-[^%[]") or code:match("^%-%-$") or code:match("^%-%-\r?\n") do
+    code = code:gsub("^[^\n]*\n?", "", 1):gsub("^%s*", "")
+  end
+  if code:match("^%-%-%[=*%[") then
+    local name = src:match("inst[a-z]*%(%d+%s*,[^\n]-%-%-%s*([^\n]-)%s*\n")
+    if name and name ~= "" then closed[#closed + 1] = name end
+  end
+end
+table.sort(closed)
+
 local ids = {}
 for id in pairs(pos) do ids[#ids + 1] = id end
 table.sort(ids)
@@ -136,6 +152,9 @@ for _, id in ipairs(ids) do
   for _, q in ipairs(pos[id].pts) do p[#p + 1] = string.format("{%g,%g}", q[1], q[2]) end
   f:write(string.format("[%d]={mapID=%d,points={%s}},\n", id, pos[id].map, table.concat(p, ",")))
 end
+f:write("}\n")
+f:write("-- Instances not in WoW: Forever yet (commented out in ATT): their beasts cannot be reached.\nPSS.UnavailableZones = {\n")
+for _, n in ipairs(closed) do f:write(string.format("  [\"%s\"] = true,\n", esc(n))) end
 f:write("}\n")
 f:write("-- Hunter and pet trainers (ATT zone entries): f = faction when only one may use them.\n")
 f:write("PSS.TrainersATT = {\n" .. table.concat(trainers, "\n") .. "\n}\n")

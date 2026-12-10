@@ -1273,6 +1273,43 @@ try("game pushes: duplicate spells taken off, on by default and on its own", fun
   MOCK.combat = false
 end)
 
+try("pet teachers: Forever's own teachers, raids not in Forever yet", function()
+  local function teachers(ability, rank)
+    local ids = {}
+    for _, b in ipairs(PSS.Beasts) do
+      if b.ability == ability and tonumber(b.rank) == rank then ids[b.npcID] = b end
+    end
+    return ids
+  end
+  local r6, r5 = teachers("Lightning Breath", 6), teachers("Lightning Breath", 5)
+  ok(r6[272401] and r6[272401].zone == "Feralas" and r6[272401].mapID == 1444 and #r6[272401].spawnPoints >= 8,
+    "Lightning Breath 6: Vale Screamer in Feralas, with its spawn points")
+  ok(r5[269057] and r5[5349], "Lightning Breath 5: Mirrorscale and Arash-ethis")
+  ok(teachers("Dive", 3)[272401], "Vale Screamer teaches Dive 3 too")
+  for _, k in ipairs({{"Mine!", 2, 211965}, {"Mine!", 5, 249053}, {"Dismember", 4, 272384}, {"Pinch", 5, 272377},
+      {"Sonic Blast", 3, 262037}, {"Sonic Blast", 5, 272342}, {"Tendon Rip", 4, 5985}, {"Tendon Rip", 5, 272386},
+      {"Dust Cloud", 4, 272391}, {"Lightning Breath", 3, 5834}}) do
+    ok(teachers(k[1], k[2])[k[3]], k[1] .. " " .. k[2] .. ": its Forever teacher " .. k[3])
+  end
+  -- Pet levels of the ranks are the game's (1/12/24/36/48/60), not ATT's teacher levels.
+  local meta = PSS.Ranks["Lightning Breath"]
+  ok(meta and meta[5].petLevel == 48 and meta[6].petLevel == 60, "Lightning Breath 5/6 at pet level 48/60")
+  -- Zul'Gurub is not in WoW: Forever yet: Son of Hakkar is no way to rank 6.
+  ok(PSS.UnavailableZones and PSS.UnavailableZones["Zul'Gurub"] and not PSS.UnavailableZones["Onyxia's Lair"]
+    and not PSS.UnavailableZones["The Temple of Atal'Hakkar"], "closed: Zul'Gurub; open: Onyxia's Lair, Sunken Temple")
+  ok(PSS:Unavailable(r6[11357]) and not PSS:Unavailable(r6[272401]), "Son of Hakkar cannot be reached, Vale Screamer can")
+  local c = PSS.Route:Candidates("Lightning Breath", 6)
+  local hakkar = false
+  for _, x in ipairs(c) do if x.beast.npcID == 11357 then hakkar = true end end
+  ok(c[1] and c[1].beast.npcID == 272401 and not hakkar, "the route to rank 6 goes to Vale Screamer, never Zul'Gurub")
+  PSS.Atlas:Build()
+  local rec = PSS.Atlas:Get(11357)
+  ok(rec and rec.unavailable, "the beast list marks Son of Hakkar")
+  ok(PSS.Locale.uk.tagClosed and PSS.Locale.ru.tagClosed, "the mark in every language")
+  -- Giant Surf Glider is a Turtle on Forever.
+  for _, b in ipairs(PSS.Beasts) do if b.npcID == 5432 then ok(b.family == "Turtle", "Giant Surf Glider: Turtle") end end
+end)
+
 -- 18. Spell bar helper: never puts another spell in place of yours ---------------
 try("spell bar helper", function()
   local H = PSS.SpellBar

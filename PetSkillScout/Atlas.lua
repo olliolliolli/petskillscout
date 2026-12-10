@@ -1,6 +1,16 @@
 -- Copyright (c) 2025-2026 DarthRev1. All rights reserved. See LICENSE.txt.
 -- Atlas of every tameable beast (AtlasData.lua): decoding, lookups and filters.
 local PSS = PetSkillScout
+-- A beast you cannot reach yet: all its zones are instances WoW: Forever does
+-- not have (PSS.UnavailableZones, from ATT at every check).
+function PSS:Unavailable(b)
+  local U = PSS.UnavailableZones
+  if not (U and b) then return false end
+  local zones = b.zones or (b.zone and {b.zone}) or {}
+  if #zones == 0 then return false end
+  for _, z in ipairs(zones) do if not U[z] then return false end end
+  return true
+end
 PSS.Atlas = { list = {}, byNpc = {}, built = false }
 local A = PSS.Atlas
 
@@ -99,6 +109,8 @@ function A:Build()
       self.byNpc[b.npcID] = rec
     end
   end
+  -- Beasts only in an instance WoW: Forever does not have yet.
+  for _, rec in ipairs(self.list) do rec.unavailable = PSS:Unavailable(rec) or nil end
   -- Beasts still without a position: ATT positions on their own zone map (PetDataATT.lua).
   for _, rec in ipairs(self.list) do
     local att = PSS.BeastPositionsATT and PSS.BeastPositionsATT[rec.npcID]
