@@ -206,6 +206,17 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.237
+- Pet teachers: Forever's own teachers added (e.g. Vale Screamer for Lightning Breath 6, Mirrorscale
+  for Lightning Breath 5, teachers of Dismember, Pinch, Sonic Blast, Tendon Rip, Dust Cloud, Mine!).
+  The new Forever pet abilities are taught by beasts: the route and "where to learn" show them now.
+  Beasts only in raids WoW: Forever does not have yet are marked and listed last, no route to them.
+- No duplicate spells from the game: when the game puts a talent spell on a free button by itself and
+  it is on your bars already, the extra copy comes off (own option, on by default; gamepad bars too).
+- Boss nameplates: only the real boss gets the boss look - no more adds.
+- Own bags: the key ring opens again.
+- Data update: quests, vendors, raid bosses.
+
 3.7.236
 - Data update: quests (Darkmoon decks, Legacy of Valor, Head of the Obliterator), the bosses of the new
   raids Barrow Deeps and Hyjal Summit, two new quest rewards in the gear tab.
