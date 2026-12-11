@@ -1,4 +1,4 @@
--- Vendors of hunter-usable gear: generated from AllTheThings (Forever), commit e731be7, MIT licence (QuestDB-LICENSE.txt).
+-- Vendors of hunter-usable gear: generated from AllTheThings (Forever), commit 44f1500, MIT licence (QuestDB-LICENSE.txt).
 -- [item] = {npc, x, y, uiMapID, rep = {factionID, standing}, hol = event, h = the Horde vendor when another, side = A / H when only that side can buy}
 local PSS = PetSkillScout
 PSS.VendorDB = {
@@ -1398,6 +1398,10 @@ PSS.VendorDB = {
 [275602]={15176,51.2,38.8,1451,rep={609,9000}},
 [275603]={15176,51.2,38.8,1451,rep={609,9000}},
 [275892]={265346,52.8,80.2,1437,side="A"},
+[275968]={266861,52.8,40.4,1452,rep={2819,3000}},
+[275969]={266861,52.8,40.4,1452,rep={2819,3000}},
+[275970]={266861,52.8,40.4,1452,rep={2819,3000}},
+[275971]={266861,52.8,40.4,1452,rep={2819,3000}},
 [275993]={3685,47.6,58.4,1412,rep={81,42000},side="H"},
 [276063]={4731,59.8,52.6,1420,rep={68,42000},side="H"},
 [276188]={259012,65.8,74.4,2521},
@@ -1488,6 +1492,7 @@ PSS.VendorDB = {
 [277093]={271483,59.7,75.9,2521},
 [277094]={271483,59.7,75.9,2521},
 [277095]={271483,59.7,75.9,2521},
+[277153]={266861,52.8,40.4,1452,rep={2819,9000}},
 [277508]={268745,37.0,29.0,1454},
 [277716]={4225,63.7,22.3,1457,side="A"},
 [278079]={3014,49.2,39.6,1456},
