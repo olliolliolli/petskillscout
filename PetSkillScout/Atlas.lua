@@ -111,23 +111,7 @@ function A:Build()
   end
   -- Beasts only in an instance WoW: Forever does not have yet.
   for _, rec in ipairs(self.list) do rec.unavailable = PSS:Unavailable(rec) or nil end
-  -- Beasts without a position: the checked points of Database.lua first ...
-  local dbPos = {}
-  for _, b in ipairs(PSS.Beasts or {}) do
-    if b.npcID and b.verifiedCoords and b.mapID and type(b.spawnPoints) == "table" and #b.spawnPoints > 0 then
-      local cur = dbPos[b.npcID]
-      if not cur or (tostring(b.id):find("^fv%-") and not tostring(cur.id):find("^fv%-")) then dbPos[b.npcID] = b end
-    end
-  end
-  for _, rec in ipairs(self.list) do
-    local b = dbPos[rec.npcID]
-    if b and not (rec.spawnPoints and #rec.spawnPoints > 0) then
-      rec.mapID, rec.spawnPoints = b.mapID, b.spawnPoints
-      rec.x, rec.y = b.spawnPoints[1][1], b.spawnPoints[1][2]
-      rec.verifiedCoords = true
-    end
-  end
-  -- ... then ATT positions on their own zone map (PetDataATT.lua).
+  -- Beasts still without a position: ATT positions on their own zone map (PetDataATT.lua).
   for _, rec in ipairs(self.list) do
     local att = PSS.BeastPositionsATT and PSS.BeastPositionsATT[rec.npcID]
     if att and not (rec.spawnPoints and #rec.spawnPoints > 0) then
