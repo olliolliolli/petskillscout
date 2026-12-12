@@ -175,11 +175,58 @@ try("plates", function()
   P.enc = {}
   Clear()
   -- The boss runs in from afar (no plate at the start): pinned when its plate comes.
+  local oldCb0 = UnitAffectingCombat
+  UnitAffectingCombat = function() return true end
   MOCK.Fire("ENCOUNTER_START", 362, "Guard Mol'dar"); MOCK.RunTimers(); MOCK.Fire("PLAYER_REGEN_DISABLED")
   Add("nameplate2", 57, "normal"); Add("nameplate3", 59, "normal"); Add("nameplate1", 59, "elite")
   MOCK.RunTimers()
   ok(PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate3"), "a boss whose plate came later is pinned")
   MOCK.Fire("ENCOUNTER_END", 362, "Guard Mol'dar")
+  UnitAffectingCombat = oldCb0
+  Clear()
+  -- An add's plate comes before its higher boss (Cho'Rush 60, King Gordok 62): the boss wins.
+  local oldCb = UnitAffectingCombat
+  UnitAffectingCombat = function() return true end
+  MOCK.Fire("ENCOUNTER_START", 368, "King Gordok"); MOCK.RunTimers()
+  Add("nameplate2", 60, "elite"); MOCK.RunTimers()
+  Add("nameplate1", 62, "elite"); MOCK.RunTimers()
+  ok(PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate2"), "a later, higher elite in the fight takes the mark (up, never down)")
+  Add("nameplate3", 58, "elite"); MOCK.RunTimers()
+  ok(PSS:IsBoss("nameplate1"), "a lower one does not take it")
+  MOCK.Fire("ENCOUNTER_END", 368, "King Gordok")
+  Clear()
+  -- An elite out of the fight comes into view later: no mark.
+  UnitAffectingCombat = function(u) return u ~= "nameplate1" end
+  MOCK.Fire("ENCOUNTER_START", 366, "Captain Kromcrush"); MOCK.RunTimers()
+  Add("nameplate1", 59, "elite"); MOCK.RunTimers()
+  ok(not PSS:IsBoss("nameplate1"), "a late elite out of the fight is no boss")
+  -- Later, two adds in the fight and you target one: no pick by target.
+  Gone("nameplate1")
+  UnitAffectingCombat = function() return true end
+  Add("nameplate2", 58, "elite"); Add("nameplate3", 58, "elite")
+  UnitIsUnit = function(a, b) return a == b or (a == "nameplate3" and b == "target") or (b == "nameplate3" and a == "target") end
+  MOCK.Fire("PLAYER_TARGET_CHANGED"); MOCK.RunTimers()
+  ok(not PSS:IsBoss("nameplate3") and not PSS:IsBoss("nameplate2"), "late: two of the top level, your target an add: no mark")
+  UnitIsUnit = function(a, b) return a == b end
+  MOCK.Fire("ENCOUNTER_END", 366, "Captain Kromcrush")
+  Clear()
+  -- The game's own boss was in view once (Onyxia flies off): no guessing in this fight.
+  MOCK.Fire("ENCOUNTER_START", 1084, "Onyxia"); MOCK.RunTimers()
+  Add("nameplate1", -1, "worldboss"); MOCK.RunTimers()
+  Gone("nameplate1")
+  Add("nameplate2", 63, "elite"); MOCK.RunTimers()
+  ok(not PSS:IsBoss("nameplate2"), "the game's boss out of view: its adds get no mark")
+  MOCK.Fire("ENCOUNTER_END", 1084, "Onyxia")
+  Clear()
+  -- Back after dying (no reload) while the fight goes on: no mark from the trash at the door.
+  C_InstanceEncounter = {IsEncounterInProgress = function() return true end}
+  MOCK.Fire("PLAYER_ENTERING_WORLD", false, false)
+  Add("nameplate1", 60, "elite"); MOCK.RunTimers(); MOCK.Fire("PLAYER_TARGET_CHANGED")
+  ok(not PSS:IsBoss("nameplate1"), "ghost run: plates after the world entry give no mark")
+  C_InstanceEncounter = {IsEncounterInProgress = function() return false end}
+  MOCK.Fire("PLAYER_ENTERING_WORLD", false, false)
+  P.enc = {}
+  UnitAffectingCombat = oldCb
   Clear()
   -- Two of the top level: your target.
   Add("nameplate1", 59, "elite"); Add("nameplate5", 59, "elite"); Add("nameplate4", 58, "elite")

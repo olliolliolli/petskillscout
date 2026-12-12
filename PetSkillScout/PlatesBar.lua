@@ -38,10 +38,11 @@ end
 --   SecretWhenUnitIdentityRestricted), no boss1..5 unit, UnitHealthMax secret,
 --   and a nameplate may not be compared with "boss1" (RequiresComparableUnitTokens).
 --   So during an encounter (ENCOUNTER_START before the pull - OneButtonRotation's
---   bossLog) ONE plate is pinned at the start: the only hostile elite of the
---   highest level in view - none when two share that level or a real boss
---   (above) is in view. It stays until its plate goes or the fight ends; it
---   never jumps to an add. Before the pull nothing tells a dungeon boss from
+--   bossLog) ONE plate is pinned: at the start the only hostile elite of the
+--   highest level in view (two of them: the one you target), later (its plate
+--   came into view) the only one of the top level already in the fight - none
+--   when the game's own boss is in the fight. It stays until its plate goes
+--   or the fight ends and only ever moves up a level, never to an add. Before the pull nothing tells a dungeon boss from
 --   trash (Stratholme diagnostic, 2026-12-03).
 -- * BossDB (NPC IDs from ATT): only where the game shows who a unit is.
 -- Lives here and not in BossDB.lua, which tools/att/genbosses.py rewrites.
@@ -64,25 +65,28 @@ P.Strong = Strong
 -- The encounter: its id / name, the pinned plate, and "lost" once that plate
 -- went (no new guess: it would be an add).
 P.enc = {}
-local function Candidate()
+-- late: a look after the start (a plate came into view, a new target): only
+-- elites already in the fight, and no pick by your target (you may target an add).
+local function Candidate(late)
   P.pinScans = (P.pinScans or 0) + 1
   local top, which, count, targeted = nil, nil, 0, {}
   for u in pairs(live) do
     if Call(UnitExists, u) and Hostile(u) then
-      if Strong(u) then return nil end
+      -- The game's own boss is in this fight: no guessing in it at all.
+      if Strong(u) then P.enc.strong = true return nil end
       local c = Classif(u)
-      if c == "elite" or c == "rareelite" then
+      if (c == "elite" or c == "rareelite") and (not late or Plain(Call(UnitAffectingCombat, u)) == true) then
         local l = Lvl(u)
         if l and l > 0 then
           if not top or l > top then top, which, count = l, u, 1
           elseif l == top then count = count + 1 end
-          if Plain(Call(UnitIsUnit, u, "target")) == true then targeted[l] = u end
+          if not late and Plain(Call(UnitIsUnit, u, "target")) == true then targeted[l] = u end
         end
       end
     end
   end
   if count == 1 then return which end
-  -- Two or more of the top level: the one you target (none: no guess).
+  -- At the start, two or more of the top level: the one you target (none: no guess).
   if count > 1 and top and targeted[top] then return targeted[top] end
 end
 local function PlateOf(u)
@@ -122,13 +126,28 @@ local function Restyle(a, b)
   end
   P.restyled = (P.restyled or 0) + 1
 end
-function P:PinBoss()
+-- late: see Candidate. A late pin may still move up to a higher elite in the
+-- fight (the boss is never below its adds: Alexei 60 / 57-59, Kromcrush 61 /
+-- 58, Gordok 62 / 60), never down; late looks only in the first 30 s.
+P.LATE_WINDOW = 30
+function P:PinBoss(late)
   local e = self.enc
-  if not PSS.inEncounter or e.lost then return end
-  if e.pin and Call(UnitExists, e.pin) then return end
+  if not PSS.inEncounter or e.lost or e.strong then return end
+  local now = GetTime and GetTime() or 0
+  if late and e.startT and now - e.startT > self.LATE_WINDOW then return end
+  local has = e.pin and Call(UnitExists, e.pin)
+  if has and not e.late then return end
   local old = e.pin
-  e.pin = Candidate()
-  if e.pin ~= old then Restyle(old, e.pin) end
+  local new = Candidate(late)
+  if e.strong then
+    if old then e.pin = nil; Restyle(old) end
+    return
+  end
+  if not new or new == old then return end
+  if has and (Lvl(new) or 0) <= (Lvl(old) or 0) then return end
+  e.pin, e.late = new, late and true or nil
+  Restyle(old, new)
+  if late and On() then pcall(P.Probe, "late-pin") end
 end
 
 -- Temporary (2026-12-10): what the game shows on the plates at a boss pull,
@@ -522,7 +541,7 @@ encEv:SetScript("OnEvent", function(_, event, a1, a2)
   end
   if event == "ENCOUNTER_START" then
     PSS.inEncounter = true
-    P.enc = {id = Plain(a1), name = Plain(a2)}
+    P.enc = {id = Plain(a1), name = Plain(a2), startT = GetTime and GetTime() or 0}
     pcall(P.PinBoss, P)
     if On() then pcall(Probe, "start") end
     PSS:Soon("plates-boss", function()
@@ -549,7 +568,14 @@ encEv:SetScript("OnEvent", function(_, event, a1, a2)
     if not PSS.inEncounter then P.enc = {} end
     -- (the boss diagnostic of 3.7.225-3.7.227 is gone: its saved log too)
     if PetSkillScoutDB then PetSkillScoutDB.bossDiag = nil end
-    if PSS.inEncounter and a2 == true then PSS:Soon("plates-boss-reload", function() pcall(P.PinBoss, P) end, 1) end
+    if PSS.inEncounter and a2 == true then
+      P.enc = {}
+      PSS:Soon("plates-boss-reload", function() pcall(P.PinBoss, P) end, 1)
+    elseif PSS.inEncounter then
+      -- Back after dying while the fight goes on (no reload): no guess from
+      -- the trash at the door.
+      P.enc = {lost = true}
+    end
   end
 end)
 
@@ -559,14 +585,14 @@ for _, e in ipairs({"NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_
 ev:SetScript("OnEvent", function(_, event, unit)
   if event == "PLAYER_TARGET_CHANGED" then
     if On() then P:TargetChanged() end
-    if PSS.inEncounter and not P.enc.pin and not P.enc.lost then pcall(P.PinBoss, P) end
+    if PSS.inEncounter and not P.enc.lost then pcall(P.PinBoss, P, true) end
     return
   end
   if type(unit) ~= "string" or not unit:find("^nameplate") then return end
   if event == "NAME_PLATE_UNIT_ADDED" then
     live[unit] = true
-    if PSS.inEncounter and not P.enc.pin and not P.enc.lost then
-      PSS:Soon("plates-boss-added", function() pcall(P.PinBoss, P) end, 0.2)
+    if PSS.inEncounter and not P.enc.lost then
+      PSS:Soon("plates-boss-added", function() pcall(P.PinBoss, P, true) end, 0.2)
     end
   end
   if event == "NAME_PLATE_UNIT_REMOVED" then
