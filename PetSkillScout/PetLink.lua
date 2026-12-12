@@ -1,3 +1,4 @@
+-- Copyright (c) 2025-2026 DarthRev1. All rights reserved. See LICENSE.txt.
 -- Pet cards in chat. "Share" puts "[PetSkillScout: Wolfie] Wolf 60, Bite 8..."
 -- into your chat input; you send it yourself like any message. Other players
 -- with PetSkillScout see the bracket as a link: clicking it asks your client for
@@ -30,7 +31,7 @@ function P:OwnCard()
   for _, s in ipairs(pet.spells or {}) do
     if s.key and PSS.Abilities[s.key] then table.insert(skills, {key = s.key, rank = s.rank}) end
   end
-  local guid = UnitGUID and UnitGUID("pet")
+  local guid = UnitGUID and PSS.Plain(UnitGUID("pet"))
   local npc = pet.npcID
   if not npc and type(guid) == "string" then
     local _, _, _, _, _, id = strsplit("-", guid)
@@ -98,9 +99,14 @@ function P:Share()
   local text = self:ShareText()
   if not text then PSS:Print(L("petNone")) return end
   local box = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-  if box and box.Insert then box:Insert(text)
-  elseif ChatFrame_OpenChat then ChatFrame_OpenChat(text)
-  else PSS:Print(text) end
+  -- Only into a chat box you opened (ChatFrame_OpenChat from addon code
+  -- could leave the chat box's type tainted for your macros).
+  if not (box and box.Insert) then
+    PSS:Print(text)
+    PSS:Print(L("chatOpenFirst"))
+    return
+  end
+  box:Insert(text)
   if PetSkillScoutDB then PetSkillScoutDB.cardsShared = (PetSkillScoutDB.cardsShared or 0) + 1 end
   if PSS.Achieve then pcall(PSS.Achieve.Check, PSS.Achieve) end
 end
@@ -166,7 +172,7 @@ end
 if EventRegistry and EventRegistry.RegisterCallback then
   pcall(EventRegistry.RegisterCallback, EventRegistry, "SetItemRef", function(_, link) P:HandleLink(link) end, P)
 end
-if hooksecurefunc then pcall(hooksecurefunc, "SetItemRef", function(link) P:HandleLink(link) end) end
+if hooksecurefunc then pcall(PSS.HookSecure, "SetItemRef", function(link) P:HandleLink(link) end) end
 
 -- Whisper protocol ---------------------------------------------------------------
 local lastReply = {}
@@ -212,3 +218,5 @@ if PSS.Sync then
   PSS.Sync.handlers.C = OnCard
 end
 P.SkillsText = SkillsText
+watch.pssKey = "PetLink"
+PSS:Every(watch, 1)

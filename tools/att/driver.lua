@@ -107,20 +107,59 @@ io.stderr:write(string.format("data files ok %d, failed %d\n", nok, nfail))
 local quests, count = {}, 0
 local function walk(node, ctx, depth)
   if type(node) ~= "table" or depth > 60 then return end
+  if __visit then __visit(node) end -- genpets.lua
   local c = ctx
   if node.mapID or node.instanceID or node.maps or node.headerID or node.npcID then
     c = {}
     for k, v in pairs(ctx) do c[k] = v end
     if node.mapID then c.map = node.mapID end
-    if node.instanceID then c.inst = node.instanceID end
+    if node.instanceID then c.inst = node.instanceID; c.raid = rawget(node, "isRaid") and true or nil end
     if node.maps and not node.questID then c.maps = node.maps end
+  end
+  -- Holiday content (ROOTS.Holidays, or a node with an event): seasonal NPCs
+  -- stand there only during the event.
+  -- holiday = the event ID (EVENTS.*, the same IDs as the game calendar), or
+  -- -1 when the node is under ROOTS.Holidays without an event.
+  local ev = tonumber(rawget(node, "e"))
+  if ev or (ctx.root and ROOTS and ctx.root == tostring(ROOTS.Holidays) and not c.holiday) then
+    if c == ctx then c = {}; for k, v in pairs(ctx) do c[k] = v end end
+    c.holiday = ev or c.holiday or -1
+  end
+  -- One quest written for both factions: {allianceQuestData = q(A, ...),
+  -- hordeQuestData = q(H, ...), lvl, groups...}. Each becomes a quest of its
+  -- own with the shared fields plus its own (giver, position) and its faction.
+  local aq, hq = rawget(node, "allianceQuestData"), rawget(node, "hordeQuestData")
+  if type(aq) == "table" or type(hq) == "table" then
+    for _, pair in ipairs({{aq, ALLIANCE_ONLY}, {hq, HORDE_ONLY}}) do
+      local q, races = pair[1], pair[2]
+      if type(q) == "table" then
+        local m = {}
+        for k, v in pairs(node) do if k ~= "allianceQuestData" and k ~= "hordeQuestData" then m[k] = v end end
+        for k, v in pairs(q) do
+          -- Both have groups (shared: rewards; own: objectives): keep both.
+          if k == "groups" and type(m.groups) == "table" and type(v) == "table" then
+            local g = {}
+            for _, x in ipairs(m.groups) do g[#g + 1] = x end
+            for _, x in ipairs(v) do g[#g + 1] = x end
+            m.groups = g
+          else
+            m[k] = v
+          end
+        end
+        if m.races == nil then m.races = races end
+        walk(m, c, depth + 1)
+      end
+    end
+    return
   end
   if rawget(node, "questID") then
     count = count + 1
     local id = node.questID
     local prev = quests[id]
     if not prev or (not prev.coord and (node.coord or node.coords)) then
-      quests[id] = {node = node, ctx = c}
+      quests[id] = {node = node, ctx = c, holiday = c.holiday or (prev and prev.holiday)}
+    elseif c.holiday and not prev.holiday then
+      prev.holiday = c.holiday
     end
   end
   local g = rawget(node, "groups") or rawget(node, "g")
