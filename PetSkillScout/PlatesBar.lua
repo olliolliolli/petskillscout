@@ -405,6 +405,7 @@ function P:SquareStyle(uf, unit)
   self:PlaceRaidIcon(uf)
   self:PlaceCast(uf)
   self:PlaceAuras(uf)
+  if not self.aurasOn then self:AllMyAuras(true) end
   if self.FollowBar then pcall(self.FollowBar, self, uf, f) end
   self:SquareHealth(uf, unit)
 end
@@ -531,7 +532,28 @@ function P:PlaceAuras(uf)
   local af = uf and rawget(uf, "AurasFrame")
   local dl = af and rawget(af, "DebuffListFrame")
   if not (f and dl and f:IsShown()) or (dl.IsForbidden and dl:IsForbidden()) then return end
-  pcall(function() dl:ClearAllPoints(); dl:SetPoint("BOTTOM", f, "TOP", 0, 3) end)
+  -- (its icons are 25 px: smaller, like the slim bar; the offset is in its own scale)
+  pcall(function() dl:SetScale(0.6); dl:ClearAllPoints(); dl:SetPoint("BOTTOM", f, "TOP", 0, 5) end)
+end
+
+-- The game's row shows only the debuffs flagged for plates
+-- (Blizzard_NamePlateAuras.lua: aura.nameplateShowPersonal) unless this CVar
+-- is on; our own icons used to show all of yours. On while the theme's bars
+-- are used (outside combat), the old value put back when they are off.
+local AURA_CVAR = "nameplateShowAllPersonalAuras"
+function P:AllMyAuras(on)
+  local db = PetSkillScoutDB
+  if not db or (InCombatLockdown and InCombatLockdown()) or GetCVar(AURA_CVAR) == nil then return end
+  if on then
+    if GetCVar(AURA_CVAR) ~= "1" then
+      if db.plateAurasSaved == nil then db.plateAurasSaved = GetCVar(AURA_CVAR) end
+      pcall(SetCVar, AURA_CVAR, "1")
+    end
+    self.aurasOn = true
+  elseif db.plateAurasSaved ~= nil then
+    pcall(SetCVar, AURA_CVAR, db.plateAurasSaved)
+    db.plateAurasSaved, self.aurasOn = nil, nil
+  end
 end
 
 -- Raid target icon (skull, shield...): the game puts it left of its own bar
@@ -618,6 +640,13 @@ encEv:SetScript("OnEvent", function(_, event, a1, a2)
       P.enc = {lost = true}
     end
   end
+end)
+
+-- The theme's bars off (after a load): the aura CVar back as it was.
+local auraEv = CreateFrame("Frame")
+pcall(auraEv.RegisterEvent, auraEv, "PLAYER_ENTERING_WORLD")
+auraEv:SetScript("OnEvent", function()
+  PSS:Soon("plates-auras", function() if not On() then pcall(P.AllMyAuras, P, false) end end, 3)
 end)
 
 local ev = CreateFrame("Frame")

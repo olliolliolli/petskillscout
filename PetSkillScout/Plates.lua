@@ -295,8 +295,12 @@ function P:UpdateDebuffs(uf, unit)
   local e = Extra(uf, hb)
   -- With the theme's bar the game's own debuff row is shown over it (it sees
   -- your debuffs in combat too, where their data is secret to addons): ours stay hidden.
+  -- (when the game hides its row - a simplified plate, debuffs off in its
+  -- options - ours show again)
   local ourBar0 = P.Ours and P:Ours(uf)
-  if ourBar0 and ourBar0:IsShown() then
+  local af = F(uf, "AurasFrame")
+  local dl = af and F(af, "DebuffListFrame")
+  if ourBar0 and ourBar0:IsShown() and dl and dl:IsShown() and af:IsShown() then
     for _, d in ipairs(e.debuffs) do d:Hide() end
     return
   end

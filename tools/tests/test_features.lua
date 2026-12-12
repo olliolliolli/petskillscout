@@ -118,6 +118,7 @@ try("plates", function()
   local dl = boss.AurasFrame.DebuffListFrame
   ok(boss.ClassificationFrame.alpha == 0 and dl.alpha ~= 0, "the game's elite mark hidden, its debuff row shown")
   ok(dl.points[1] and dl.points[1][1] == "BOTTOM" and dl.points[1][2] == fb0, "the game's debuff row over our bar")
+  ok(dl.scale == 0.6, "its icons smaller, like the slim bar")
   boss:UpdateAnchors()
   ok(dl.points[1] and dl.points[1][2] == fb0, "and again after the game re-anchors the plate")
   -- Our own debuff icons stay hidden then (no second row; they cannot read
@@ -128,6 +129,18 @@ try("plates", function()
   local anyOwn = false
   for _, d in ipairs(P.extra[boss] and P.extra[boss].debuffs or {}) do if d:IsShown() then anyOwn = true end end
   ok(P.extra[boss] and not anyOwn, "our own debuff icons hidden under the theme's bar")
+  boss.AurasFrame.DebuffListFrame:Hide()
+  P:UpdateDebuffs(boss, "nameplate1")
+  ok(P.extra[boss].debuffs[1]:IsShown(), "ours again when the game hides its row")
+  boss.AurasFrame.DebuffListFrame:Show()
+  -- All your debuffs in the game's row (not only the ones flagged for plates),
+  -- the old value back when the theme's bars are off.
+  ok(GetCVar("nameplateShowAllPersonalAuras") == "1" and PetSkillScoutDB.plateAurasSaved == "0", "all your debuffs in the game's row")
+  local onWas, skinWas = P.on, PSS.Skin.active
+  P.on = false
+  MOCK.Fire("PLAYER_ENTERING_WORLD", false, false); MOCK.RunTimers()
+  ok(GetCVar("nameplateShowAllPersonalAuras") == "0" and PetSkillScoutDB.plateAurasSaved == nil, "the aura setting back when the theme's bars are off")
+  P.on, PSS.Skin.active = onWas, skinWas
   C_UnitAuras = oldUA
   -- Bosses. Plates register through the game's event (unitOf); helpers:
   local oldIsUnit, oldBossMob, oldSecrets, oldIE = UnitIsUnit, UnitIsBossMob, C_Secrets, C_InstanceEncounter

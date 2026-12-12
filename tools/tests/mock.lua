@@ -60,7 +60,8 @@ local function newObj(kind)
   mt.m_GetName = function(self) return self.name end
   mt.m_GetFrameLevel = function() return 1 end
   mt.m_GetCenter = function() return 100, 100 end
-  mt.m_GetScale = function() return 1 end
+  mt.m_GetScale = function(self) return self.scale or 1 end
+  mt.m_SetScale = function(self, v) self.scale = v end
   mt.m_GetEffectiveScale = function() return 1 end
   mt.m_GetAlpha = function(self) return self.alpha or 1 end
   mt.m_SetAlpha = function(self, a) self.alpha = a end
