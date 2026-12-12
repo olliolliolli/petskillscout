@@ -206,6 +206,11 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.239
+- Boss nameplates: fewer wrong boss marks - adds that come into view before their boss, elites not yet
+  in the fight, raid adds while the raid boss is out of view, and the trash at the door after you
+  died and ran back no longer get the boss look.
+
 3.7.238
 - Boss nameplates: a boss that runs in from afar is marked when its nameplate comes into view; when
   two elites of the same top level stand together, the one you target is the boss.
