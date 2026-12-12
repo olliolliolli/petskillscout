@@ -52,6 +52,16 @@ local function Plate(level, cls)
     self.RaidTargetFrame:ClearAllPoints()
     self.RaidTargetFrame:SetPoint("RIGHT", self.HealthBarsContainer, "LEFT", 0, 0)
   end
+  -- The game's cast bar and its own elite mark / debuff row.
+  uf.CastBarsContainer = CreateFrame("Frame")
+  local cb = CreateFrame("StatusBar")
+  cb.Icon = CreateFrame("Frame"); cb.Text = CreateFrame("Frame")
+  cb.ApplyStyleAndAnchoring = function(self)
+    self:ClearAllPoints(); self:SetPoint("TOPLEFT", uf.CastBarsContainer, "TOPLEFT", 0, 0)
+  end
+  uf.CastBarsContainer.castBar = cb
+  uf.ClassificationFrame = CreateFrame("Frame")
+  uf.AurasFrame = CreateFrame("Frame"); uf.AurasFrame.DebuffListFrame = CreateFrame("Frame")
   uf.pssLevel, uf.pssClass = level, cls
   return uf
 end
@@ -90,6 +100,15 @@ try("plates", function()
   local fb0 = P:Ours(boss)
   ok(fb0 and fb0.w == 104 and fb0.h == 10, "slim bar 104x10 (" .. tostring(fb0 and fb0.w) .. "x" .. tostring(fb0 and fb0.h) .. ")")
   ok(fb0 and #fb0.spikes == 1 and #fb0.horns == 0, "one small elite mark, no horns")
+  -- The game's cast bar under our bar, as wide as it, also after the game lays it out again.
+  local cb0 = boss.CastBarsContainer.castBar
+  local cp = cb0.points[1]
+  ok(cp and cp[1] == "TOPLEFT" and cp[2] == fb0 and cb0.h == 7, "cast bar under our slim bar")
+  cb0:ApplyStyleAndAnchoring()
+  cp = cb0.points[1]
+  ok(cp and cp[2] == fb0, "and again after the game re-anchors it")
+  -- The game's own elite dragon and debuff row are hidden (ours show them).
+  ok(boss.ClassificationFrame.alpha == 0 and boss.AurasFrame.DebuffListFrame.alpha == 0, "the game's elite mark and debuffs hidden")
   -- Bosses. Plates register through the game's event (unitOf); helpers:
   local oldIsUnit, oldBossMob, oldSecrets, oldIE = UnitIsUnit, UnitIsBossMob, C_Secrets, C_InstanceEncounter
   UnitIsUnit = function(a, b) return a == b end

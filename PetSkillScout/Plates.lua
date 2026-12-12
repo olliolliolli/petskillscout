@@ -128,7 +128,9 @@ function P:Style(plate, unit)
   local text, rare = self:Tag(unit)
   local tag = tags[uf]
   if text and not tag and hb then
-    tag = hb:CreateFontString(nil, "OVERLAY")
+    -- On the plate itself: the game's own bar is hidden by the theme (its
+    -- children too); placed right of our bar by FollowBar.
+    tag = uf:CreateFontString(nil, "OVERLAY")
     Font(tag, 8)
     tag:SetPoint("TOP", hb, "BOTTOM", 0, -3)
     tags[uf] = tag
@@ -262,6 +264,24 @@ local function Extra(uf, hb)
   return e
 end
 
+-- After our slim bar is styled: our debuffs over its name line and the tame
+-- tag right of it (also when the debuffs came before the bar on a new plate).
+function P:FollowBar(uf, f)
+  local e = extra[uf]
+  for i, d in ipairs(e and e.debuffs or {}) do
+    if d.pssOn ~= f then
+      d.pssOn = f
+      d:ClearAllPoints(); d:SetPoint("BOTTOMLEFT", f, "TOPLEFT", (i - 1) * 16, 16)
+    end
+  end
+  local tag = tags[uf]
+  if tag then
+    local quest = rawget(f, "quest")
+    local q = quest and quest:IsShown()
+    tag:ClearAllPoints(); tag:SetPoint("LEFT", f, "RIGHT", q and 18 or 4, 0)
+  end
+end
+
 function P:UpdateHealth(uf, unit)
   local hb = F(uf, "healthBar") or F(uf, "HealthBar")
   if not hb then return end
@@ -290,9 +310,15 @@ function P:UpdateDebuffs(uf, unit)
         local d = e.debuffs[shown]
         -- Over our slim bar's name line (not the game's hidden, wider bar).
         local ourBar = P.Ours and P:Ours(uf)
-        if ourBar and ourBar:IsShown() and d.pssOn ~= ourBar then
-          d.pssOn = ourBar
-          d:ClearAllPoints(); d:SetPoint("BOTTOMLEFT", ourBar, "TOPLEFT", (shown - 1) * 16, 16)
+        if ourBar and ourBar:IsShown() then
+          if d.pssOn ~= ourBar then
+            d.pssOn = ourBar
+            d:ClearAllPoints(); d:SetPoint("BOTTOMLEFT", ourBar, "TOPLEFT", (shown - 1) * 16, 16)
+          end
+        elseif d.pssOn ~= hb then
+          -- (the theme's bar is off: over the game's own bar again)
+          d.pssOn = hb
+          d:ClearAllPoints(); d:SetPoint("BOTTOMLEFT", hb, "TOPLEFT", (shown - 1) * 16, 18)
         end
         d.icon:SetTexture(icon)
         local left = type(exp) == "number" and exp > 0 and exp - now or nil

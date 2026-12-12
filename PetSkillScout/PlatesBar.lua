@@ -212,8 +212,7 @@ local function Build(uf)
   f.bg = f:CreateTexture(nil, "BACKGROUND", nil, -1); f.bg:SetTexture(FLAT); f.bg:SetAllPoints()
   f.bg:SetVertexColor(0.06, 0.07, 0.06, 0.9)
   f.bar = CreateFrame("StatusBar", nil, f); f.bar:SetAllPoints(); f.bar:SetStatusBarTexture(FLAT)
-  -- Same layout as the theme's unit frames: name inside on the left, health
-  -- on the right, the level in its own small square box on the left.
+  -- Health % inside on the right; the name with the level before it above the bar.
   f.pct = f.bar:CreateFontString(nil, "OVERLAY"); f.pct:SetFont(FONT, 8, "OUTLINE"); f.pct:SetPoint("RIGHT", -2, 0)
   -- Above the bar: the level (small, its difficulty colour), then the name.
   f.box = CreateFrame("Frame", nil, f); f.box:SetSize(16, 11)
@@ -227,8 +226,7 @@ local function Build(uf)
   f.box.bg:SetVertexColor(0.06, 0.07, 0.06, 0.9)
   f.box.edge:Hide(); f.box.bg:Hide() -- (just text now)
   f.lvl = f.box:CreateFontString(nil, "OVERLAY"); f.lvl:SetFont(FONT, 9, "OUTLINE"); f.lvl:SetPoint("LEFT", 1, 0)
-  -- Sharp gold points for elite / rare mobs: a diamond at each end and one
-  -- on top, each with a dark core, like the spikes of an elite frame.
+  -- Gold diamonds with a dark core for elite / rare mobs (one is used).
   f.spikes = {}
   local function Spike(size)
     local o = f:CreateTexture(nil, "OVERLAY", nil, 6); o:SetTexture(FLAT); o:SetSize(size, size); o:SetRotation(math.pi / 4)
@@ -237,10 +235,10 @@ local function Build(uf)
     f.spikes[#f.spikes + 1] = {o = o, i = i}
     return o
   end
-  -- Elite / rare / boss: one small gold diamond left of the bar.
-  Spike(8):SetPoint("CENTER", f, "LEFT", -6, 0)
-  -- Boss look: a blood-red glow around a bigger bar, a skull badge and two
-  -- long horns; pulses while the boss lives.
+  -- Elite / rare / boss: one small gold diamond left of the bar (placed by SquareEdge).
+  f.diamond = Spike(8)
+  f.diamond:SetPoint("CENTER", f, "LEFT", -7, 0)
+  -- (bossGlow: kept hidden; the boss look is a red edge and a skull)
   f.bossGlow = f:CreateTexture(nil, "BACKGROUND", nil, -4); f.bossGlow:SetTexture(FLAT)
   f.bossGlow:SetPoint("TOPLEFT", -6, 6); f.bossGlow:SetPoint("BOTTOMRIGHT", 6, -6)
   f.bossGlow:SetVertexColor(0.9, 0.05, 0.02, 0.45); f.bossGlow:Hide()
@@ -300,6 +298,11 @@ function P:SquareStyle(uf, unit)
   -- Forever's own level badge (the yellow ring): PlayerLevelDiffFrame.
   Hide(uf.PlayerLevelDiffFrame)
   for _, k in ipairs({"selectionHighlight", "aggroHighlight", "SelectionBorder", "LevelFrame", "levelFrame"}) do Hide(uf[k]) end
+  -- The game's elite / rare mark (our diamond shows it) and, when our own
+  -- debuffs are on, its debuff row (it sat over our name).
+  Hide(rawget(uf, "ClassificationFrame"))
+  local af = rawget(uf, "AurasFrame")
+  if af and not (PetSkillScoutDB and PetSkillScoutDB.plateExtras == false) then Hide(rawget(af, "DebuffListFrame")) end
   local gn = uf.name or uf.Name
   Hide(gn)
   -- Colour of the game's bar (reaction / tapped), passed on as it is.
@@ -401,6 +404,8 @@ function P:SquareStyle(uf, unit)
   self:SquareEdge(uf, unit, isSel)
   f:Show()
   self:PlaceRaidIcon(uf)
+  self:PlaceCast(uf)
+  if self.FollowBar then pcall(self.FollowBar, self, uf, f) end
   self:SquareHealth(uf, unit)
 end
 
@@ -433,9 +438,8 @@ function P:SquareEdge(uf, unit, isSel)
   -- The level: a small text above the bar, before the name (its width
   -- follows the text: "9", "60", "??").
   -- (plate parts cannot be measured on this client: by the number of characters)
-  local lt = ""
-  pcall(function() lt = f.lvl:GetText() or "" end)
-  local lw = (type(lt) == "string" and #lt or 2) * 6 + 2
+  local lw = 14
+  pcall(function() local lt = f.lvl:GetText() or ""; lw = #lt * 6 + 2 end)
   f.box:SetSize(lw, 11)
   pcall(f.name.SetWidth, f.name, W - lw - (boss and 13 or 0) - 1)
   f.box:ClearAllPoints(); f.box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", boss and 12 or -1, w + 1)
@@ -444,6 +448,8 @@ function P:SquareEdge(uf, unit, isSel)
   local bgc = Col("slot")
   f.bg:SetVertexColor(bgc[1], bgc[2], bgc[3], 0.85); f.box.bg:SetVertexColor(bgc[1], bgc[2], bgc[3], 0.85)
   if not f.lvlColoured then f.lvl:SetTextColor(c[1], c[2], c[3]) end
+  if f.diamond then f.diamond:ClearAllPoints(); f.diamond:SetPoint("CENTER", f, "LEFT", -(w + 6), 0) end
+  f.rtX = -(w + 14)
   -- Right of the bar: this mob is needed by a quest in your log (the game's
   -- own check, C_QuestLog.UnitIsRelatedToActiveQuest).
   if f.quest then
@@ -488,9 +494,32 @@ function P:TargetChanged()
   if new and ours[new] then pcall(P.SquareEdge, P, new, unitOfFrame(new), true) end
 end
 
+-- The game's cast bar (Blizzard_NamePlateCastingBar.lua ApplyStyleAndAnchoring)
+-- spans the whole plate: put under our slim bar, as wide as it, after every
+-- time the game lays it out. Only the bar itself (its holder is what the
+-- game's health bar hangs on); the classic style is left as the game draws it.
+function P:PlaceCast(uf)
+  local f = ours[uf]
+  local cbc = uf and rawget(uf, "CastBarsContainer")
+  local cb = cbc and rawget(cbc, "castBar")
+  if not (f and cb and f:IsShown()) or (cb.IsForbidden and cb:IsForbidden()) or rawget(cb, "classicStyleCastBar") then return end
+  pcall(function()
+    cb:ClearAllPoints()
+    cb:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -3)
+    cb:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -3)
+    cb:SetHeight(7)
+    if cb.Icon then cb.Icon:ClearAllPoints(); cb.Icon:SetPoint("RIGHT", cb, "LEFT", -3, 0); cb.Icon:SetSize(11, 11) end
+    if cb.Text then cb.Text:ClearAllPoints(); cb.Text:SetPoint("TOP", cb, "BOTTOM", 0, -1) end
+  end)
+  if not cb.pssCastHooked and cb.ApplyStyleAndAnchoring and hooksecurefunc then
+    cb.pssCastHooked = true
+    pcall(hooksecurefunc, cb, "ApplyStyleAndAnchoring", function() pcall(P.PlaceCast, P, uf) end)
+  end
+end
+
 -- Raid target icon (skull, shield...): the game puts it left of its own bar
 -- (NamePlateUnitFrameMixin:UpdateAnchors, Blizzard_NamePlateUnitFrame.lua),
--- which our wider bar covers. Moved left of our level box and lifted above our
+-- Moved left of our bar (past the elite diamond) and lifted above our
 -- frame; done again after every UpdateAnchors of that plate.
 function P:PlaceRaidIcon(uf)
   local f = ours[uf]
@@ -498,7 +527,7 @@ function P:PlaceRaidIcon(uf)
   if not (f and rt and f:IsShown()) or (rt.IsForbidden and rt:IsForbidden()) then return end
   pcall(function()
     rt:ClearAllPoints()
-    rt:SetPoint("RIGHT", f, "LEFT", -12, 0)
+    rt:SetPoint("RIGHT", f, "LEFT", f.rtX or -13, 0)
     rt:SetSize(14, 14)
     if rt.SetFrameStrata then rt:SetFrameStrata(f:GetFrameStrata()) end
     rt:SetFrameLevel(f:GetFrameLevel() + 10)
