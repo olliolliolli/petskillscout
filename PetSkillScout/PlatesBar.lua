@@ -66,7 +66,7 @@ P.Strong = Strong
 P.enc = {}
 local function Candidate()
   P.pinScans = (P.pinScans or 0) + 1
-  local top, which, count = nil, nil, 0
+  local top, which, count, targeted = nil, nil, 0, {}
   for u in pairs(live) do
     if Call(UnitExists, u) and Hostile(u) then
       if Strong(u) then return nil end
@@ -76,11 +76,14 @@ local function Candidate()
         if l and l > 0 then
           if not top or l > top then top, which, count = l, u, 1
           elseif l == top then count = count + 1 end
+          if Plain(Call(UnitIsUnit, u, "target")) == true then targeted[l] = u end
         end
       end
     end
   end
   if count == 1 then return which end
+  -- Two or more of the top level: the one you target (none: no guess).
+  if count > 1 and top and targeted[top] then return targeted[top] end
 end
 local function PlateOf(u)
   local GP = C_NamePlate and C_NamePlate.GetNamePlateForUnit
@@ -556,10 +559,16 @@ for _, e in ipairs({"NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_
 ev:SetScript("OnEvent", function(_, event, unit)
   if event == "PLAYER_TARGET_CHANGED" then
     if On() then P:TargetChanged() end
+    if PSS.inEncounter and not P.enc.pin and not P.enc.lost then pcall(P.PinBoss, P) end
     return
   end
   if type(unit) ~= "string" or not unit:find("^nameplate") then return end
-  if event == "NAME_PLATE_UNIT_ADDED" then live[unit] = true end
+  if event == "NAME_PLATE_UNIT_ADDED" then
+    live[unit] = true
+    if PSS.inEncounter and not P.enc.pin and not P.enc.lost then
+      PSS:Soon("plates-boss-added", function() pcall(P.PinBoss, P) end, 0.2)
+    end
+  end
   if event == "NAME_PLATE_UNIT_REMOVED" then
     live[unit] = nil
     local uf = unitOf[unit]

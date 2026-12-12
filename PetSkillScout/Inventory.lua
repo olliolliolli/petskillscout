@@ -1000,40 +1000,6 @@ function I:ShowKeyring()
     end
   end
 end
--- Temporary (2026-12-10): what happens on a key ring click (the key ring
--- still did not open in game). The last 6 records in keyDiag.
-function I:KeyDiag(tag, id)
-  local db = DB()
-  local list = db.keyDiag or {}
-  db.keyDiag = list
-  local function S(v) if PSS.IsSecret and PSS.IsSecret(v) then return "S" end return tostring(v) end
-  local function Q(fn, ...) local ok, a = pcall(fn, ...); return ok and S(a) or "err" end
-  local fr = {}
-  for i = 1, 13 do
-    local f = G("ContainerFrame" .. i)
-    if f then
-      local p = f:GetParent()
-      local pn = p and (p.GetName and p:GetName()) or tostring(p)
-      local pt = {pcall(f.GetPoint, f, 1)}
-      local rel = pt[3]
-      fr[#fr + 1] = string.format("%d:id%s sh%s vis%s a%s par%s pt%s/%s/%s", i, Q(f.GetID, f), Q(f.IsShown, f), Q(f.IsVisible, f),
-        Q(f.GetEffectiveAlpha, f), tostring(pn), tostring(pt[2]), tostring(rel and rel.GetName and rel:GetName() or rel),
-        tostring(pt[5]) .. "," .. tostring(pt[6]))
-    end
-  end
-  local kb = G("KeyRingButton")
-  local key = kb and string.format("sh%s en%s vis%s", Q(kb.IsShown, kb), Q(kb.IsEnabled, kb), Q(kb.IsVisible, kb)) or "none"
-  local cv = GetCVarBool and Q(GetCVarBool, "showKeyring") or "?"
-  local should = C_ActionBar and C_ActionBar.ShouldShowKeyring and Q(C_ActionBar.ShouldShowKeyring) or "?"
-  local size = GetKeyRingSize and Q(GetKeyRingSize) or (C_Container and Q(C_Container.GetContainerNumSlots, I.KEYRING)) or "?"
-  list[#list + 1] = {t = time and time() or 0, tag = tag, id = tostring(id), on = self:Enabled() and true or false,
-    hp = hiddenParent and hiddenParent:GetName() or "none", key = key, cvar = cv, should = should, size = size,
-    combined = ContainerFrameSettingsManager and Q(ContainerFrameSettingsManager.IsUsingCombinedBags, ContainerFrameSettingsManager, I.KEYRING) or "?",
-    frames = fr}
-  while #list > 6 do table.remove(list, 1) end
-end
-
-
 -- Windows the game opens your bags with: our inventory opens next to them,
 -- closes with them, and LT / RT jump between them and ours.
 local PARTNERS = {
@@ -1101,12 +1067,8 @@ local function HookGame()
   for _, fn in ipairs({"ToggleBag", "OpenBag"}) do
     if type(_G[fn]) == "function" then
       hooksecurefunc(fn, function(id)
-        if id ~= I.KEYRING then return end
-        pcall(I.KeyDiag, I, fn, id)
-        if not I:Enabled() then return end
-        if C_Timer and C_Timer.After then
-          C_Timer.After(0, function() I:ShowKeyring(); pcall(I.KeyDiag, I, fn .. "+1", id) end)
-        else I:ShowKeyring() end
+        if id ~= I.KEYRING or not I:Enabled() then return end
+        if C_Timer and C_Timer.After then C_Timer.After(0, function() I:ShowKeyring() end) else I:ShowKeyring() end
       end)
     end
   end
@@ -1126,11 +1088,7 @@ end
 ev:SetScript("OnEvent", function(_, e)
   if e == "PLAYER_ENTERING_WORLD" then
     HookGame()
-    local kb = G("KeyRingButton")
-    if kb and not kb.pssKeyDiag and kb.HookScript then
-      kb.pssKeyDiag = true
-      kb:HookScript("OnClick", function(_, button) pcall(I.KeyDiag, I, "click " .. tostring(button), nil) end)
-    end
+    DB().keyDiag = nil -- (the key ring's temporary click log of 3.7.237)
     if not InCombat() and I:Enabled() then MakeSecure() end
     return
   end

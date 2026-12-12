@@ -174,6 +174,21 @@ try("plates", function()
   MOCK.Fire("PLAYER_ENTERING_WORLD", false, false)
   P.enc = {}
   Clear()
+  -- The boss runs in from afar (no plate at the start): pinned when its plate comes.
+  MOCK.Fire("ENCOUNTER_START", 362, "Guard Mol'dar"); MOCK.RunTimers(); MOCK.Fire("PLAYER_REGEN_DISABLED")
+  Add("nameplate2", 57, "normal"); Add("nameplate3", 59, "normal"); Add("nameplate1", 59, "elite")
+  MOCK.RunTimers()
+  ok(PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate3"), "a boss whose plate came later is pinned")
+  MOCK.Fire("ENCOUNTER_END", 362, "Guard Mol'dar")
+  Clear()
+  -- Two of the top level: your target.
+  Add("nameplate1", 59, "elite"); Add("nameplate5", 59, "elite"); Add("nameplate4", 58, "elite")
+  UnitIsUnit = function(a, b) return a == b or (a == "nameplate1" and b == "target") or (b == "nameplate1" and a == "target") end
+  MOCK.Fire("ENCOUNTER_START", 365, "Guard Slip'kik"); MOCK.RunTimers()
+  ok(PSS:IsBoss("nameplate1") and not PSS:IsBoss("nameplate5"), "two of the top level: the one you target")
+  UnitIsUnit = function(a, b) return a == b end
+  MOCK.Fire("ENCOUNTER_END", 365, "Guard Slip'kik")
+  Clear()
   -- T3: two elites share the top level at the start: no guess.
   Add("nameplate1", 60, "elite"); Add("nameplate2", 60, "elite")
   MOCK.Fire("ENCOUNTER_START", 479, "Anastari"); MOCK.RunTimers(); MOCK.Fire("PLAYER_REGEN_DISABLED")
