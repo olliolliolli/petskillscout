@@ -129,7 +129,7 @@ function P:Style(plate, unit)
   local tag = tags[uf]
   if text and not tag and hb then
     tag = hb:CreateFontString(nil, "OVERLAY")
-    Font(tag, 9)
+    Font(tag, 8)
     tag:SetPoint("TOP", hb, "BOTTOM", 0, -3)
     tags[uf] = tag
   end
@@ -248,13 +248,13 @@ local function Extra(uf, hb)
   for i = 1, 5 do
     local d = CreateFrame("Frame", nil, uf)
     d.pssOwn = true -- (the level badge search leaves it alone)
-    d:SetSize(18, 18)
-    d:SetPoint("BOTTOMLEFT", hb, "TOPLEFT", (i - 1) * 20, 18)
+    d:SetSize(14, 14)
+    d:SetPoint("BOTTOMLEFT", hb, "TOPLEFT", (i - 1) * 16, 18)
     local bg = d:CreateTexture(nil, "BACKGROUND"); bg:SetTexture(FLAT); bg:SetAllPoints(); bg:SetVertexColor(0, 0, 0, 1)
     d.icon = d:CreateTexture(nil, "ARTWORK"); d.icon:SetPoint("TOPLEFT", 1, -1); d.icon:SetPoint("BOTTOMRIGHT", -1, 1)
     d.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    d.time = d:CreateFontString(nil, "OVERLAY"); Font(d.time, 9); d.time:SetPoint("BOTTOM", d, "BOTTOM", 0, -1)
-    d.count = d:CreateFontString(nil, "OVERLAY"); Font(d.count, 8); d.count:SetPoint("TOPRIGHT", d, "TOPRIGHT", 1, 1)
+    d.time = d:CreateFontString(nil, "OVERLAY"); Font(d.time, 8); d.time:SetPoint("BOTTOM", d, "BOTTOM", 0, -1)
+    d.count = d:CreateFontString(nil, "OVERLAY"); Font(d.count, 7); d.count:SetPoint("TOPRIGHT", d, "TOPRIGHT", 1, 1)
     d:Hide()
     e.debuffs[i] = d
   end
@@ -288,6 +288,12 @@ function P:UpdateDebuffs(uf, unit)
       if icon and shown < #e.debuffs then
         shown = shown + 1
         local d = e.debuffs[shown]
+        -- Over our slim bar's name line (not the game's hidden, wider bar).
+        local ourBar = P.Ours and P:Ours(uf)
+        if ourBar and ourBar:IsShown() and d.pssOn ~= ourBar then
+          d.pssOn = ourBar
+          d:ClearAllPoints(); d:SetPoint("BOTTOMLEFT", ourBar, "TOPLEFT", (shown - 1) * 16, 16)
+        end
         d.icon:SetTexture(icon)
         local left = type(exp) == "number" and exp > 0 and exp - now or nil
         d.time:SetText(left and (left >= 60 and string.format("%dm", math.floor(left / 60)) or string.format("%d", math.floor(left + 0.5))) or "")

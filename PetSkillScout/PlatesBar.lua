@@ -9,7 +9,9 @@ local PSS = PetSkillScout
 local P = PSS.Plates
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 local FONT = "Interface\\AddOns\\PetSkillScout\\Fonts\\NotoSans-Regular.ttf"
-local W, H = 128, 14
+-- Slim like the popular nameplate add-ons (Plater 112x12, Kui 100x14,
+-- Platynator 125x16): 104x10, the name above the bar.
+local W, H = 104, 10
 
 local function Call(fn, ...)
   if type(fn) ~= "function" then return nil end
@@ -212,17 +214,19 @@ local function Build(uf)
   f.bar = CreateFrame("StatusBar", nil, f); f.bar:SetAllPoints(); f.bar:SetStatusBarTexture(FLAT)
   -- Same layout as the theme's unit frames: name inside on the left, health
   -- on the right, the level in its own small square box on the left.
-  f.pct = f.bar:CreateFontString(nil, "OVERLAY"); f.pct:SetFont(FONT, 9, "OUTLINE"); f.pct:SetPoint("RIGHT", -3, 0)
-  f.name = f.bar:CreateFontString(nil, "OVERLAY"); f.name:SetFont(FONT, 9, "OUTLINE")
-  f.name:SetPoint("LEFT", 3, 0); f.name:SetPoint("RIGHT", f.pct, "LEFT", -4, 0)
+  f.pct = f.bar:CreateFontString(nil, "OVERLAY"); f.pct:SetFont(FONT, 8, "OUTLINE"); f.pct:SetPoint("RIGHT", -2, 0)
+  -- Above the bar: the level (small, its difficulty colour), then the name.
+  f.box = CreateFrame("Frame", nil, f); f.box:SetSize(16, 11)
+  f.box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", -1, 2)
+  f.name = f.bar:CreateFontString(nil, "OVERLAY"); f.name:SetFont(FONT, 10, "OUTLINE")
+  f.name:SetPoint("LEFT", f.box, "RIGHT", 1, 0); f.name:SetWidth(W - 18)
   f.name:SetJustifyH("LEFT"); f.name:SetWordWrap(false)
-  f.box = CreateFrame("Frame", nil, f); f.box:SetSize(H + 4, H)
-  f.box:SetPoint("RIGHT", f, "LEFT", -3, 0)
   f.box.edge = f.box:CreateTexture(nil, "BACKGROUND", nil, -2); f.box.edge:SetTexture(FLAT)
   f.box.edge:SetPoint("TOPLEFT", -1, 1); f.box.edge:SetPoint("BOTTOMRIGHT", 1, -1)
   f.box.bg = f.box:CreateTexture(nil, "BACKGROUND", nil, -1); f.box.bg:SetTexture(FLAT); f.box.bg:SetAllPoints()
   f.box.bg:SetVertexColor(0.06, 0.07, 0.06, 0.9)
-  f.lvl = f.box:CreateFontString(nil, "OVERLAY"); f.lvl:SetFont(FONT, 9, "OUTLINE"); f.lvl:SetPoint("CENTER", 0, 0)
+  f.box.edge:Hide(); f.box.bg:Hide() -- (just text now)
+  f.lvl = f.box:CreateFontString(nil, "OVERLAY"); f.lvl:SetFont(FONT, 9, "OUTLINE"); f.lvl:SetPoint("LEFT", 1, 0)
   -- Sharp gold points for elite / rare mobs: a diamond at each end and one
   -- on top, each with a dark core, like the spikes of an elite frame.
   f.spikes = {}
@@ -233,36 +237,24 @@ local function Build(uf)
     f.spikes[#f.spikes + 1] = {o = o, i = i}
     return o
   end
-  Spike(11):SetPoint("CENTER", f, "RIGHT", 4, 0)
-  Spike(11):SetPoint("CENTER", f.box, "LEFT", -4, 0)
-  Spike(9):SetPoint("CENTER", f, "TOP", 0, 2)
-  Spike(9):SetPoint("CENTER", f, "BOTTOM", 0, -2)
+  -- Elite / rare / boss: one small gold diamond left of the bar.
+  Spike(8):SetPoint("CENTER", f, "LEFT", -6, 0)
   -- Boss look: a blood-red glow around a bigger bar, a skull badge and two
   -- long horns; pulses while the boss lives.
   f.bossGlow = f:CreateTexture(nil, "BACKGROUND", nil, -4); f.bossGlow:SetTexture(FLAT)
   f.bossGlow:SetPoint("TOPLEFT", -6, 6); f.bossGlow:SetPoint("BOTTOMRIGHT", 6, -6)
   f.bossGlow:SetVertexColor(0.9, 0.05, 0.02, 0.45); f.bossGlow:Hide()
   f.skull = f:CreateTexture(nil, "OVERLAY", nil, 7)
-  f.skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull"); f.skull:SetSize(22, 22)
-  f.skull:SetPoint("BOTTOM", f, "TOP", 0, 6); f.skull:Hide()
+  -- Boss: a small skull in front of the name, a red edge - nothing bigger.
+  f.skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull"); f.skull:SetSize(12, 12)
+  f.skull:SetPoint("RIGHT", f.box, "LEFT", 0, 0); f.skull:Hide()
   f.horns = {}
-  for i, side in ipairs({"LEFT", "RIGHT"}) do
-    local h = f:CreateTexture(nil, "OVERLAY", nil, 6); h:SetTexture(FLAT); h:SetSize(18, 5)
-    h:SetRotation(i == 1 and -0.6 or 0.6)
-    h:SetPoint("CENTER", f, "TOP" .. side, i == 1 and -6 or 6, 6)
-    h:SetVertexColor(0.85, 0.05, 0.02, 1); h:Hide(); f.horns[i] = h
-  end
-  if f.CreateAnimationGroup then
-    local ag = f.bossGlow:CreateAnimationGroup(); ag:SetLooping("BOUNCE")
-    local a1 = ag:CreateAnimation("Alpha"); a1:SetFromAlpha(1); a1:SetToAlpha(0.35); a1:SetDuration(0.7)
-    f.bossPulse = ag
-  end
   -- Quest mob: the game's own quest icon of the target frame (TargetFrame.xml QuestIcon).
   f.quest = f:CreateTexture(nil, "OVERLAY", nil, 7)
   if not pcall(f.quest.SetAtlas, f.quest, "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Quest") then
     f.quest:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
   end
-  f.quest:SetSize(H + 4, H + 4)
+  f.quest:SetSize(12, 12)
   f.quest:Hide()
   ours[uf] = f
   return f
@@ -422,15 +414,12 @@ function P:SquareEdge(uf, unit, isSel)
   local w = isSel and 2 or 1
   if special then
     c = boss and {0.95, 0.08, 0.04, 1} or {1, 0.8, 0.25, 1}
-    w = (isSel or boss) and 3 or 2
+    w = (isSel or boss) and 2 or 1
   end
-  -- Boss: bigger red-framed bar, skull, horns and a pulsing glow.
-  f:SetSize(boss and W * 1.35 or W, boss and H + 6 or H)
-  f.bossGlow:SetShown(boss and true or false)
+  -- Boss: the same slim bar - a red edge and a small skull before the name.
+  f:SetSize(W, H)
+  f.bossGlow:Hide()
   f.skull:SetShown(boss and true or false)
-  for _, h in ipairs(f.horns) do h:SetShown(boss and true or false) end
-  if f.bossPulse then if boss then f.bossPulse:Play() else f.bossPulse:Stop() end end
-  pcall(f.name.SetFont, f.name, FONT, boss and 11 or 9, "OUTLINE")
   if boss then pcall(f.name.SetTextColor, f.name, 1, 0.82, 0.7) else pcall(f.name.SetTextColor, f.name, 1, 1, 1) end
   -- Gold points for every elite, rare and boss mob.
   for _, sp in ipairs(f.spikes or {}) do
@@ -441,10 +430,15 @@ function P:SquareEdge(uf, unit, isSel)
     end
   end
   f.edge:ClearAllPoints(); f.edge:SetPoint("TOPLEFT", -w, w); f.edge:SetPoint("BOTTOMRIGHT", w, -w)
-  -- The level box: same height and same edge as the bar.
-  f.box:SetSize(H + 6, H)
-  f.box:ClearAllPoints(); f.box:SetPoint("RIGHT", f, "LEFT", -(w * 2 + 2), 0)
-  f.box.edge:ClearAllPoints(); f.box.edge:SetPoint("TOPLEFT", -w, w); f.box.edge:SetPoint("BOTTOMRIGHT", w, -w)
+  -- The level: a small text above the bar, before the name (its width
+  -- follows the text: "9", "60", "??").
+  -- (plate parts cannot be measured on this client: by the number of characters)
+  local lt = ""
+  pcall(function() lt = f.lvl:GetText() or "" end)
+  local lw = (type(lt) == "string" and #lt or 2) * 6 + 2
+  f.box:SetSize(lw, 11)
+  pcall(f.name.SetWidth, f.name, W - lw - (boss and 13 or 0) - 1)
+  f.box:ClearAllPoints(); f.box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", boss and 12 or -1, w + 1)
   f.edge:SetVertexColor(c[1], c[2], c[3], 1)
   f.box.edge:SetVertexColor(c[1], c[2], c[3], 1)
   local bgc = Col("slot")
@@ -454,7 +448,7 @@ function P:SquareEdge(uf, unit, isSel)
   -- own check, C_QuestLog.UnitIsRelatedToActiveQuest).
   if f.quest then
     local q = unit and C_QuestLog and Plain(Call(C_QuestLog.UnitIsRelatedToActiveQuest, unit)) == true
-    f.quest:ClearAllPoints(); f.quest:SetPoint("LEFT", f, "RIGHT", w * 2 + 3, 0)
+    f.quest:ClearAllPoints(); f.quest:SetPoint("LEFT", f, "RIGHT", w + 2, 0)
     f.quest:SetShown(q and true or false)
   end
 end
@@ -504,7 +498,8 @@ function P:PlaceRaidIcon(uf)
   if not (f and rt and f:IsShown()) or (rt.IsForbidden and rt:IsForbidden()) then return end
   pcall(function()
     rt:ClearAllPoints()
-    rt:SetPoint("RIGHT", f.box, "LEFT", -4, 0)
+    rt:SetPoint("RIGHT", f, "LEFT", -12, 0)
+    rt:SetSize(14, 14)
     if rt.SetFrameStrata then rt:SetFrameStrata(f:GetFrameStrata()) end
     rt:SetFrameLevel(f:GetFrameLevel() + 10)
   end)

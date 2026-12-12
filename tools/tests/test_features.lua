@@ -85,6 +85,11 @@ try("plates", function()
   local fb = P.Ours and P:Ours(boss)
   ok(true, "quest icon styled without error")
 
+  -- Minimal plates: a slim 104x10 bar for every mob, a boss too (no growing,
+  -- no horns, no glow), one small elite diamond.
+  local fb0 = P:Ours(boss)
+  ok(fb0 and fb0.w == 104 and fb0.h == 10, "slim bar 104x10 (" .. tostring(fb0 and fb0.w) .. "x" .. tostring(fb0 and fb0.h) .. ")")
+  ok(fb0 and #fb0.spikes == 1 and #fb0.horns == 0, "one small elite mark, no horns")
   -- Bosses. Plates register through the game's event (unitOf); helpers:
   local oldIsUnit, oldBossMob, oldSecrets, oldIE = UnitIsUnit, UnitIsBossMob, C_Secrets, C_InstanceEncounter
   UnitIsUnit = function(a, b) return a == b end
