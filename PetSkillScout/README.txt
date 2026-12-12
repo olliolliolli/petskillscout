@@ -206,6 +206,11 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.238
+- Boss nameplates: a boss that runs in from afar is marked when its nameplate comes into view; when
+  two elites of the same top level stand together, the one you target is the boss.
+- Data update: quests (Hyjal Summit), pet teachers, vendors.
+
 3.7.237
 - Pet teachers: Forever's own teachers added (e.g. Vale Screamer for Lightning Breath 6, Mirrorscale
   for Lightning Breath 5, teachers of Dismember, Pinch, Sonic Blast, Tendon Rip, Dust Cloud, Mine!).
