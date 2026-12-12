@@ -51,6 +51,8 @@ local function Plate(level, cls)
   uf.UpdateAnchors = function(self)
     self.RaidTargetFrame:ClearAllPoints()
     self.RaidTargetFrame:SetPoint("RIGHT", self.HealthBarsContainer, "LEFT", 0, 0)
+    local dl = self.AurasFrame and self.AurasFrame.DebuffListFrame
+    if dl then dl:ClearAllPoints(); dl:SetPoint("BOTTOM", self.healthBar, "TOP", 0, 0) end
   end
   -- The game's cast bar and its own elite mark / debuff row.
   uf.CastBarsContainer = CreateFrame("Frame")
@@ -84,6 +86,8 @@ try("plates", function()
   P:SquareStyle(boss, "nameplate1")
   local pt = boss.RaidTargetFrame.points[1]
   ok(pt and pt[1] == "RIGHT" and pt[3] == "LEFT" and pt[2] ~= boss.HealthBarsContainer, "raid icon left of our level box")
+  local dp = boss.AurasFrame.DebuffListFrame.points[1]
+  ok(dp and dp[2] == P:Ours(boss), "the game's debuff row over our bar right after styling")
   boss:UpdateAnchors()
   pt = boss.RaidTargetFrame.points[1]
   ok(pt and pt[2] ~= boss.HealthBarsContainer, "raid icon stays ours after the game's UpdateAnchors")
@@ -98,8 +102,10 @@ try("plates", function()
   -- Minimal plates: a slim 104x10 bar for every mob, a boss too (no growing,
   -- no horns, no glow), one small elite diamond.
   local fb0 = P:Ours(boss)
-  ok(fb0 and fb0.w == 104 and fb0.h == 10, "slim bar 104x10 (" .. tostring(fb0 and fb0.w) .. "x" .. tostring(fb0 and fb0.h) .. ")")
+  ok(fb0 and fb0.w == 104 and fb0.h == 12, "slim bar 104x12 (" .. tostring(fb0 and fb0.w) .. "x" .. tostring(fb0 and fb0.h) .. ")")
   ok(fb0 and #fb0.spikes == 1 and #fb0.horns == 0, "one small elite mark, no horns")
+  local bp, np = fb0.box.points[1], fb0.name.points[1]
+  ok(bp and bp[1] == "LEFT" and bp[2] == fb0 and bp[3] == "LEFT" and np and np[2] == fb0.box, "level and name inside the bar")
   -- The game's cast bar under our bar, as wide as it, also after the game lays it out again.
   local cb0 = boss.CastBarsContainer.castBar
   local cp = cb0.points[1]
@@ -107,8 +113,22 @@ try("plates", function()
   cb0:ApplyStyleAndAnchoring()
   cp = cb0.points[1]
   ok(cp and cp[2] == fb0, "and again after the game re-anchors it")
-  -- The game's own elite dragon and debuff row are hidden (ours show them).
-  ok(boss.ClassificationFrame.alpha == 0 and boss.AurasFrame.DebuffListFrame.alpha == 0, "the game's elite mark and debuffs hidden")
+  -- The game's own elite dragon is hidden; its debuff row stays (it shows
+  -- your debuffs in combat) and sits right over our bar.
+  local dl = boss.AurasFrame.DebuffListFrame
+  ok(boss.ClassificationFrame.alpha == 0 and dl.alpha ~= 0, "the game's elite mark hidden, its debuff row shown")
+  ok(dl.points[1] and dl.points[1][1] == "BOTTOM" and dl.points[1][2] == fb0, "the game's debuff row over our bar")
+  boss:UpdateAnchors()
+  ok(dl.points[1] and dl.points[1][2] == fb0, "and again after the game re-anchors the plate")
+  -- Our own debuff icons stay hidden then (no second row; they cannot read
+  -- secret auras in combat anyway).
+  local oldUA = C_UnitAuras
+  C_UnitAuras = {GetAuraDataByIndex = function(_, i) if i == 1 then return {icon = 136224, expirationTime = 0, applications = 1} end end}
+  P:UpdateDebuffs(boss, "nameplate1")
+  local anyOwn = false
+  for _, d in ipairs(P.extra[boss] and P.extra[boss].debuffs or {}) do if d:IsShown() then anyOwn = true end end
+  ok(P.extra[boss] and not anyOwn, "our own debuff icons hidden under the theme's bar")
+  C_UnitAuras = oldUA
   -- Bosses. Plates register through the game's event (unitOf); helpers:
   local oldIsUnit, oldBossMob, oldSecrets, oldIE = UnitIsUnit, UnitIsBossMob, C_Secrets, C_InstanceEncounter
   UnitIsUnit = function(a, b) return a == b end

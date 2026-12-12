@@ -10,8 +10,9 @@ local P = PSS.Plates
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 local FONT = "Interface\\AddOns\\PetSkillScout\\Fonts\\NotoSans-Regular.ttf"
 -- Slim like the popular nameplate add-ons (Plater 112x12, Kui 100x14,
--- Platynator 125x16): 104x10, the name above the bar.
-local W, H = 104, 10
+-- Platynator 125x16): 104x12, the name inside the bar, the game's own
+-- debuff row above it.
+local W, H = 104, 12
 
 local function Call(fn, ...)
   if type(fn) ~= "function" then return nil end
@@ -214,11 +215,12 @@ local function Build(uf)
   f.bar = CreateFrame("StatusBar", nil, f); f.bar:SetAllPoints(); f.bar:SetStatusBarTexture(FLAT)
   -- Health % inside on the right; the name with the level before it above the bar.
   f.pct = f.bar:CreateFontString(nil, "OVERLAY"); f.pct:SetFont(FONT, 8, "OUTLINE"); f.pct:SetPoint("RIGHT", -2, 0)
-  -- Above the bar: the level (small, its difficulty colour), then the name.
-  f.box = CreateFrame("Frame", nil, f); f.box:SetSize(16, 11)
-  f.box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", -1, 2)
-  f.name = f.bar:CreateFontString(nil, "OVERLAY"); f.name:SetFont(FONT, 10, "OUTLINE")
-  f.name:SetPoint("LEFT", f.box, "RIGHT", 1, 0); f.name:SetWidth(W - 18)
+  -- Inside the bar on the left: the level (its difficulty colour), then the
+  -- name; above the bar the game's own debuff row (PlaceAuras).
+  f.box = CreateFrame("Frame", nil, f.bar); f.box:SetSize(14, H)
+  f.box:SetPoint("LEFT", f, "LEFT", 2, 0)
+  f.name = f.bar:CreateFontString(nil, "OVERLAY"); f.name:SetFont(FONT, 9, "OUTLINE")
+  f.name:SetPoint("LEFT", f.box, "RIGHT", 1, 0); f.name:SetWidth(W - 44)
   f.name:SetJustifyH("LEFT"); f.name:SetWordWrap(false)
   f.box.edge = f.box:CreateTexture(nil, "BACKGROUND", nil, -2); f.box.edge:SetTexture(FLAT)
   f.box.edge:SetPoint("TOPLEFT", -1, 1); f.box.edge:SetPoint("BOTTOMRIGHT", 1, -1)
@@ -245,7 +247,7 @@ local function Build(uf)
   f.skull = f:CreateTexture(nil, "OVERLAY", nil, 7)
   -- Boss: a small skull in front of the name, a red edge - nothing bigger.
   f.skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull"); f.skull:SetSize(12, 12)
-  f.skull:SetPoint("RIGHT", f.box, "LEFT", 0, 0); f.skull:Hide()
+  f.skull:SetPoint("RIGHT", f, "LEFT", -3, 0); f.skull:Hide()
   f.horns = {}
   -- Quest mob: the game's own quest icon of the target frame (TargetFrame.xml QuestIcon).
   f.quest = f:CreateTexture(nil, "OVERLAY", nil, 7)
@@ -298,11 +300,8 @@ function P:SquareStyle(uf, unit)
   -- Forever's own level badge (the yellow ring): PlayerLevelDiffFrame.
   Hide(uf.PlayerLevelDiffFrame)
   for _, k in ipairs({"selectionHighlight", "aggroHighlight", "SelectionBorder", "LevelFrame", "levelFrame"}) do Hide(uf[k]) end
-  -- The game's elite / rare mark (our diamond shows it) and, when our own
-  -- debuffs are on, its debuff row (it sat over our name).
+  -- The game's elite / rare mark (our diamond shows it).
   Hide(rawget(uf, "ClassificationFrame"))
-  local af = rawget(uf, "AurasFrame")
-  if af and not (PetSkillScoutDB and PetSkillScoutDB.plateExtras == false) then Hide(rawget(af, "DebuffListFrame")) end
   local gn = uf.name or uf.Name
   Hide(gn)
   -- Colour of the game's bar (reaction / tapped), passed on as it is.
@@ -405,6 +404,7 @@ function P:SquareStyle(uf, unit)
   f:Show()
   self:PlaceRaidIcon(uf)
   self:PlaceCast(uf)
+  self:PlaceAuras(uf)
   if self.FollowBar then pcall(self.FollowBar, self, uf, f) end
   self:SquareHealth(uf, unit)
 end
@@ -440,16 +440,22 @@ function P:SquareEdge(uf, unit, isSel)
   -- (plate parts cannot be measured on this client: by the number of characters)
   local lw = 14
   pcall(function() local lt = f.lvl:GetText() or ""; lw = #lt * 6 + 2 end)
-  f.box:SetSize(lw, 11)
-  pcall(f.name.SetWidth, f.name, W - lw - (boss and 13 or 0) - 1)
-  f.box:ClearAllPoints(); f.box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", boss and 12 or -1, w + 1)
+  f.box:SetSize(lw, H)
+  -- (the health % takes ~26 px on the right)
+  pcall(f.name.SetWidth, f.name, W - lw - 30)
+  f.box:ClearAllPoints(); f.box:SetPoint("LEFT", f, "LEFT", 2, 0)
   f.edge:SetVertexColor(c[1], c[2], c[3], 1)
   f.box.edge:SetVertexColor(c[1], c[2], c[3], 1)
   local bgc = Col("slot")
   f.bg:SetVertexColor(bgc[1], bgc[2], bgc[3], 0.85); f.box.bg:SetVertexColor(bgc[1], bgc[2], bgc[3], 0.85)
   if not f.lvlColoured then f.lvl:SetTextColor(c[1], c[2], c[3]) end
-  if f.diamond then f.diamond:ClearAllPoints(); f.diamond:SetPoint("CENTER", f, "LEFT", -(w + 6), 0) end
-  f.rtX = -(w + 14)
+  if f.diamond then
+    f.diamond:ClearAllPoints(); f.diamond:SetPoint("CENTER", f, "LEFT", -(w + 6), 0)
+    -- (a boss shows its skull there instead)
+    if boss then f.diamond:Hide(); if f.spikes[1] and f.spikes[1].i then f.spikes[1].i:Hide() end end
+  end
+  f.skull:ClearAllPoints(); f.skull:SetPoint("RIGHT", f, "LEFT", -(w + 1), 0)
+  f.rtX = -(w + 16)
   -- Right of the bar: this mob is needed by a quest in your log (the game's
   -- own check, C_QuestLog.UnitIsRelatedToActiveQuest).
   if f.quest then
@@ -517,6 +523,17 @@ function P:PlaceCast(uf)
   end
 end
 
+-- The game's own debuff row (your debuffs on this mob): it reads them even
+-- when they are secret to addons (in combat on Forever) - put right over our
+-- slim bar, again after every UpdateAnchors of the plate.
+function P:PlaceAuras(uf)
+  local f = ours[uf]
+  local af = uf and rawget(uf, "AurasFrame")
+  local dl = af and rawget(af, "DebuffListFrame")
+  if not (f and dl and f:IsShown()) or (dl.IsForbidden and dl:IsForbidden()) then return end
+  pcall(function() dl:ClearAllPoints(); dl:SetPoint("BOTTOM", f, "TOP", 0, 3) end)
+end
+
 -- Raid target icon (skull, shield...): the game puts it left of its own bar
 -- (NamePlateUnitFrameMixin:UpdateAnchors, Blizzard_NamePlateUnitFrame.lua),
 -- Moved left of our bar (past the elite diamond) and lifted above our
@@ -534,7 +551,7 @@ function P:PlaceRaidIcon(uf)
   end)
   if not uf.pssRaidHooked and uf.UpdateAnchors and hooksecurefunc then
     uf.pssRaidHooked = true
-    pcall(hooksecurefunc, uf, "UpdateAnchors", function(frame) pcall(P.PlaceRaidIcon, P, frame) end)
+    pcall(hooksecurefunc, uf, "UpdateAnchors", function(frame) pcall(P.PlaceRaidIcon, P, frame); pcall(P.PlaceAuras, P, frame) end)
   end
 end
 

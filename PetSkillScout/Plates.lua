@@ -264,16 +264,11 @@ local function Extra(uf, hb)
   return e
 end
 
--- After our slim bar is styled: our debuffs over its name line and the tame
--- tag right of it (also when the debuffs came before the bar on a new plate).
+-- After our slim bar is styled: our own debuffs give way to the game's row
+-- (PlatesBar PlaceAuras) and the tame tag goes right of the bar.
 function P:FollowBar(uf, f)
   local e = extra[uf]
-  for i, d in ipairs(e and e.debuffs or {}) do
-    if d.pssOn ~= f then
-      d.pssOn = f
-      d:ClearAllPoints(); d:SetPoint("BOTTOMLEFT", f, "TOPLEFT", (i - 1) * 16, 16)
-    end
-  end
+  for _, d in ipairs(e and e.debuffs or {}) do d:Hide() end
   local tag = tags[uf]
   if tag then
     local quest = rawget(f, "quest")
@@ -298,6 +293,13 @@ function P:UpdateDebuffs(uf, unit)
   local hb = F(uf, "healthBar") or F(uf, "HealthBar")
   if not hb then return end
   local e = Extra(uf, hb)
+  -- With the theme's bar the game's own debuff row is shown over it (it sees
+  -- your debuffs in combat too, where their data is secret to addons): ours stay hidden.
+  local ourBar0 = P.Ours and P:Ours(uf)
+  if ourBar0 and ourBar0:IsShown() then
+    for _, d in ipairs(e.debuffs) do d:Hide() end
+    return
+  end
   local shown = 0
   local now = GetTime and GetTime() or 0
   if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
@@ -308,15 +310,8 @@ function P:UpdateDebuffs(uf, unit)
       if icon and shown < #e.debuffs then
         shown = shown + 1
         local d = e.debuffs[shown]
-        -- Over our slim bar's name line (not the game's hidden, wider bar).
-        local ourBar = P.Ours and P:Ours(uf)
-        if ourBar and ourBar:IsShown() then
-          if d.pssOn ~= ourBar then
-            d.pssOn = ourBar
-            d:ClearAllPoints(); d:SetPoint("BOTTOMLEFT", ourBar, "TOPLEFT", (shown - 1) * 16, 16)
-          end
-        elseif d.pssOn ~= hb then
-          -- (the theme's bar is off: over the game's own bar again)
+        if d.pssOn ~= hb then
+          -- (over the game's own bar again after the theme's bar was on)
           d.pssOn = hb
           d:ClearAllPoints(); d:SetPoint("BOTTOMLEFT", hb, "TOPLEFT", (shown - 1) * 16, 18)
         end
