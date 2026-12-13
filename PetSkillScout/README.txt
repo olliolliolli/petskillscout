@@ -206,6 +206,14 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.240
+- Slimmer nameplates (name and level inside a thin bar, small elite diamond and boss skull, cast bar
+  under the bar); your debuffs above the nameplate also in combat, smaller, all of them.
+- Fixed: invisible "tameable" tag on nameplates, hawk timer reading the game's time, grey item price
+  in the bag strip, trainer on another continent, rare tooltip history line, gamepad frames moved
+  again and again, action bar helpers without the game's compatibility functions.
+- Data update 2026-12-13: quests and gear.
+
 3.7.239
 - Boss nameplates: fewer wrong boss marks - adds that come into view before their boss, elites not yet
   in the fight, raid adds while the raid boss is out of view, and the trash at the door after you
