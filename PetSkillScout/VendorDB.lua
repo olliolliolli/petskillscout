@@ -1,4 +1,4 @@
--- Vendors of hunter-usable gear: generated from AllTheThings (Forever), commit 44ab1b7, MIT licence (QuestDB-LICENSE.txt).
+-- Vendors of hunter-usable gear: generated from AllTheThings (Forever), commit 13ce77c, MIT licence (QuestDB-LICENSE.txt).
 -- [item] = {npc, x, y, uiMapID, rep = {factionID, standing}, hol = event, h = the Horde vendor when another, side = A / H when only that side can buy}
 local PSS = PetSkillScout
 PSS.VendorDB = {

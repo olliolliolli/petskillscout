@@ -109,6 +109,7 @@ quests = {
   [5022] = {n = "Better Late Than Never", g = nil, gn = nil, f = "A", m = nil, x = nil, y = nil, i = {}},
   [5048] = {n = "Good Natured Emma", g = 10782, gn = nil, f = "A", m = 1453, x = 57.3, y = 48.2, i = {}},
   [5050] = {n = "Good Luck Charm", g = 3520, gn = "Ol' Emma", f = "A", m = 1453, x = 60.3, y = 56.8, i = {}},
+  [5061] = {n = "Wassergestalt", g = 11802, gn = nil, f = "A", m = 1450, x = 56.3, y = 30.4, i = {16608, 263411}},
   [5066] = {n = "A Call to Arms: The Plaguelands!", g = 2198, gn = nil, f = "A", m = 1453, x = 65.1, y = 65.2, i = {}},
   [5083] = {n = "Winterfall Firewater", g = nil, gn = nil, f = "A", m = nil, x = nil, y = nil, i = {}},
   [5089] = {n = "General Drakkisath's Command", g = nil, gn = nil, f = "A", m = nil, x = nil, y = nil, i = {}},
