@@ -1,0 +1,27 @@
+1	create-global|Bags.lua|implicit global creation 'RevUI_SortBags'
+1	redefined-local|Layout.lua|local 'fitting' is already defined in this scope
+1	redefined-local|Skin.lua|local 'art' is already defined in this scope
+1	redundant-parameter|Layout.lua|expected at most 0 argument(s) but got 1
+1	type-mismatch|Auras.lua|expected `string` for parameter 'b', got `fun()`
+1	type-mismatch|GamepadTheme.lua|expected `table` for parameter '...', got `function`
+1	type-mismatch|Inventory.lua|expected `"TOPLEFT" | "TOPRIGHT" | "BOTTOMLEFT" | (6 more)` for parameter 'point', got `string | number`
+1	type-mismatch|Inventory.lua|expected `"TOPLEFT" | "TOPRIGHT" | "BOTTOMLEFT" | nil | (6 more)` for parameter 'relativePoint', got `string | number`
+1	type-mismatch|Inventory.lua|expected `number?` for parameter 'offsetX', got `string | number`
+1	type-mismatch|Inventory.lua|expected `number?` for parameter 'offsetY', got `string | number`
+1	type-mismatch|Layout.lua|expected `"TOPLEFT" | "TOPRIGHT" | "BOTTOMLEFT" | (6 more)` for parameter 'point', got `Button & SecureUnitButtonTemplate | string | number`
+1	type-mismatch|Layout.lua|expected `"TOPLEFT" | "TOPRIGHT" | "BOTTOMLEFT" | nil | (6 more)` for parameter 'relativePoint', got `Button & SecureUnitButtonTemplate | string | number`
+1	type-mismatch|Layout.lua|expected `number?` for parameter 'offsetX', got `Button & SecureUnitButtonTemplate | string | number`
+1	type-mismatch|Layout.lua|expected `string` for parameter '...', got `LibDBIcon.button`
+6	type-mismatch|Layout.lua|expected `string` for parameter 'b', got `fun()`
+1	type-mismatch|Layout.lua|expected `string` for parameter 'b', got `fun(tt)`
+1	type-mismatch|Options.lua|expected `number` for parameter 'value', got `number | boolean`
+1	type-mismatch|Skin.lua|expected `string` for parameter 'b', got `fun()`
+1	type-mismatch|Skin.lua|expected `string` for parameter 'b', got `fun(b)`
+1	type-mismatch|Skin.lua|expected `table?` for parameter 'f', got `boolean`
+2	type-mismatch|Skin.lua|expected `table?` for parameter 'frame', got `boolean`
+1	type-mismatch|Skin.lua|expected `table` for parameter '...', got `boolean`
+1	type-mismatch|SpecBars.lua|expected `table` for parameter 'b', got `false | table | (any?)[]`
+3	undefined-field|Bags.lua|undefined field 'pssEdge' on class 'Button'
+1	undefined-field|Inventory.lua|undefined field 'RegisterCallback' on class 'SmartNavigationType'
+2	undefined-global|PlatesBar.lua|undefined global 'GetQuestGreyLevel'
+1	undefined-global|Skin.lua|undefined global 'ActionButton_UpdateHotkeys'

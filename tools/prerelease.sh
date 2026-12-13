@@ -27,6 +27,9 @@ for t in tools/tests/test_*.lua; do
 done
 PYTHONIOENCODING=utf-8 python tools/revui/build.py ../revui > /dev/null
 run "revui sim" $LUA tools/revui/sim.lua ../revui/RevUI
+wr=$(python -I tools/tests/wowlua_test.py ../revui/RevUI --base=wowlua_baseline_revui.txt 2>&1)
+printf '%-22s %s\n' "revui wowlua" "$(printf '%s\n' "$wr" | tail -1)"
+if printf '%s\n' "$wr" | grep -q '^!!'; then printf '%s\n' "$wr" | grep '^!!' | sed 's/^/    /'; fails=$((fails + 1)); fi
 # Every window of the Forever UI (tree from the game's XML) under the theme.
 # The tree is rebuilt from ../ui-forever when it is newer than the data file.
 if [ ../ui-forever/version.txt -nt tools/revui/uitree_data.lua ]; then

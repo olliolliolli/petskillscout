@@ -1,6 +1,5 @@
 1	create-global|Bags.lua|implicit global creation 'PetSkillScout_SortBags'
 1	create-global|GamepadNav.lua|implicit global creation 'PetSkillScout_ToggleWindow'
-1	deprecated|Bags.lua|'GetCoinTextureString' is deprecated
 1	deprecated|Tashkal.lua|'GetItemCount' is deprecated
 1	deprecated|Tashkal.lua|'GetItemIcon' is deprecated
 1	deprecated|Tashkal.lua|'GetItemInfo' is deprecated

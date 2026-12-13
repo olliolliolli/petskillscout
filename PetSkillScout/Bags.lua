@@ -133,10 +133,17 @@ local function Btn(parent, w, label, tip, fn)
   b:SetScript("OnClick", fn)
   return b
 end
+-- (on this client the coin text lives in C_CurrencyInfo; the old global is gone)
 local function Money(copper)
-  if GetCoinTextureString then return GetCoinTextureString(copper) end
-  return tostring(math.floor(copper / 10000)) .. "g"
+  local f = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString
+  if f then
+    local ok, t = pcall(f, copper)
+    if ok and type(t) == "string" then return t end
+  end
+  local g, sv, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  return (g > 0 and g .. "g " or "") .. ((g > 0 or sv > 0) and sv .. "s " or "") .. c .. "c"
 end
+B.Money = Money
 
 -- Bags of the player -----------------------------------------------------------
 local BAGS = {0, 1, 2, 3, 4}

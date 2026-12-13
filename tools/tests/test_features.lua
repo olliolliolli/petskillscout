@@ -2408,6 +2408,14 @@ try("all values of multi-value calls", function()
   C_Item = {GetItemInfo = function() return "Junk", nil, 0, 1, 1, "", "", 20, "", 0, 50 end}
   ok(PSS.Bags:JunkValue() == 150, "junk price from the 11th value (" .. tostring(PSS.Bags:JunkValue()) .. ")")
   C_Container, C_Item = oldCI, oldGI
+  -- Its text: the coin string from C_CurrencyInfo (the old global is gone).
+  local oldCur, oldG = C_CurrencyInfo, GetCoinTextureString
+  GetCoinTextureString = nil
+  C_CurrencyInfo = {GetCoinTextureString = function(c) return "coins:" .. c end}
+  ok(PSS.Bags.Money(150) == "coins:150", "junk price as the game's coin text")
+  C_CurrencyInfo = nil
+  ok(PSS.Bags.Money(150) == "1s 50c", "without it: silver and copper, not 0g (" .. PSS.Bags.Money(150) .. ")")
+  C_CurrencyInfo, GetCoinTextureString = oldCur, oldG
   -- Trainers only on another continent: the first of them is still offered.
   local TR, oldNav, oldList = PSS.Trainers, PSS.Nav, PSS.Trainers.List
   PSS.Nav = {DistanceTo = function() return nil, true end}

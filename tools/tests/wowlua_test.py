@@ -7,6 +7,8 @@ EXE = r'C:\Users\extaz\tools\wowlua-ls\wowlua_ls.exe'
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 A = args[0] if args else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'PetSkillScout')
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wowlua_baseline.txt')
+for a in sys.argv[1:]:
+    if a.startswith('--base='): BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), a[7:])
 if not os.path.exists(EXE):
     print('WOWLUA: wowlua_ls.exe not installed - skipped'); sys.exit(0)
 out = subprocess.run([EXE, 'check', A], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
