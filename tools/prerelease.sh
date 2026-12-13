@@ -14,6 +14,14 @@ run() { # name, command...
   if [ -n "$bad" ]; then printf '%s\n' "$bad" | sed 's/^/    /'; fails=$((fails + 1)); fi
 }
 run "escapes" python tools/tests/escapes.py PetSkillScout
+# WoW-aware Lua check (wowlua-ls): a warning not in tools/tests/wowlua_baseline.txt fails.
+wl=$(python -I tools/tests/wowlua_test.py 2>&1)
+printf '%-22s %s
+' "wowlua" "$(printf '%s
+' "$wl" | tail -1)"
+if printf '%s
+' "$wl" | grep -q '^!!'; then printf '%s
+' "$wl" | grep '^!!' | sed 's/^/    /'; fails=$((fails + 1)); fi
 run "sim (whole addon)" $LUA tools/tests/sim.lua PetSkillScout
 run "features" $LUA tools/tests/test_features.lua "$ADDON"
 for t in tools/tests/test_*.lua; do

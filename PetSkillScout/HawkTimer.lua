@@ -14,10 +14,11 @@ H.LIFE, H.MAX = 18, 2
 
 local function Secret(v) return PSS.IsSecret and PSS.IsSecret(v) end
 local function Plain(v) if Secret(v) then return nil end return v end
+-- (all the values: GetTotemInfo's duration is the 4th)
+local function Pass(ok, ...) if ok then return ... end end
 local function Call(fn, ...)
   if type(fn) ~= "function" then return nil end
-  local ok, a, b, c = pcall(fn, ...)
-  if ok then return a, b, c end
+  return Pass(pcall(fn, ...))
 end
 local function DB() return PetSkillScoutDB or {} end
 local function Now() return GetTime and GetTime() or 0 end

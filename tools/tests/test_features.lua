@@ -2386,5 +2386,24 @@ try("gear tab: the upgrades are worked out over several frames", function()
   _G.debugprofilestop = oldProf
 end)
 
+-- "x and f()" keeps only f's first value (wowlua-ls, 2026-12-13): the later
+-- values were always nil.
+try("all values of multi-value calls", function()
+  -- The hawk's real expiry from the totem slot (its duration is the 4th value).
+  local oldTotem, oldMax = GetTotemInfo, MAX_TOTEMS
+  MAX_TOTEMS = 4
+  GetTotemInfo = function(i) if i == 1 then return true, "Hawk", 100, 18 end return false end
+  local out, src = PSS.HawkTimer:ReadGame()
+  ok(src == "totem" and out[1] == 118, "hawk expiry from the totem slot (" .. tostring(src) .. " " .. tostring(out[1]) .. ")")
+  GetTotemInfo, MAX_TOTEMS = oldTotem, oldMax
+  -- Trainers only on another continent: the first of them is still offered.
+  local TR, oldNav, oldList = PSS.Trainers, PSS.Nav, PSS.Trainers.List
+  PSS.Nav = {DistanceTo = function() return nil, true end}
+  TR.List = function() return {{name = "Far", mapID = 1, x = 0.5, y = 0.5}} end
+  local best = TR:Nearest("hunter")
+  ok(best and best.name == "Far", "a trainer on another continent is offered")
+  PSS.Nav, TR.List = oldNav, oldList
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end

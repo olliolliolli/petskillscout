@@ -323,7 +323,8 @@ end
 function T:Debug()
   local goal, lantern = self:Goal()
   local yards = PSS.Nav and PSS.Nav:DistanceTo(goal.mapID, goal.x, goal.y)
-  local pm, px, py = PSS.Nav and PSS.Nav:PlayerPos()
+  local pm, px, py
+  if PSS.Nav then pm, px, py = PSS.Nav:PlayerPos() end
   local okN, soft = pcall(UnitName, "softinteract")
   local plate = self:SoftPlate()
   local cv = {}

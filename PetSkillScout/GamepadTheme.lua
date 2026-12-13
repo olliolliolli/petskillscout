@@ -50,7 +50,8 @@ local function PlaceUnits(active)
     local f = L.units[key]
     -- Moved only when not already there: moving frames each pass made the
     -- game re-check what is under the mouse, and item tooltips closed.
-    local p1, r1, p2, x1, y1 = f and f:GetPoint(1)
+    local p1, r1, x1, y1, _
+    if f then p1, r1, _, x1, y1 = f:GetPoint(1) end
     local there = active and p1 == "BOTTOM" and r1 == UIParent and x1 == x and y1 == GT.UNIT_Y and f:GetNumPoints() == 1
     if f and Free(key) and not there then
       pcall(f.ClearAllPoints, f)
@@ -61,7 +62,8 @@ local function PlaceUnits(active)
     end
   end
   local cb = _G.CastingBarFrame or _G.PlayerCastingBarFrame
-  local c1, _, _, _, cy = cb and cb:GetPoint(1)
+  local c1, cy, _
+  if cb then c1, _, _, _, cy = cb:GetPoint(1) end
   if cb and active and not (c1 == "BOTTOM" and cy == GT.CAST_Y) then
     pcall(cb.ClearAllPoints, cb)
     pcall(cb.SetPoint, cb, "BOTTOM", UIParent, "BOTTOM", 0, GT.CAST_Y)

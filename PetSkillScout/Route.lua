@@ -383,7 +383,8 @@ end
 function TR:Nearest(kind)
   local best, bestD, other
   for _, t in ipairs(self:List(kind)) do
-    local d, far = PSS.Nav and PSS.Nav:DistanceTo(t.mapID, t.x, t.y)
+    local d, far
+    if PSS.Nav then d, far = PSS.Nav:DistanceTo(t.mapID, t.x, t.y) end
     if d and (not bestD or d < bestD) then best, bestD = t, d
     elseif far and not other then other = t end
   end

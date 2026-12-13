@@ -674,7 +674,8 @@ SlashCmdList.PETSKILLSCOUT = function(msg)
       local GT = PSS.GamepadTheme
       local c = _G.GameTooltipDefaultContainer
       local u = PSS.Layout and PSS.Layout.units or {}
-      local p1, r1, p2, x1, y1 = c and c:GetPoint(1)
+      local p1, r1, p2, x1, y1
+      if c then p1, r1, p2, x1, y1 = c:GetPoint(1) end
       local t1, tr = GameTooltip:GetPoint(1)
       local out = string.format("pad %s active %s combat %s | container %s %s>%s.%s %s,%s | pet %s %s player %s | tip %s>%s",
         tostring(GT and GT.Pad and GT.Pad()), tostring(GT and GT.active), tostring(InCombatLockdown()),

@@ -1216,7 +1216,8 @@ function LY:StyleTabs()
   end
   -- General back on the dock's bottom edge (an older fix moved it up).
   local first = G("ChatFrame1Tab")
-  local p1, r1, p2, x1, y1 = first and first:GetPoint(1)
+  local p1, r1, p2, x1, y1
+  if first then p1, r1, p2, x1, y1 = first:GetPoint(1) end
   if p1 == "BOTTOMLEFT" and y1 and y1 ~= 0 then pcall(first.SetPoint, first, p1, r1, p2, x1, 0) end
 end
 

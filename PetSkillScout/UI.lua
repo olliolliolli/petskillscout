@@ -2547,7 +2547,8 @@ function UI:BuildRares()
         if seen and seen ~= "" then table.insert(lines, seen) end
         local full = PSS.RareTimer and PSS.RareTimer:Text(e)
         if full then table.insert(lines, full) end
-        local lo, hi, n = PSS.RareTimer and PSS.RareTimer:Window(e)
+        local lo, hi, n
+        if PSS.RareTimer then lo, hi, n = PSS.RareTimer:Window(e) end
         if lo then table.insert(lines, string.format(L("timerHistory"), PSS.RareTimer:Duration(lo) ..
           (hi - lo >= 300 and (" - " .. PSS.RareTimer:Duration(hi)) or ""), n)) end
         return table.concat(lines, "\n")
