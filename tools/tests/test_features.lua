@@ -2395,7 +2395,19 @@ try("all values of multi-value calls", function()
   GetTotemInfo = function(i) if i == 1 then return true, "Hawk", 100, 18 end return false end
   local out, src = PSS.HawkTimer:ReadGame()
   ok(src == "totem" and out[1] == 118, "hawk expiry from the totem slot (" .. tostring(src) .. " " .. tostring(out[1]) .. ")")
+  -- Another client language: by the spell in the slot (7th value).
+  PetSkillScoutDB.hawkSpell = 1293241
+  GetTotemInfo = function(i) if i == 1 then return true, "Faucon", 100, 20, 0, 1, 1293241 end return false end
+  out, src = PSS.HawkTimer:ReadGame()
+  ok(src == "totem" and out[1] == 120, "hawk in a totem slot by its spell")
   GetTotemInfo, MAX_TOTEMS = oldTotem, oldMax
+  -- The price of grey items (GetItemInfo's 11th value).
+  local oldCI, oldGI = C_Container, C_Item
+  C_Container = {GetContainerNumSlots = function(b) return b == 0 and 1 or 0 end,
+    GetContainerItemInfo = function() return {quality = 0, itemID = 1, stackCount = 3} end}
+  C_Item = {GetItemInfo = function() return "Junk", nil, 0, 1, 1, "", "", 20, "", 0, 50 end}
+  ok(PSS.Bags:JunkValue() == 150, "junk price from the 11th value (" .. tostring(PSS.Bags:JunkValue()) .. ")")
+  C_Container, C_Item = oldCI, oldGI
   -- Trainers only on another continent: the first of them is still offered.
   local TR, oldNav, oldList = PSS.Trainers, PSS.Nav, PSS.Trainers.List
   PSS.Nav = {DistanceTo = function() return nil, true end}

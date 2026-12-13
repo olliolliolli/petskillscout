@@ -199,16 +199,16 @@ end
 local function HawkName(name)
   if type(name) ~= "string" or Secret(name) then return false end
   local n = name:lower()
-  return n:find("hawk", 1, true) ~= nil or n:find("яструб", 1, true) ~= nil
+  return n:find("hawk", 1, true) ~= nil or n:find("яструб", 1, true) ~= nil or n:find("ястреб", 1, true) ~= nil
 end
 
 function H:ReadGame()
   local out, src = {}, nil
   if GetTotemInfo then
     for i = 1, (MAX_TOTEMS or 4) + 1 do
-      local have, name, start, dur = Call(GetTotemInfo, i)
-      have, name, start, dur = Plain(have), Plain(name), Plain(start), Plain(dur)
-      if have and HawkName(name) and type(start) == "number" and type(dur) == "number" and dur > 0 then
+      local have, name, start, dur, _, _, spell = Call(GetTotemInfo, i)
+      have, name, start, dur, spell = Plain(have), Plain(name), Plain(start), Plain(dur), Plain(spell)
+      if have and (HawkName(name) or (spell and IsHawk(spell))) and type(start) == "number" and type(dur) == "number" and dur > 0 then
         out[#out + 1] = start + dur
         src = "totem"
       end

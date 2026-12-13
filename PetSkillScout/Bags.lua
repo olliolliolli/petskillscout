@@ -19,10 +19,11 @@ local FLAT = "Interface\\Buttons\\WHITE8X8"
 local FONT = "Interface\\AddOns\\PetSkillScout\\Fonts\\NotoSans-Regular.ttf"
 local function G(n) return _G[n] end
 local function Plain(v) if PSS.IsSecret and PSS.IsSecret(v) then return nil end return v end
+-- (all the values: the junk price is GetItemInfo's 11th)
+local function Pass(ok, ...) if ok then return ... end end
 local function Call(fn, ...)
   if type(fn) ~= "function" then return nil end
-  local ok, a, b, c, d = pcall(fn, ...)
-  if ok then return a, b, c, d end
+  return Pass(pcall(fn, ...))
 end
 local function InCombat() return InCombatLockdown and InCombatLockdown() end
 local function DB() return PetSkillScoutDB or {} end
@@ -427,6 +428,22 @@ function B:Paint()
   end
 end
 
+-- Vendor price of your grey items (copper).
+function B:JunkValue()
+  local junk = 0
+  for _, b2 in ipairs(BAGS) do
+    for slot = 1, NumSlots(b2) do
+      local info = Call(C_Container.GetContainerItemInfo, b2, slot)
+      if type(info) == "table" and Plain(info.quality) == 0 and not Plain(info.hasNoValue) then
+        local price = select(11, Call(C_Item and C_Item.GetItemInfo or GetItemInfo, Plain(info.itemID) or 0))
+        price = Plain(price)
+        if type(price) == "number" then junk = junk + price * (Plain(info.stackCount) or 1) end
+      end
+    end
+  end
+  return junk
+end
+
 function B:Refresh()
   local main = Main()
   local on = On() and main ~= nil
@@ -532,17 +549,7 @@ function B:Refresh()
   local ammo = Plain(Call(GetInventoryItemCount, "player", 0)) or 0
   local ammoID = Plain(Call(GetInventoryItemID, "player", 0))
   s.ammo:SetText(ammoID and string.format(T("ammo"), ammo) or "")
-  local junk = 0
-  for _, b2 in ipairs(BAGS) do
-    for slot = 1, NumSlots(b2) do
-      local info = Call(C_Container.GetContainerItemInfo, b2, slot)
-      if type(info) == "table" and Plain(info.quality) == 0 and not Plain(info.hasNoValue) then
-        local price = select(11, Call(C_Item and C_Item.GetItemInfo or GetItemInfo, Plain(info.itemID) or 0))
-        price = Plain(price)
-        if type(price) == "number" then junk = junk + price * (Plain(info.stackCount) or 1) end
-      end
-    end
-  end
+  local junk = self:JunkValue()
   s.junk:SetText(junk > 0 and string.format(T("junk"), Money(junk)) or "")
   s:Show()
   self:Paint()

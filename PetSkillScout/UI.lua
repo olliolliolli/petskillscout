@@ -2545,11 +2545,12 @@ function UI:BuildRares()
         local lines = {e.name}
         local seen = tile.seen:GetText()
         if seen and seen ~= "" then table.insert(lines, seen) end
-        local full = PSS.RareTimer and PSS.RareTimer:Text(e)
+        local full, state
+        if PSS.RareTimer then full, state = PSS.RareTimer:Text(e) end
         if full then table.insert(lines, full) end
         local lo, hi, n
         if PSS.RareTimer then lo, hi, n = PSS.RareTimer:Window(e) end
-        if lo then table.insert(lines, string.format(L("timerHistory"), PSS.RareTimer:Duration(lo) ..
+        if lo and state ~= "info" then table.insert(lines, string.format(L("timerHistory"), PSS.RareTimer:Duration(lo) ..
           (hi - lo >= 300 and (" - " .. PSS.RareTimer:Duration(hi)) or ""), n)) end
         return table.concat(lines, "\n")
       end)
