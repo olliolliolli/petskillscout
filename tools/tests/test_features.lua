@@ -2433,5 +2433,36 @@ try("all values of multi-value calls", function()
   PSS.Nav, TR.List = oldNav, oldList
 end)
 
+-- Weapon compare (report 2026-12-13): a two-hander against two one-handers.
+-- The off hand only auto attacks at half damage: its weapon DPS counts less
+-- (before, both hands counted in full and a Survival two-hander showed -508).
+try("gear compare: off hand worth less", function()
+  local Gr, GC = PSS.Gear, PSS.GearCompare
+  local saved = {Gr.Equipped, Gr.RuntimeStats, Gr.Get, Gr.Spec, Gr.PlayerLevel, C_Item}
+  local stats = {["item:1"] = {dps = 30, agi = 5}, ["item:2"] = {dps = 28, agi = 5}, ["item:3"] = {dps = 45, agi = 10, str = 10},
+    ["item:4"] = {dps = 29, agi = 5}}
+  local loc = {["item:1"] = "INVTYPE_WEAPON", ["item:2"] = "INVTYPE_WEAPON", ["item:3"] = "INVTYPE_2HWEAPON", ["item:4"] = "INVTYPE_WEAPON"}
+  local worn = {[16] = "item:1", [17] = "item:2"}
+  Gr.RuntimeStats = function(link) return stats[link] end
+  Gr.Get = function() return nil end
+  Gr.Spec = function() return "SV" end
+  Gr.PlayerLevel = function() return 40 end
+  Gr.Equipped = function(self, inv, spec)
+    local l = worn[inv]; if not l then return nil, nil, 0, nil end
+    return tonumber(l:match("%d+")), l, self:Score(stats[l], "other", spec, inv == 17), stats[l]
+  end
+  C_Item = {GetItemInfoInstant = function(l) return tonumber(l:match("%d+")), nil, nil, loc[l], nil, 2, 7 end,
+    GetItemInfo = function(l) return "Weapon", l, 2, 40, 30 end}
+  GC:Reset()
+  local r = GC:Compare("item:3", "SV")
+  -- main hand 30 DPS x20 + off hand 28 x7 + stats, against 45 x20 + stats
+  ok(r and r.delta > 0, "a stronger two-hander is an upgrade over two one-handers (" .. tostring(r and math.floor(r.delta)) .. ")")
+  -- A one-hander slightly better than the off hand: compared with the off hand at its worth.
+  local r2 = GC:Compare("item:4", "SV")
+  ok(r2 and r2.delta > 0 and r2.delta < 20, "a one-hander for the off hand at the off hand's worth (" .. tostring(r2 and math.floor(r2.delta)) .. ")")
+  Gr.Equipped, Gr.RuntimeStats, Gr.Get, Gr.Spec, Gr.PlayerLevel, C_Item = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
+  GC:Reset()
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end

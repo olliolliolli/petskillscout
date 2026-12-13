@@ -94,11 +94,27 @@ function GC:Compare(link, spec)
     return sc or 0, est
   end
   if equipLoc == "INVTYPE_2HWEAPON" then
+    -- (the off hand by its own, smaller worth; its stats join the main hand's,
+    -- the weapon DPS shown is the main hand's)
     local a, ast = eq(16)
-    local b = eq(17)
+    local b, bst = eq(17)
     old, oldSt = a + b, ast
+    if bst then
+      oldSt = {}
+      for k, v in pairs(ast or {}) do oldSt[k] = v end
+      for k, v in pairs(bst) do if k ~= "dps" and type(v) == "number" then oldSt[k] = (oldSt[k] or 0) + v end end
+    end
   elseif equipLoc == "INVTYPE_WEAPON" and level < Gr.DUAL_WIELD_LEVEL then
     old, oldSt = eq(16)
+  elseif equipLoc == "INVTYPE_WEAPON" then
+    -- Either hand: the one where it gains most (in the off hand it is worth less).
+    local a, ast = eq(16)
+    local b, bst = eq(17)
+    local newOff = Gr:Score(st, "other", spec, true)
+    if newOff - b > new - a then new, old, oldSt = newOff, b, bst else old, oldSt = a, ast end
+  elseif equipLoc == "INVTYPE_WEAPONOFFHAND" then
+    new = Gr:Score(st, "other", spec, true)
+    old, oldSt = eq(17)
   else
     for _, inv in ipairs(slots) do
       local sc, est = eq(inv)

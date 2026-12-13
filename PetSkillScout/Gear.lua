@@ -50,6 +50,9 @@ G.MIN_UPGRADE = 0.005
 -- stat; the ranged weapon comes second.
 G.RANGED_DPS = {MM = 14, BM = 14, SV = 6}
 G.MELEE_DPS = {MM = 1.2, BM = 1.2, SV = 20}
+-- Off hand: only its auto attacks, at half damage (no special attack uses it):
+-- 14 attack power per DPS of white damage, halved.
+G.OFFHAND_DPS = {MM = 0.6, BM = 0.6, SV = 7}
 
 -- Slots shown in the tab, with the inventory slot of each.
 G.SLOTS = {
@@ -692,7 +695,8 @@ aimEv:SetScript("OnEvent", function(_, event)
   if event ~= "PLAYER_ENTERING_WORLD" and G.Redraw then pcall(G.Redraw) end
 end)
 
-function G:Score(st, slot, spec)
+-- offhand: scored for the off-hand slot (its weapon DPS counts less).
+function G:Score(st, slot, spec, offhand)
   if not st then return 0 end
   local w = self.WEIGHTS[spec or self:Spec()]
   local s = 0
@@ -706,6 +710,7 @@ function G:Score(st, slot, spec)
   end
   if st.dps then
     if slot == "ranged" then s = s + st.dps * self.RANGED_DPS[spec or self:Spec()]
+    elseif offhand then s = s + st.dps * self.OFFHAND_DPS[spec or self:Spec()]
     else s = s + st.dps * self.MELEE_DPS[spec or self:Spec()] end
   end
   return s
@@ -720,7 +725,7 @@ function G:Equipped(inv, spec)
   local slotKey = inv == 18 and "ranged" or "other"
   local st = RuntimeStats(link) or (id and self:Get(id) and self:Get(id).st)
   if id and self:Get(id) then st = self:Stats(id, link) end
-  return id, link, self:Score(st, slotKey, spec), st
+  return id, link, self:Score(st, slotKey, spec, inv == 17), st
 end
 
 -- Availability ----------------------------------------------------------------
@@ -908,7 +913,7 @@ function G:Candidates(slotDef, spec, maxLevel, limit, relaxed)
       local bis = maxLevel >= self.BIS_LEVEL and self:BisRank(spec, slotDef.key, rec.id) or nil
       -- A BiS item is shown whatever its source (rare drop, raid quest...).
       if self:Allowed(rec, maxLevel, relaxed or bis ~= nil) then
-        list[#list + 1] = {rec = rec, score = self:Score(self:Stats(rec.id), rec.slot, spec), bis = bis}
+        list[#list + 1] = {rec = rec, score = self:Score(self:Stats(rec.id), rec.slot, spec, slotDef.inv == 17), bis = bis}
       end
     end
   end
