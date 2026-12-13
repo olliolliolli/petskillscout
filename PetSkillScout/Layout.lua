@@ -874,7 +874,7 @@ local function BuildBars()
   LY.pageNote = note
   note:SetTextColor(1, 0.82, 0.2)
   local function pageNote()
-    local page = Plain(Call(GetActionBarPage))
+    local page = Plain(Call((C_ActionBar and C_ActionBar.GetActionBarPage) or GetActionBarPage))
     local text = LY.PageText(page)
     note:SetText(text or "")
     note:SetShown(text ~= nil)

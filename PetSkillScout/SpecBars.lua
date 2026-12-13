@@ -221,8 +221,10 @@ end
 -- or form's bar, not a bar switched off.
 local function Visible(s)
   local page = math.floor((s - 1) / 12) + 1
-  local cur = Plain(Call(GetActionBarPage)) or 1
-  local bonus = Plain(Call(GetBonusBarOffset)) or 0
+  -- (the old globals exist only with the game's deprecation fallbacks on)
+  local AB = C_ActionBar or {}
+  local cur = Plain(Call(AB.GetActionBarPage or GetActionBarPage)) or 1
+  local bonus = Plain(Call(AB.GetBonusBarOffset or GetBonusBarOffset)) or 0
   if page == 1 then return cur == 1 and bonus == 0 end
   if page == 2 then return cur == 2 end
   if page >= 7 and page <= 10 then return bonus > 0 and page == 6 + bonus end

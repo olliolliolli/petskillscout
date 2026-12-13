@@ -1465,6 +1465,14 @@ try("spell bar helper", function()
   PetSkillScoutDB.spellBarAuto = true
   PetSkillScoutDB.spellBarKnown = nil
   bars[3] = 14290 -- Multi-Shot rank 4
+  -- The old HasAction comes only from the game's deprecation add-ons (CVar
+  -- loadDeprecationFallbacks): with it gone, C_ActionBar's is used.
+  local oldHA, oldAB = HasAction, C_ActionBar
+  HasAction = nil
+  C_ActionBar = {HasAction = function(s) return bars[s] ~= nil end}
+  local b0 = H:Bars()
+  ok(b0[3] and b0[3] ~= false, "the bars read through C_ActionBar")
+  HasAction, C_ActionBar = oldHA, oldAB
   -- Rank text not read yet (right after a spec switch): left alone.
   sub[14290] = nil
   H:Update()

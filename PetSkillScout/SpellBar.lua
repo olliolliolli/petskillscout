@@ -86,7 +86,7 @@ end
 function SB:Bars()
   local bars = {}
   for s = 1, ACTION_SLOTS do
-    if not Call(HasAction, s) then bars[s] = false else
+    if not Call((C_ActionBar and C_ActionBar.HasAction) or HasAction, s) then bars[s] = false else
       local kind, id = Call(GetActionInfo, s)
       if kind == "spell" and id then
         local name, rank = SpellNameRank(id)
@@ -237,7 +237,7 @@ SB.frame:SetScript("OnEvent", function(_, event, a, b)
       kind, id = Plain(kind), Plain(id)
       local name = kind == "spell" and id and SpellNameRank(id) or nil
       SB.lastSlot = SB.lastSlot or {}
-      local key = tostring(kind) .. ":" .. tostring(kind == "macro" and Plain(Call(GetActionText, slot)) or id)
+      local key = tostring(kind) .. ":" .. tostring(kind == "macro" and Plain(Call((C_ActionBar and C_ActionBar.GetActionText) or GetActionText, slot)) or id)
       if SB.lastSlot[slot] ~= key and (kind or not (SB.lastNil and SB.lastNil == (GetTime and GetTime() or 0))) then
         Log("slot %d now %s %s %s", slot, tostring(kind), tostring(id), tostring(name))
       end
