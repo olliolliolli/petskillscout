@@ -25,8 +25,15 @@ __visit = function(node)
     local kids = rawget(node, "groups") or rawget(node, "g") or node
     for _, ch in ipairs(kids) do if type(ch) == "table" then rawset(ch, "__drops", true) end end
   end
+  -- Only NPCs under a vendors header sell (a world event boss with a single
+  -- position, like Princess Tempestria, drops her items).
+  if VENDORS and rawget(node, "headerID") == VENDORS then
+    local kids = rawget(node, "groups") or rawget(node, "g") or node
+    for _, ch in ipairs(kids) do if type(ch) == "table" then rawset(ch, "__sells", true) end end
+  end
   local npc = rawget(node, "npcID")
   if not npc or rawget(node, "__drops") then return end
+  if VENDORS and not rawget(node, "__sells") then return end
   local c = coordOf(node)
   if not c then return end
   local list = {}
@@ -37,9 +44,11 @@ __visit = function(node)
     local id = it.itemID
     local v = {npc = npc, x = c[1], y = c[2], m = c[3], rep = rawget(it, "minReputation") or rawget(node, "minReputation"),
       hol = rawget(it, "e") or rawget(node, "e")}
-    if not vend[id] then vend[id] = v end
+    -- A vendor that is always there before one only during a holiday.
+    local function better(old) return not old or (old.hol and not v.hol) end
+    if better(vend[id]) then vend[id] = v end
     byFac[id] = byFac[id] or {}
-    byFac[id][f] = byFac[id][f] or v
+    if better(byFac[id][f]) then byFac[id][f] = v end
   end
 end
 dofile("driver.lua")

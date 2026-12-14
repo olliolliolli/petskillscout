@@ -34,6 +34,7 @@ quests = {
   [162] = {n = "Rise of the Silithid", g = 7724, gn = nil, f = "A", m = 1446, x = 50.3, y = 27.4, i = {}},
   [1652] = {n = "Фолиант Отваги", g = 6182, gn = nil, f = "A", m = 1436, x = 41.6, y = 88.7, i = {9607}},
   [1656] = {n = "A Task Unfinished", g = 6775, gn = nil, f = "H", m = 1412, x = 39.2, y = 81.3, i = {4540, 159}},
+  [1698] = {n = "Yorus Barleybrew", g = 5113, gn = nil, f = "A", m = 1453, x = 80.6, y = 59.6, i = {}},
   [17] = {n = "Uldaman Reagent Run", g = 1470, gn = "Ghak Healtouch", f = "A", m = 1432, x = 37, y = 49.2, i = {250947}},
   [185] = {n = "Tiger Mastery", g = 717, gn = nil, f = "A", m = 1434, x = 35.6, y = 10.6, i = {}},
   [211] = {n = "Alas, Andorhal", g = 10838, gn = nil, f = "A", m = 1422, x = 42.7, y = 84.2, i = {17759}},
