@@ -206,6 +206,11 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.242
+- Data update 2026-12-14: quests and gear (about 30 more Forever items confirmed).
+- Gear sources: only real vendors (bosses and quest characters are no longer shown as vendors);
+  a vendor that is always there comes before a Darkmoon Faire one.
+
 3.7.241
 - Gear compare: the off-hand weapon is valued at its real worth (auto attacks at half damage, more
   with Predator's Edge); a two-hander worn is compared with one-handers; off-hand weapons from
