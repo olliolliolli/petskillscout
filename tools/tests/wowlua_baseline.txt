@@ -128,7 +128,7 @@
 1	undefined-field|Planner.lua|undefined field 'Plain' on class 'PetSkillScout'
 1	undefined-field|Plates.lua|undefined field 'Every' on class 'PetSkillScout'
 5	undefined-field|PlatesBar.lua|undefined field 'Soon' on class 'PetSkillScout'
-14	undefined-field|Profiler.lua|undefined field 'Print' on class 'PetSkillScout'
+21	undefined-field|Profiler.lua|undefined field 'Print' on class 'PetSkillScout'
 1	undefined-field|QuestAuto.lua|undefined field 'HookScript' on class 'PetSkillScout'
 2	undefined-field|QuestAuto.lua|undefined field 'HookSecure' on class 'PetSkillScout'
 1	undefined-field|QuestAuto.lua|undefined field 'Safe' on class 'PetSkillScout'
