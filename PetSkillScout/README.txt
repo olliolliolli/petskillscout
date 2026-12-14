@@ -206,6 +206,12 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.241
+- Gear compare: the off-hand weapon is valued at its real worth (auto attacks at half damage, more
+  with Predator's Edge); a two-hander worn is compared with one-handers; off-hand weapons from
+  level 20; the tooltip says "worth +N attack power". Survival is not pushed to dual wield while
+  levelling.
+
 3.7.240
 - Slimmer nameplates (name and level inside a thin bar, small elite diamond and boss skull, cast bar
   under the bar); your debuffs above the nameplate also in combat, smaller, all of them.
