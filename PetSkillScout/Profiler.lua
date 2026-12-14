@@ -153,6 +153,70 @@ function P:Stop()
   PSS:Print("Saved. Do /reload so the developer can read it.")
 end
 
+-- "/pss fps [seconds]": where the frame time goes, for every add-on, with the
+-- game's own add-on profiler (C_AddOnProfiler, the numbers of the add-on
+-- list): once a second the frame rate, the whole frame time, all add-ons
+-- together and each add-on (average over the last 60 frames), plus the
+-- plates on screen and the graphics settings that cost most in cities.
+-- Saved to PetSkillScoutDB.fpsLog (last 5 runs), top add-ons printed.
+local GFX = {"graphicsQuality", "graphicsViewDistance", "graphicsEnvironmentDetail", "graphicsGroundClutter",
+  "graphicsShadowQuality", "graphicsSSAO", "graphicsDepthEffects", "graphicsComputeEffects", "graphicsParticleDensity",
+  "graphicsLiquidDetail", "graphicsSpellDensity", "graphicsProjectedTextures", "farclip", "RenderScale", "GxApi",
+  "ffxAntiAliasingMode", "physicsLevel", "nameplateMaxDistance", "maxFPS", "vsync"}
+function P:Fps(secs)
+  local AP = C_AddOnProfiler
+  local M = Enum and Enum.AddOnProfilerMetric
+  if not (AP and AP.GetAddOnMetric and M and C_Timer) then PSS:Print("This client has no add-on profiler.") return end
+  if AP.IsEnabled and not AP.IsEnabled() then PSS:Print("The game's add-on profiler is off.") return end
+  if self.fpsTicker then PSS:Print("Already measuring.") return end
+  secs = math.max(10, math.min(tonumber(secs) or 30, 120))
+  local names = {}
+  local AO = C_AddOns
+  local num = (AO and AO.GetNumAddOns or GetNumAddOns)()
+  for i = 1, num do
+    local name = (AO and AO.GetAddOnInfo or GetAddOnInfo)(i)
+    local loaded = (AO and AO.IsAddOnLoaded or IsAddOnLoaded)(i)
+    if name and loaded then names[#names + 1] = name end
+  end
+  local sum, n = {}, 0
+  local fps, frame, addons, plates = 0, 0, 0, 0
+  local minFps = 1e9
+  PSS:Print(string.format("Measuring for %d s: stay where the frame rate is low and do not open windows.", secs))
+  self.fpsTicker = C_Timer.NewTicker(1, function()
+    n = n + 1
+    local f = GetFramerate and GetFramerate() or 0
+    fps = fps + f
+    if f < minFps then minFps = f end
+    frame = frame + (AP.GetApplicationMetric and AP.GetApplicationMetric(M.RecentAverageTime) or 0)
+    addons = addons + (AP.GetOverallMetric and AP.GetOverallMetric(M.RecentAverageTime) or 0)
+    plates = plates + #((C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates()) or {})
+    for _, name in ipairs(names) do
+      local ok, v = pcall(AP.GetAddOnMetric, name, M.RecentAverageTime)
+      if ok and type(v) == "number" then sum[name] = (sum[name] or 0) + v end
+    end
+    if n < secs then return end
+    self.fpsTicker:Cancel(); self.fpsTicker = nil
+    local list = {}
+    for name, v in pairs(sum) do list[#list + 1] = {name, v / n} end
+    table.sort(list, function(a, b) return a[2] > b[2] end)
+    local zone = GetRealZoneText and GetRealZoneText() or "?"
+    local run = {at = time and time() or 0, zone = zone, secs = n, fps = fps / n, minFps = minFps,
+      frameMs = frame / n, addonsMs = addons / n, plates = plates / n, top = {}, gfx = {}}
+    for i = 1, math.min(25, #list) do run.top[i] = {list[i][1], list[i][2]} end
+    for _, k in ipairs(GFX) do run.gfx[k] = GetCVar and GetCVar(k) end
+    PSS:Print(string.format("%s: %.0f fps (lowest %.0f), frame %.1f ms, all add-ons %.2f ms, %.0f plates",
+      zone, run.fps, minFps, run.frameMs, run.addonsMs, run.plates))
+    for i = 1, math.min(8, #list) do PSS:Print(string.format("  %d. %s  %.2f ms", i, list[i][1], list[i][2])) end
+    if PetSkillScoutDB then
+      local log = PetSkillScoutDB.fpsLog or {}
+      table.insert(log, 1, run)
+      while #log > 5 do table.remove(log) end
+      PetSkillScoutDB.fpsLog = log
+    end
+    PSS:Print("Saved. Do /reload so the developer can read it.")
+  end)
+end
+
 -- "/pss cpu login": the check starts as soon as all files are loaded, so the
 -- login work (PLAYER_LOGIN, PLAYER_ENTERING_WORLD, first passes) is measured.
 local boot = CreateFrame("Frame")

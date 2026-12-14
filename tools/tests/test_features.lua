@@ -2520,5 +2520,28 @@ try("vendor data: real vendors only", function()
   ok(n < 1000 and not V[6342], "vendor list holds gear only (" .. n .. ")")
 end)
 
+-- "/pss fps": frame time per add-on from the game's add-on profiler.
+try("fps check per add-on", function()
+  local oldAP, oldEnum, oldT, oldAO, oldFR = C_AddOnProfiler, Enum.AddOnProfilerMetric, C_Timer, C_AddOns, GetFramerate
+  Enum.AddOnProfilerMetric = {RecentAverageTime = 1}
+  local cost = {PetSkillScout = 0.4, RareScanner = 3.2, Spoken = 1.1}
+  C_AddOnProfiler = {IsEnabled = function() return true end,
+    GetAddOnMetric = function(name) return cost[name] or 0 end,
+    GetApplicationMetric = function() return 25 end, GetOverallMetric = function() return 4.7 end}
+  local names = {"PetSkillScout", "RareScanner", "Spoken", "NotLoaded"}
+  C_AddOns = {GetNumAddOns = function() return #names end, GetAddOnInfo = function(i) return names[i] end,
+    IsAddOnLoaded = function(i) return i < 4 end}
+  GetFramerate = function() return 40 end
+  local tick
+  C_Timer = {NewTicker = function(_, fn) tick = fn; return {Cancel = function() end} end, After = oldT.After}
+  PetSkillScoutDB.fpsLog = nil
+  PSS.Profiler:Fps(10)
+  for _ = 1, 10 do tick() end
+  local run = PetSkillScoutDB.fpsLog and PetSkillScoutDB.fpsLog[1]
+  ok(run and run.top[1][1] == "RareScanner" and math.abs(run.top[1][2] - 3.2) < 0.01, "the costliest add-on first")
+  ok(run and math.abs(run.fps - 40) < 0.01 and math.abs(run.frameMs - 25) < 0.01 and run.gfx.graphicsViewDistance ~= nil, "fps, frame time and graphics settings saved")
+  C_AddOnProfiler, Enum.AddOnProfilerMetric, C_Timer, C_AddOns, GetFramerate = oldAP, oldEnum, oldT, oldAO, oldFR
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
