@@ -2338,7 +2338,8 @@ try("gear: content not in Forever yet is not offered", function()
   ok(rec and not G:Allowed(rec, 60, true), "and the Gear tab does not offer it")
   -- Rare creatures drop their items, they are no vendors.
   ok(PSS.VendorDB[17922] == nil and PSS.VendorDB[1215] == nil, "drops of rares (Lionfur Armor, Support Girdle) are not vendor items")
-  ok(PSS.VendorDB[1041] and PSS.VendorDB[1041][1] == 3362, "a real vendor item stays (1041 from 3362)")
+  -- (1041, a mount, is no gear: the vendor list holds gear only since 2026-12-14)
+  ok(PSS.VendorDB[12251] and PSS.VendorDB[12251][1] == 2482, "a real vendor item stays (Big Stick from Zarena Cromwind)")
   -- The same item from an Alliance-only and a Horde-only vendor: each side its own
   -- vendor - the spot, the arrow and the name in the source line.
   local v = PSS.VendorDB[19582]
@@ -2509,9 +2510,14 @@ end)
 try("vendor data: real vendors only", function()
   local V = PSS.VendorDB
   local bad
-  for id, v in pairs(V) do if v[1] == 14457 or v[1] == 15552 then bad = id end end
+  local not_ = {[14457] = 1, [14454] = 1, [15552] = 1, [7895] = 1, [259012] = 1, [3660] = 1, [16033] = 1}
+  for id, v in pairs(V) do if not_[v[1]] then bad = id end end
   ok(not bad, "a world event boss / quest NPC is no vendor (" .. tostring(bad) .. ")")
   ok(V[12251] and V[12251][1] == 2482, "Big Stick: Zarena Cromwind, not the Darkmoon Faire")
+  -- Gear only (ATT marks every item equippable): no recipes or drinks.
+  local n = 0
+  for _ in pairs(V) do n = n + 1 end
+  ok(n < 1000 and not V[6342], "vendor list holds gear only (" .. n .. ")")
 end)
 
 print(string.format("passed %d, failed %d", pass, fail))

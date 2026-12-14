@@ -7,6 +7,7 @@ local vend = {} -- item -> {npc, x, y, m, rep = {faction, value}, hol}
 -- vendor for both), h = {...} the Horde one when it is another vendor;
 -- side = "A" / "H" when only that side's vendors sell it.
 local byFac = {} -- item -> {A = vendor, H = vendor, N = vendor}
+local rejected = {} -- NPCs with goods outside a vendors header
 local function coordOf(n)
   local c = rawget(n, "coord") or (type(rawget(n, "coords")) == "table" and n.coords[1])
   if type(c) == "table" and type(c[1]) == "table" then c = c[1] end
@@ -15,7 +16,8 @@ end
 local function items(node, out, depth)
   if type(node) ~= "table" or depth > 4 then return end
   local id = rawget(node, "itemID")
-  if id then out[#out + 1] = node end
+  -- (an item's own groups are its contents, not more goods of the vendor)
+  if id then out[#out + 1] = node; return end
   local g = rawget(node, "groups") or rawget(node, "g")
   if type(g) == "table" then for _, ch in ipairs(g) do items(ch, out, depth + 1) end end
 end
@@ -33,7 +35,15 @@ __visit = function(node)
   end
   local npc = rawget(node, "npcID")
   if not npc or rawget(node, "__drops") then return end
-  if VENDORS and not rawget(node, "__sells") then return end
+  if VENDORS and not rawget(node, "__sells") then
+    -- Listed, so a real vendor outside the header shows up at the next update.
+    if coordOf(node) then
+      local l = {}
+      items(node, l, 0)
+      if #l > 0 then rejected[#rejected + 1] = npc end
+    end
+    return
+  end
   local c = coordOf(node)
   if not c then return end
   local list = {}
@@ -69,7 +79,8 @@ local function Rep(v, d)
 end
 for _, id in ipairs(ids) do
   local v, d = vend[id], DB[id] or {}
-  if d.equippable or d.class == 2 or d.class == 4 then
+  -- (ATT marks every item "equippable": gear is what has an inventory type)
+  if (d.inventoryType or 0) > 0 then
     local bf = byFac[id] or {}
     local A, H = bf.A or bf.N, bf.H or bf.N
     local h, side
@@ -93,3 +104,4 @@ end
 io.stderr:write("vendor items per faction " .. split .. ", one side only " .. oneSide .. "\n")
 fh:write("}\n"); fh:close()
 io.stderr:write("vendor gear items " .. n .. "\n")
+io.stderr:write("not vendors (outside a vendors header): " .. table.concat(rejected, " ") .. "\n")
