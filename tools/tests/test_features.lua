@@ -2504,5 +2504,15 @@ try("gear compare: off hand worth less", function()
   GC:Reset()
 end)
 
+-- Vendors (check 2026-12-14): only NPCs under ATT's vendors header sell; a
+-- vendor that is always there before a holiday one.
+try("vendor data: real vendors only", function()
+  local V = PSS.VendorDB
+  local bad
+  for id, v in pairs(V) do if v[1] == 14457 or v[1] == 15552 then bad = id end end
+  ok(not bad, "a world event boss / quest NPC is no vendor (" .. tostring(bad) .. ")")
+  ok(V[12251] and V[12251][1] == 2482, "Big Stick: Zarena Cromwind, not the Darkmoon Faire")
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
