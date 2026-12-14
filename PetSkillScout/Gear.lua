@@ -651,6 +651,7 @@ end
 -- the percent comes from the spell text when it can be read.
 local CAREFUL_AIM = {["careful aim"] = true, ["ретельне прицілювання"] = true}
 local aimPct
+local rankCache = {} -- talent spell ID -> rank (G:TalentRank)
 function G:CarefulAimPct()
   if aimPct ~= nil then return aimPct end
   aimPct = 0
@@ -690,10 +691,44 @@ for _, e in ipairs({"PLAYER_ENTERING_WORLD", "TRAIT_CONFIG_UPDATED", "PLAYER_TAL
     "CHARACTER_POINTS_CHANGED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED"}) do pcall(aimEv.RegisterEvent, aimEv, e) end
 aimEv:SetScript("OnEvent", function(_, event)
   aimPct = nil
+  for k in pairs(rankCache) do rankCache[k] = nil end
   G:ForgetTalents()
   if PSS.GearCompare and PSS.GearCompare.Reset then PSS.GearCompare:Reset() end
   if event ~= "PLAYER_ENTERING_WORLD" and G.Redraw then pcall(G.Redraw) end
 end)
+
+-- Rank of a talent by its spell ID (0 when not taken), cached until the
+-- talents change (rankCache: up with aimPct).
+function G:TalentRank(want)
+  if rankCache[want] ~= nil then return rankCache[want] end
+  rankCache[want] = 0
+  if not (C_ClassTalents and C_Traits and C_ClassTalents.GetActiveConfigID) then return 0 end
+  local configID = Plain(Call(C_ClassTalents.GetActiveConfigID))
+  local cfg = configID and Call(C_Traits.GetConfigInfo, configID)
+  for _, tree in ipairs(cfg and cfg.treeIDs or {}) do
+    for _, node in ipairs(Call(C_Traits.GetTreeNodes, tree) or {}) do
+      local ni = Call(C_Traits.GetNodeInfo, configID, node)
+      local entry = ni and ((ni.activeEntry and ni.activeEntry.entryID) or (ni.entryIDs and ni.entryIDs[1]))
+      local ei = entry and Call(C_Traits.GetEntryInfo, configID, entry)
+      local di = ei and ei.definitionID and Call(C_Traits.GetDefinitionInfo, ei.definitionID)
+      if di and Plain(di.spellID) == want then
+        local rank = Plain(ni.activeRank)
+        rankCache[want] = type(rank) == "number" and rank or 0
+        return rankCache[want]
+      end
+    end
+  end
+  return 0
+end
+G.PREDATORS_EDGE = 1310627
+
+-- Worth of one off-hand weapon DPS: its auto attacks at half damage, more
+-- with Predator's Edge (+10 % off-hand damage per rank).
+function G:OffhandDps(spec)
+  local base = self.OFFHAND_DPS[spec or self:Spec()] or 0
+  local pe = self:TalentRank(self.PREDATORS_EDGE)
+  return base * (1 + 0.1 * math.min(pe, 5))
+end
 
 -- offhand: scored for the off-hand slot (its weapon DPS counts less).
 function G:Score(st, slot, spec, offhand)
@@ -710,7 +745,7 @@ function G:Score(st, slot, spec, offhand)
   end
   if st.dps then
     if slot == "ranged" then s = s + st.dps * self.RANGED_DPS[spec or self:Spec()]
-    elseif offhand then s = s + st.dps * self.OFFHAND_DPS[spec or self:Spec()]
+    elseif offhand then s = s + st.dps * self:OffhandDps(spec)
     else s = s + st.dps * self.MELEE_DPS[spec or self:Spec()] end
   end
   return s
@@ -993,7 +1028,7 @@ function G:Plan(mode, spec)
       ohBest = oh.alts[1]
     end
     local dual = (best1h and best1h.score or 0) + (canDual and ohBest and ohBest.score or 0)
-    local wantDual = canDual and self:DualWield(spec) and best1h ~= nil and ohBest ~= nil
+    local wantDual = canDual and level >= self.BIS_LEVEL and self:DualWield(spec) and best1h ~= nil and ohBest ~= nil
     if best2h and best2h.score >= dual and not wantDual then
       mh.pick, oh.pick, oh.twoHand = best2h, nil, true
     else
@@ -1002,8 +1037,10 @@ function G:Plan(mode, spec)
     end
     if not canDual then oh.locked = self.DUAL_WIELD_LEVEL end
   end
+  local mhE, ohE = bySlotKey.mainhand, bySlotKey.offhand
   for _, e in ipairs(plan) do
     local eq = e.equipped.score or 0
+    if e == mhE and ohE and ohE.twoHand then eq = eq + (ohE.equipped.score or 0) end
     if e.pick then
       if e.equipped.id == e.pick.rec.id then
         e.wearing = true

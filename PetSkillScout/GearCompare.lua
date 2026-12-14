@@ -56,6 +56,15 @@ end
 local cache = {}
 function GC:Reset() cache = {} end
 
+-- Is a two-hander in the main hand?
+local function TwoHandWorn()
+  local link = Plain(Call(GetInventoryItemLink, "player", 16))
+  if type(link) ~= "string" then return false end
+  local info = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+  local _, _, _, loc = Call(info, link)
+  return Plain(loc) == "INVTYPE_2HWEAPON"
+end
+
 -- Compare an item link with what is equipped.
 -- Returns a table {delta, new, old, parts, canUse, reqLevel, tooLow} or nil
 -- when the item is not wearable gear (or the client has not loaded it yet).
@@ -76,6 +85,7 @@ function GC:Compare(link, spec)
   local name, _, _, _, reqLevel = Call(getInfo, link)
   if not name then return nil end -- not loaded yet: do not cache
   reqLevel = math.max(Plain(reqLevel) or 0, fromLevel or 0)
+  if equipLoc == "INVTYPE_WEAPONOFFHAND" then reqLevel = math.max(reqLevel, Gr.DUAL_WIELD_LEVEL) end
   local isRanged = slots[1] == 18
   local st = Gr.RuntimeStats(link)
   local rec = Gr:Get(itemID)
@@ -104,6 +114,11 @@ function GC:Compare(link, spec)
       for k, v in pairs(ast or {}) do oldSt[k] = v end
       for k, v in pairs(bst) do if k ~= "dps" and type(v) == "number" then oldSt[k] = (oldSt[k] or 0) + v end end
     end
+  elseif (equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONOFFHAND") and TwoHandWorn() then
+    -- A two-hander is worn: a one-hander replaces it in the main hand, an
+    -- off-hand weapon would leave the main hand empty.
+    if equipLoc == "INVTYPE_WEAPONOFFHAND" then new = Gr:Score(st, "other", spec, true) end
+    old, oldSt = eq(16)
   elseif equipLoc == "INVTYPE_WEAPON" and level < Gr.DUAL_WIELD_LEVEL then
     old, oldSt = eq(16)
   elseif equipLoc == "INVTYPE_WEAPON" then

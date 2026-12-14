@@ -2460,6 +2460,46 @@ try("gear compare: off hand worth less", function()
   -- A one-hander slightly better than the off hand: compared with the off hand at its worth.
   local r2 = GC:Compare("item:4", "SV")
   ok(r2 and r2.delta > 0 and r2.delta < 20, "a one-hander for the off hand at the off hand's worth (" .. tostring(r2 and math.floor(r2.delta)) .. ")")
+  -- Predator's Edge (off hand +10 % damage per rank): the off hand is worth more.
+  local oldRank = Gr.TalentRank
+  local base = Gr:OffhandDps("SV")
+  Gr.TalentRank = function(_, id) return id == Gr.PREDATORS_EDGE and 5 or 0 end
+  ok(math.abs(Gr:OffhandDps("SV") - base * 1.5) < 0.01, "Predator's Edge 5/5: off hand DPS worth x1.5")
+  Gr.TalentRank = oldRank
+  -- A two-hander worn: a one-hander or an off-hand weapon replaces it, no "upgrade" over the empty off hand.
+  local oldLink = GetInventoryItemLink
+  worn = {[16] = "item:3"}
+  GetInventoryItemLink = function(_, inv) return worn[inv] end
+  stats["item:5"] = {dps = 20, agi = 3}; loc["item:5"] = "INVTYPE_WEAPONOFFHAND"
+  GC:Reset()
+  local r3, r4 = GC:Compare("item:4", "SV"), GC:Compare("item:5", "SV")
+  ok(r3 and r3.delta < 0 and r4 and r4.delta < 0, "two-hander worn: a one-hander / off-hand weapon is no upgrade ("
+    .. tostring(r3 and math.floor(r3.delta)) .. ", " .. tostring(r4 and math.floor(r4.delta)) .. ")")
+  -- Off-hand weapons need dual wield (level 20).
+  Gr.PlayerLevel = function() return 15 end
+  C_Item.GetItemInfo = function(l) return "Weapon", l, 2, 12, 10 end
+  GC:Reset()
+  local r5 = GC:Compare("item:5", "SV")
+  ok(r5 and r5.tooLow and r5.reqLevel == 20, "an off-hand weapon from level 20")
+  GetInventoryItemLink = oldLink
+  -- Gear tab, Survival below the BiS level: a two-hander worth more than the
+  -- pair is picked (dual wield is no longer forced), as the tooltip says.
+  local oldCand = Gr.Candidates
+  Gr.Equipped = function() return nil, nil, 0, nil end
+  Gr.PlayerLevel = function() return 30 end
+  Gr.Candidates = function(self, def, spec, lvl, limit, relaxed)
+    if relaxed then return {} end
+    if def.key == "mainhand" then return {{rec = {id = 901, slot = "twohand", lvl = 30}, score = 900}, {rec = {id = 902, slot = "onehand", lvl = 30}, score = 600}} end
+    if def.key == "offhand" then return {{rec = {id = 903, slot = "onehand", lvl = 30}, score = 150}} end
+    return {}
+  end
+  local plan = Gr:Plan("now", "SV")
+  local ohE
+  for _, e in ipairs(plan) do if e.slot.key == "offhand" then ohE = e end end
+  ok(ohE and ohE.twoHand, "SV at 30: the two-hander worth more than the pair is picked")
+  Gr.Candidates = oldCand
+  -- The verdict says it is a worth, not the sheet's attack power.
+  ok(PSS:L("gcUpgrade"):find("worth", 1, true) ~= nil, "verdict: 'worth ... attack power'")
   Gr.Equipped, Gr.RuntimeStats, Gr.Get, Gr.Spec, Gr.PlayerLevel, C_Item = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
   GC:Reset()
 end)
