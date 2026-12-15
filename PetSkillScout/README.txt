@@ -206,6 +206,10 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.243
+- /pss fps: frame rate and each addon's cost per frame over 30 s (the game's addon profiler).
+- Data update 2026-12-15: raid gear of Hyjal Summit and Onyxia's Lair (shown with raids on), quests.
+
 3.7.242
 - Data update 2026-12-14: quests and gear (about 30 more Forever items confirmed).
 - Gear sources: only real vendors (bosses and quest characters are no longer shown as vendors);
