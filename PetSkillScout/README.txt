@@ -206,6 +206,11 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.244
+- Ammo vendor names from other hunters only in your game language ("Ammo vendor" otherwise); your
+  own visit uses your client's name.
+- Data update 2026-12-18: quests and gear.
+
 3.7.243
 - /pss fps: frame rate and each addon's cost per frame over 30 s (the game's addon profiler).
 - Data update 2026-12-15: raid gear of Hyjal Summit and Onyxia's Lair (shown with raids on), quests.
