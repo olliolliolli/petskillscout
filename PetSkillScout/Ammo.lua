@@ -149,6 +149,35 @@ function A:Vendors()
   return PetSkillScoutDB and PetSkillScoutDB.ammoVendors or {}
 end
 
+-- A shared vendor's name is in the language of the client that saw it: shown
+-- only when it is this client's language (or, when that is not known, the
+-- same script: Latin / Cyrillic / East Asian); otherwise "Ammo vendor".
+local function Script(s)
+  if s:find("[\208-\211]") then return "cyr" end
+  if s:find("[\227-\237]") then return "cjk" end
+  return "lat"
+end
+local function ClientScript()
+  local loc = GetLocale and GetLocale() or "enUS"
+  if loc == "ruRU" then return "cyr" end
+  if loc == "koKR" or loc == "zhCN" or loc == "zhTW" then return "cjk" end
+  return "lat"
+end
+function A:VendorName(v)
+  local n = v and v.n
+  if type(n) ~= "string" or n == "" or n == "?" then return nil end
+  if not v.from then return n end
+  local loc = GetLocale and GetLocale()
+  if v.l then return v.l == loc and n or nil end
+  return Script(n) == ClientScript() and n or nil
+end
+-- Where it stands: your own subzone text, else this client's map name.
+function A:VendorPlace(v)
+  if not v.from and v.z then return v.z end
+  local info = C_Map and C_Map.GetMapInfo and safe(C_Map.GetMapInfo, v.m)
+  return type(info) == "table" and info.name or (not v.from and v.z) or nil
+end
+
 -- { name, sub, mapID, x, y, dist, vendor = true when an ammo vendor was seen there }
 function A:Nearest(kind)
   if not PSS.Nav then return nil end
@@ -166,7 +195,8 @@ function A:Nearest(kind)
   for npc, v in pairs(self:Vendors()) do
     if v.m and v.x and v.y and (not kind or not v.k or v.k:find(key, 1, true)) then
       -- Known vendors win unless a town is clearly closer.
-      consider({name = v.n or "?", sub = v.z, mapID = v.m, x = v.x, y = v.y, vendor = true, npc = npc}, 0.7)
+      consider({name = self:VendorName(v) or PSS:L("ammoVendorGeneric"), sub = self:VendorPlace(v), mapID = v.m, x = v.x, y = v.y,
+        vendor = true, npc = npc}, 0.7)
     end
   end
   local mine = PlayerFaction()
@@ -283,7 +313,8 @@ function A:ScanMerchant()
   if not mapID then return end
   local name = safe(UnitName, "npc")
   self:Learn(npc, {n = name, m = mapID, x = math.floor(x * 1000) / 10, y = math.floor(y * 1000) / 10,
-    k = (arrows and "a" or "") .. (bullets and "b" or ""), z = PSS.player and PSS.player.zone}, nil)
+    k = (arrows and "a" or "") .. (bullets and "b" or ""), z = PSS.player and PSS.player.zone,
+    l = GetLocale and GetLocale() or nil}, nil)
 end
 
 -- Stores a vendor; from = sender name for shared ones. Returns true when new.
@@ -291,7 +322,8 @@ function A:Learn(npc, rec, from)
   if not (PetSkillScoutDB and npc and rec and rec.m) then return false end
   PetSkillScoutDB.ammoVendors = PetSkillScoutDB.ammoVendors or {}
   local old = PetSkillScoutDB.ammoVendors[npc]
-  if old and (from or (old.m == rec.m and math.abs((old.x or 0) - rec.x) < 1 and math.abs((old.y or 0) - rec.y) < 1)) then
+  if old and (from or (not old.from and old.m == rec.m and math.abs((old.x or 0) - rec.x) < 1 and math.abs((old.y or 0) - rec.y) < 1
+      and old.n == rec.n)) then
     return false
   end
   rec.t, rec.from = time and time() or 0, from

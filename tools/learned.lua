@@ -34,7 +34,8 @@ for _, sv in ipairs(arg) do
   end
   for npc, v in pairs(db.ammoVendors or {}) do
     if v.m and v.x and v.y and not data.vendors[npc] then
-      data.vendors[npc] = {n = v.n, m = v.m, x = v.x, y = v.y, k = v.k, z = v.z}
+      -- l: the language of the client that saw it (its name and subzone are in it)
+      data.vendors[npc] = {n = v.n, m = v.m, x = v.x, y = v.y, k = v.k, z = v.z, l = v.l}
       added.vendors = added.vendors + 1
     end
   end
@@ -73,8 +74,8 @@ end
 L[#L + 1] = "},"; L[#L + 1] = "vendors = {"
 for _, id in ipairs(keys(data.vendors)) do
   local v = data.vendors[id]
-  L[#L + 1] = string.format("  %s = {n = %s, m = %s, x = %s, y = %s, k = %s, z = %s},", key(id), q(v.n or "?"), v.m, v.x, v.y,
-    q(v.k or ""), v.z and q(v.z) or "nil")
+  L[#L + 1] = string.format("  %s = {n = %s, m = %s, x = %s, y = %s, k = %s, z = %s%s},", key(id), q(v.n or "?"), v.m, v.x, v.y,
+    q(v.k or ""), v.z and q(v.z) or "nil", v.l and (", l = " .. q(v.l)) or "")
 end
 L[#L + 1] = "},"; L[#L + 1] = "rares = {"
 for _, id in ipairs(keys(data.rares)) do

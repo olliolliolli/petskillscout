@@ -2543,5 +2543,28 @@ try("fps check per add-on", function()
   C_AddOnProfiler, Enum.AddOnProfilerMetric, C_Timer, C_AddOns, GetFramerate = oldAP, oldEnum, oldT, oldAO, oldFR
 end)
 
+-- Report 21 (2026-12-17): a shared ammo vendor's name in another client's
+-- language (Russian) is not shown; your own visit replaces the shared record.
+try("ammo vendor names in your language", function()
+  local A = PSS.Ammo
+  local oldLoc, oldMap = GetLocale, C_Map.GetMapInfo
+  GetLocale = function() return "enUS" end
+  C_Map.GetMapInfo = function(m) return {name = "Elwynn Forest"} end
+  ok(A:VendorName({n = "Нил Аллен", from = "data"}) == nil, "a Russian name from shared data is not shown to an English client")
+  ok(A:VendorName({n = "Thurman Mullby", from = "data"}) == "Thurman Mullby", "a Latin name with no language: shown")
+  ok(A:VendorName({n = "Gorn Einauge", from = "Hans", l = "deDE"}) == nil, "a German client's name: not shown to English")
+  ok(A:VendorName({n = "Нил Аллен"}) == "Нил Аллен", "your own scan: always shown")
+  ok(A:VendorPlace({m = 1429, z = "Goldshire", from = "Ivan"}) == "Elwynn Forest", "a shared vendor's place: this client's map name")
+  PetSkillScoutDB.ammoVendors = {[1448] = {n = "Нил Аллен", m = 1437, x = 10.7, y = 56.8, from = "data"}}
+  ok(A:Learn(1448, {n = "Neal Allen", m = 1437, x = 10.7, y = 56.8, l = "enUS"}, nil) == true
+    and PetSkillScoutDB.ammoVendors[1448].n == "Neal Allen", "your own visit replaces the shared record")
+  ok(A:Learn(1448, {n = "Neal Allen", m = 1437, x = 10.7, y = 56.8}, nil) == false, "the same own record again: nothing new")
+  PetSkillScoutDB.ammoVendors = {[1285] = {n = "Thurman Mullby", m = 1453, x = 64.7, y = 71.8, from = "data"}}
+  ok(A:Learn(1285, {n = "Thurman Mullby", m = 1453, x = 64.7, y = 71.8, l = "enUS"}, nil) == true
+    and not PetSkillScoutDB.ammoVendors[1285].from, "a shared record with the same name and place also becomes yours")
+  GetLocale, C_Map.GetMapInfo = oldLoc, oldMap
+  PetSkillScoutDB.ammoVendors = nil
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end

@@ -176,7 +176,7 @@ function S:BroadcastVendor(npc, rec)
   if not (Enabled() and npc and rec and rec.m and Register()) then return end
   local name = PSS.Cut(tostring(rec.n or "?"):gsub(SEP, ""), 40)
   SendAll(table.concat({"V", tostring(npc), tostring(rec.m), string.format("%.1f", rec.x), string.format("%.1f", rec.y),
-    rec.k or "", name}, SEP))
+    rec.k or "", name, rec.l or (GetLocale and GetLocale()) or ""}, SEP))
 end
 
 local function FindEntry(npc, id)
@@ -306,8 +306,10 @@ function S:Receive(msg, channel, sender)
     local vnpc, vmap, vx, vy = tonumber(npc), tonumber(id), Coord(map), Coord(x)
     if PSS.Ammo and vnpc and vmap and vx and vy then
       local kinds = tostring(y or ""):gsub("[^ab]", "")
+      -- 8th field: the sender's client language (newer versions).
+      local loc = tostring(parts[8] or ""):match("^%a%a%u%u$")
       PSS.Ammo:Learn(vnpc, {n = PSS.Cut(tostring(extra or "?"), 40), m = vmap, x = vx, y = vy,
-        k = kinds ~= "" and kinds or nil}, who)
+        k = kinds ~= "" and kinds or nil, l = loc}, who)
     end
     return
   end

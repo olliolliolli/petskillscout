@@ -185,7 +185,7 @@ function RL:Seed()
   d.ammoVendors = d.ammoVendors or {}
   for npc, v in pairs(L.vendors or {}) do
     if not d.ammoVendors[npc] then
-      d.ammoVendors[npc] = {n = v.n, m = v.m, x = v.x, y = v.y, k = v.k, z = v.z, from = "data", t = 0}
+      d.ammoVendors[npc] = {n = v.n, m = v.m, x = v.x, y = v.y, k = v.k, z = v.z, l = v.l, from = "data", t = 0}
       n = n + 1
     end
   end
