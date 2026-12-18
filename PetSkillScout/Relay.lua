@@ -112,7 +112,7 @@ function RL:Answer(force, to)
     local v = vend[i]
     local name = PSS.Cut(tostring(v.rec.n or "?"):gsub(SEP, ""), 40)
     msgs[#msgs + 1] = {v.k, table.concat({"V", tostring(v.npc), tostring(v.rec.m), string.format("%.1f", v.rec.x),
-      string.format("%.1f", v.rec.y), v.rec.k or "", name}, SEP)}
+      string.format("%.1f", v.rec.y), v.rec.k or "", name, v.rec.l or ""}, SEP)}
   end
   -- Rare spots.
   local spots = {}
@@ -184,7 +184,9 @@ function RL:Seed()
   end
   d.ammoVendors = d.ammoVendors or {}
   for npc, v in pairs(L.vendors or {}) do
-    if not d.ammoVendors[npc] then
+    -- (a record from older data without a language gives way to the newer one)
+    local old = d.ammoVendors[npc]
+    if not old or (old.from == "data" and v.l and not old.l) then
       d.ammoVendors[npc] = {n = v.n, m = v.m, x = v.x, y = v.y, k = v.k, z = v.z, l = v.l, from = "data", t = 0}
       n = n + 1
     end

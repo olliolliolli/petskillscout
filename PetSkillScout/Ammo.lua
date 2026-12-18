@@ -150,32 +150,22 @@ function A:Vendors()
 end
 
 -- A shared vendor's name is in the language of the client that saw it: shown
--- only when it is this client's language (or, when that is not known, the
--- same script: Latin / Cyrillic / East Asian); otherwise "Ammo vendor".
-local function Script(s)
-  if s:find("[\208-\211]") then return "cyr" end
-  if s:find("[\227-\237]") then return "cjk" end
-  return "lat"
-end
-local function ClientScript()
-  local loc = GetLocale and GetLocale() or "enUS"
-  if loc == "ruRU" then return "cyr" end
-  if loc == "koKR" or loc == "zhCN" or loc == "zhTW" then return "cjk" end
-  return "lat"
-end
+-- only when that is this client's language; otherwise "Ammo vendor".
+local SAME = {enGB = "enUS", esMX = "esES", ptPT = "ptBR"}
+local function Lang(l) return l and (SAME[l] or l) end
+A.Lang = Lang
 function A:VendorName(v)
   local n = v and v.n
   if type(n) ~= "string" or n == "" or n == "?" then return nil end
   if not v.from then return n end
-  local loc = GetLocale and GetLocale()
-  if v.l then return v.l == loc and n or nil end
-  return Script(n) == ClientScript() and n or nil
+  -- (no language known: a French or German name is Latin script too)
+  return v.l and Lang(v.l) == Lang(GetLocale and GetLocale()) and n or nil
 end
--- Where it stands: your own subzone text, else this client's map name.
+-- Where it stands: your own zone text, else this client's map name.
 function A:VendorPlace(v)
   if not v.from and v.z then return v.z end
   local info = C_Map and C_Map.GetMapInfo and safe(C_Map.GetMapInfo, v.m)
-  return type(info) == "table" and info.name or (not v.from and v.z) or nil
+  return type(info) == "table" and info.name or nil
 end
 
 -- { name, sub, mapID, x, y, dist, vendor = true when an ammo vendor was seen there }
@@ -322,8 +312,12 @@ function A:Learn(npc, rec, from)
   if not (PetSkillScoutDB and npc and rec and rec.m) then return false end
   PetSkillScoutDB.ammoVendors = PetSkillScoutDB.ammoVendors or {}
   local old = PetSkillScoutDB.ammoVendors[npc]
-  if old and (from or (not old.from and old.m == rec.m and math.abs((old.x or 0) - rec.x) < 1 and math.abs((old.y or 0) - rec.y) < 1
-      and old.n == rec.n)) then
+  local same = old and old.m == rec.m and math.abs((old.x or 0) - rec.x) < 1 and math.abs((old.y or 0) - rec.y) < 1
+  if old and not from and not old.from and same and old.n == rec.n then
+    if not old.l and rec.l then old.l = rec.l end
+    return false
+  end
+  if old and from and not (old.from and not self:VendorName(old) and self:VendorName({n = rec.n, from = from, l = rec.l})) then
     return false
   end
   rec.t, rec.from = time and time() or 0, from

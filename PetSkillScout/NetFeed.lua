@@ -63,7 +63,10 @@ function F:OnMessage(parts, who)
     local known = npc and PSS.Ammo and PSS.Ammo.Vendors and PSS.Ammo:Vendors()[npc]
     if npc and not known and not self.seenNews["v" .. npc] then
       self.seenNews["v" .. npc] = true
-      self:Add("vendor", who, parts[7])
+      local A = PSS.Ammo
+      local nm = A and A.VendorName and A:VendorName({n = parts[7], from = who,
+        l = tostring(parts[8] or ""):match("^%a%a%u%u$")}) or PSS:L("ammoVendorGeneric")
+      self:Add("vendor", who, nm)
     end
   elseif kind == "O" then
     local id = tonumber(parts[2])

@@ -33,7 +33,7 @@ for _, sv in ipairs(arg) do
     end
   end
   for npc, v in pairs(db.ammoVendors or {}) do
-    if v.m and v.x and v.y and not data.vendors[npc] then
+    if v.m and v.x and v.y and (not data.vendors[npc] or (v.l and not data.vendors[npc].l)) then
       -- l: the language of the client that saw it (its name and subzone are in it)
       data.vendors[npc] = {n = v.n, m = v.m, x = v.x, y = v.y, k = v.k, z = v.z, l = v.l}
       added.vendors = added.vendors + 1

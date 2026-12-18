@@ -2551,7 +2551,11 @@ try("ammo vendor names in your language", function()
   GetLocale = function() return "enUS" end
   C_Map.GetMapInfo = function(m) return {name = "Elwynn Forest"} end
   ok(A:VendorName({n = "Нил Аллен", from = "data"}) == nil, "a Russian name from shared data is not shown to an English client")
-  ok(A:VendorName({n = "Thurman Mullby", from = "data"}) == "Thurman Mullby", "a Latin name with no language: shown")
+  ok(A:VendorName({n = "Lenedil Aile-de-lune", from = "data"}) == nil, "no language known (a French name is Latin too): not shown")
+  ok(A:VendorName({n = "Thurman Mullby", from = "data", l = "enUS"}) == "Thurman Mullby", "an English name: shown")
+  GetLocale = function() return "enGB" end
+  ok(A:VendorName({n = "Thurman Mullby", from = "Bob", l = "enUS"}) == "Thurman Mullby", "enUS names on an enGB client")
+  GetLocale = function() return "enUS" end
   ok(A:VendorName({n = "Gorn Einauge", from = "Hans", l = "deDE"}) == nil, "a German client's name: not shown to English")
   ok(A:VendorName({n = "Нил Аллен"}) == "Нил Аллен", "your own scan: always shown")
   ok(A:VendorPlace({m = 1429, z = "Goldshire", from = "Ivan"}) == "Elwynn Forest", "a shared vendor's place: this client's map name")
@@ -2562,6 +2566,47 @@ try("ammo vendor names in your language", function()
   PetSkillScoutDB.ammoVendors = {[1285] = {n = "Thurman Mullby", m = 1453, x = 64.7, y = 71.8, from = "data"}}
   ok(A:Learn(1285, {n = "Thurman Mullby", m = 1453, x = 64.7, y = 71.8, l = "enUS"}, nil) == true
     and not PetSkillScoutDB.ammoVendors[1285].from, "a shared record with the same name and place also becomes yours")
+  -- Your own visit adds the language to your older record.
+  PetSkillScoutDB.ammoVendors = {[1287] = {n = "Marda Weller", m = 1453, x = 63.9, y = 68.5}}
+  A:Learn(1287, {n = "Marda Weller", m = 1453, x = 63.9, y = 68.5, l = "enUS"}, nil)
+  ok(PetSkillScoutDB.ammoVendors[1287].l == "enUS", "your own revisit adds the language")
+  -- A shared record in your language replaces one that cannot be shown.
+  PetSkillScoutDB.ammoVendors = {[1452] = {n = "Грухам Румднул", m = 1437, x = 11.9, y = 57.9, from = "data"}}
+  ok(A:Learn(1452, {n = "Gruham Rumdnul", m = 1437, x = 11.9, y = 57.9, l = "enUS"}, "Bob") == true, "a shared name in your language replaces an unreadable one")
+  ok(A:Learn(1452, {n = "Грухам Румднул", m = 1437, x = 11.9, y = 57.9, l = "ruRU"}, "Ivan") == false, "but not the other way round")
+  -- The relay and the network feed carry / respect the language.
+  local sent = {}
+  local oldAll = PSS.Sync.SendAll
+  PetSkillScoutDB.ammoVendors = {[1448] = {n = "Neal Allen", m = 1437, x = 10.7, y = 56.8, k = "ab", l = "enUS"}}
+  local oldEn, oldSA = PSS.Relay.Enabled, PSS.Sync.SendAll
+  PSS.Relay.Enabled = function() return true end
+  PSS.Sync.SendAll = function(_, msg) sent[#sent + 1] = msg end
+  pcall(PSS.Relay.Answer, PSS.Relay, true)
+  local vmsg
+  for _, m in ipairs(sent) do if m:sub(1, 2) == "V~" or m:find("^V") then vmsg = vmsg or m end end
+  local nf = 0
+  if vmsg then for _ in (vmsg .. "~"):gmatch("([^~]*)~") do nf = nf + 1 end end
+  ok(vmsg and nf == 8 and vmsg:find("enUS", 1, true), "the relay sends the vendor's language as the 8th field (" .. tostring(vmsg) .. ")")
+  PSS.Relay.Enabled, PSS.Sync.SendAll = oldEn, oldSA
+  if PSS.NetFeed and PSS.NetFeed.OnMessage then
+    PSS.NetFeed.seenNews = {}
+    local added
+    local oldAdd = PSS.NetFeed.Add
+    PSS.NetFeed.Add = function(_, kind, who, text) if kind == "vendor" then added = text end end
+    PetSkillScoutDB.ammoVendors = {}
+    PSS.NetFeed:OnMessage({"V", "1452", "1437", "11.9", "57.9", "ab", "Грухам Румднул", "ruRU"}, "Ivan")
+    ok(added == PSS:L("ammoVendorGeneric"), "network feed: a Russian vendor name is not shown to an English client (" .. tostring(added) .. ")")
+    PSS.NetFeed.Add = oldAdd
+  end
+  -- Seeding from the addon's data again (new version): an old data record
+  -- without a language takes the newer English one.
+  local oldL, oldSeed = PSS.LearnedData, PetSkillScoutDB.learnedSeed
+  PSS.LearnedData = {quests = {}, rares = {}, vendors = {[1448] = {n = "Neal Allen", m = 1437, x = 10.7, y = 56.8, k = "ab", l = "enUS"}}}
+  PetSkillScoutDB.learnedSeed = nil
+  PetSkillScoutDB.ammoVendors = {[1448] = {n = "Нил Аллен", m = 1437, x = 10.7, y = 56.8, from = "data", t = 0}}
+  pcall(PSS.Relay.Seed, PSS.Relay)
+  ok(PetSkillScoutDB.ammoVendors[1448].n == "Neal Allen", "an old data record takes the newer English name")
+  PSS.LearnedData, PetSkillScoutDB.learnedSeed = oldL, oldSeed
   GetLocale, C_Map.GetMapInfo = oldLoc, oldMap
   PetSkillScoutDB.ammoVendors = nil
 end)
