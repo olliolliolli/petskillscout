@@ -1,8 +1,9 @@
+-- Copyright (c) 2025-2026 DarthRev1. All rights reserved. See LICENSE.txt.
 -- 1.5.0 strings: skill route, ammo, rare respawn timers.
 local PSS = PetSkillScout
 local NEW = {
   en = {
-    tabRoute="Route", routeAdd="Add", routeFill="Fill from my pet", routeClear="Clear", routeGo="Start route",
+    tabRoute="Route", routeAdd="Add", routeFill="Fill from my pet", routeClear="Clear", routeGo="Start route", rareAtk="attack %.1fs", trHunter="Hunter trainer", trPet="Pet trainer", trNone="%s: none known yet. Talk to one once and the addon remembers it.", trAt="%s: %s (%s), %s",
     routeSummary="%d stops left in %d zones", routeSummaryEmpty="Pick a skill and rank, then Add.",
     routeNextIs="next: %s (%s)", routeFinished="Route finished!",
     routeEmpty="The route is empty. Pick a skill and rank above and press Add, or press \"Fill from my pet\" to add the best ranks your pet's family can learn at your level.",
@@ -14,7 +15,7 @@ local NEW = {
     routeNoPet="Summon your pet first.", routeFillNone="Nothing to add: your pet already has the best ranks you can get now.",
     routeFilled="%d skills added to the route.", routeNothing="No open stops in the route.", routeStepDone="Route: %d of %d skills learned.",
     ammoArrows="Arrows", ammoBullets="Bullets", ammoArrowsW="arrows", ammoBulletsW="bullets",
-    ammoNoPlace="No ammo vendor or town known on this continent.", ammoNearest="Nearest: %s",
+    ammoVendorGeneric="Ammo vendor", ammoNoPlace="No ammo vendor or town known on this continent.", ammoNearest="Nearest: %s",
     ammoLow="Ammo running low: %d %s left.", ammoCritical="Almost out of ammo: %d %s left!", ammoEmpty="Out of ammo! (%d %s)",
     ammoDungeon="Only %d %s for this dungeon (your setting: %d).", ammoNotNeeded="Your ranged weapon does not use ammo.",
     ammoGoTip="Arrow to the nearest ammo vendor",
@@ -31,7 +32,7 @@ local NEW = {
     timerShortWait="respawn in ~%s", timerShortOpen="may be up (killed %s ago)", timerShortLate="should be up (killed %s ago)", timerShortUnknown="killed %s ago, respawn ?", timerShortInfo="respawns after ~%s",
   },
   uk = {
-    tabRoute="Маршрут", routeAdd="Додати", routeFill="Заповнити з пета", routeClear="Очистити", routeGo="Почати маршрут",
+    tabRoute="Маршрут", routeAdd="Додати", routeFill="Заповнити з пета", routeClear="Очистити", routeGo="Почати маршрут", rareAtk="атака %.1f с", trHunter="Тренер мисливців", trPet="Тренер петів", trNone="%s: поки жодного не відомо. Поговори з ним один раз, і аддон запам'ятає.", trAt="%s: %s (%s), %s",
     routeSummary="Залишилось точок: %d, зон: %d", routeSummaryEmpty="Вибери навичку й ранг, потім «Додати».",
     routeNextIs="далі: %s (%s)", routeFinished="Маршрут пройдено!",
     routeEmpty="Маршрут порожній. Вибери навичку й ранг угорі та натисни «Додати» або «Заповнити з пета» — додадуться найкращі ранги, які сімейство твого пета може вивчити на твоєму рівні.",
@@ -43,7 +44,7 @@ local NEW = {
     routeNoPet="Спершу виклич пета.", routeFillNone="Нічого додавати: у пета вже найкращі ранги, доступні зараз.",
     routeFilled="Додано навичок у маршрут: %d.", routeNothing="У маршруті немає відкритих точок.", routeStepDone="Маршрут: вивчено %d з %d.",
     ammoArrows="Стріли", ammoBullets="Кулі", ammoArrowsW="стріл", ammoBulletsW="куль",
-    ammoNoPlace="На цьому континенті не відомо жодного продавця набоїв чи міста.", ammoNearest="Найближче: %s",
+    ammoVendorGeneric="Продавець набоїв", ammoNoPlace="На цьому континенті не відомо жодного продавця набоїв чи міста.", ammoNearest="Найближче: %s",
     ammoLow="Набої закінчуються: залишилось %d %s.", ammoCritical="Набоїв майже немає: %d %s!", ammoEmpty="Набої скінчились! (%d %s)",
     ammoDungeon="На підземелля лише %d %s (у налаштуваннях %d).", ammoNotNeeded="Твоя дальня зброя не потребує набоїв.",
     ammoGoTip="Стрілка до найближчого продавця набоїв",
@@ -60,7 +61,7 @@ local NEW = {
     timerShortWait="респавн через ~%s", timerShortOpen="може вже бути (убитий %s тому)", timerShortLate="мав би бути (убитий %s тому)", timerShortUnknown="убитий %s тому, респавн ?", timerShortInfo="респавн через ~%s",
   },
   pl = {
-    tabRoute="Trasa", routeAdd="Dodaj", routeFill="Wypelnij z pupila", routeClear="Wyczysc", routeGo="Rozpocznij trase",
+    tabRoute="Trasa", routeAdd="Dodaj", routeFill="Wypelnij z pupila", routeClear="Wyczysc", routeGo="Rozpocznij trase", rareAtk="atak %.1f s", trHunter="Trener łowców", trPet="Trener zwierząt", trNone="%s: na razie żadnego nie znamy. Porozmawiaj z nim raz, a dodatek go zapamięta.", trAt="%s: %s (%s), %s",
     routeSummary="Pozostalo punktow: %d, stref: %d", routeSummaryEmpty="Wybierz umiejetnosc i range, potem Dodaj.",
     routeNextIs="dalej: %s (%s)", routeFinished="Trasa ukonczona!",
     routeEmpty="Trasa jest pusta. Wybierz umiejetnosc i range u gory i kliknij Dodaj albo \"Wypelnij z pupila\", aby dodac najlepsze rangi dostepne dla rodziny pupila na twoim poziomie.",
@@ -72,7 +73,7 @@ local NEW = {
     routeNoPet="Najpierw przywolaj pupila.", routeFillNone="Nic do dodania: pupil ma juz najlepsze dostepne rangi.",
     routeFilled="Dodano umiejetnosci do trasy: %d.", routeNothing="Brak otwartych punktow na trasie.", routeStepDone="Trasa: nauczono %d z %d.",
     ammoArrows="Strzaly", ammoBullets="Pociski", ammoArrowsW="strzal", ammoBulletsW="pociskow",
-    ammoNoPlace="Brak znanego sprzedawcy amunicji ani miasta na tym kontynencie.", ammoNearest="Najblizej: %s",
+    ammoVendorGeneric="Sprzedawca amunicji", ammoNoPlace="Brak znanego sprzedawcy amunicji ani miasta na tym kontynencie.", ammoNearest="Najblizej: %s",
     ammoLow="Konczy sie amunicja: zostalo %d %s.", ammoCritical="Prawie brak amunicji: %d %s!", ammoEmpty="Brak amunicji! (%d %s)",
     ammoDungeon="Tylko %d %s na loch (ustawiono %d).", ammoNotNeeded="Twoja bron dystansowa nie uzywa amunicji.",
     ammoGoTip="Strzalka do najblizszego sprzedawcy amunicji",
@@ -89,7 +90,7 @@ local NEW = {
     timerShortWait="odrodzenie za ~%s", timerShortOpen="moze juz byc (zabity %s temu)", timerShortLate="powinien byc (zabity %s temu)", timerShortUnknown="zabity %s temu, odrodzenie ?", timerShortInfo="odradza sie po ~%s",
   },
   de = {
-    tabRoute="Route", routeAdd="Hinzufügen", routeFill="Aus meinem Tier", routeClear="Leeren", routeGo="Route starten",
+    tabRoute="Route", routeAdd="Hinzufügen", routeFill="Aus meinem Tier", routeClear="Leeren", routeGo="Route starten", rareAtk="Angriff %.1f s", trHunter="Jägerlehrer", trPet="Tierausbilder", trNone="%s: noch keiner bekannt. Sprich einmal mit einem, dann merkt sich das Addon ihn.", trAt="%s: %s (%s), %s",
     routeSummary="Noch %d Stationen in %d Zonen", routeSummaryEmpty="Fähigkeit und Rang wählen, dann Hinzufügen.",
     routeNextIs="als Nächstes: %s (%s)", routeFinished="Route abgeschlossen!",
     routeEmpty="Die Route ist leer. Wähle oben Fähigkeit und Rang und klicke Hinzufügen, oder \"Aus meinem Tier\" für die besten Ränge, die die Familie deines Tieres auf deiner Stufe lernen kann.",
@@ -101,7 +102,7 @@ local NEW = {
     routeNoPet="Ruf zuerst dein Tier.", routeFillNone="Nichts hinzuzufügen: dein Tier hat schon die besten möglichen Ränge.",
     routeFilled="%d Fähigkeiten zur Route hinzugefügt.", routeNothing="Keine offenen Stationen in der Route.", routeStepDone="Route: %d von %d gelernt.",
     ammoArrows="Pfeile", ammoBullets="Kugeln", ammoArrowsW="Pfeile", ammoBulletsW="Kugeln",
-    ammoNoPlace="Auf diesem Kontinent ist kein Munitionshändler oder Ort bekannt.", ammoNearest="Nächster: %s",
+    ammoVendorGeneric="Munitionshändler", ammoNoPlace="Auf diesem Kontinent ist kein Munitionshändler oder Ort bekannt.", ammoNearest="Nächster: %s",
     ammoLow="Munition wird knapp: noch %d %s.", ammoCritical="Fast keine Munition: noch %d %s!", ammoEmpty="Keine Munition mehr! (%d %s)",
     ammoDungeon="Nur %d %s für den Dungeon (eingestellt: %d).", ammoNotNeeded="Deine Fernkampfwaffe braucht keine Munition.",
     ammoGoTip="Pfeil zum nächsten Munitionshändler",
@@ -118,7 +119,7 @@ local NEW = {
     timerShortWait="Respawn in ~%s", timerShortOpen="evtl. da (vor %s getötet)", timerShortLate="sollte da sein (vor %s getötet)", timerShortUnknown="vor %s getötet, Respawn ?", timerShortInfo="Respawn nach ~%s",
   },
   fr = {
-    tabRoute="Itinéraire", routeAdd="Ajouter", routeFill="Depuis mon familier", routeClear="Vider", routeGo="Lancer l'itinéraire",
+    tabRoute="Itinéraire", routeAdd="Ajouter", routeFill="Depuis mon familier", routeClear="Vider", routeGo="Lancer l'itinéraire", rareAtk="attaque %.1f s", trHunter="Maître des chasseurs", trPet="Dresseur de familiers", trNone="%s : aucun connu pour l'instant. Parlez-lui une fois et l'addon s'en souviendra.", trAt="%s: %s (%s), %s",
     routeSummary="%d étapes restantes dans %d zones", routeSummaryEmpty="Choisissez une technique et un rang, puis Ajouter.",
     routeNextIs="suivante : %s (%s)", routeFinished="Itinéraire terminé !",
     routeEmpty="L'itinéraire est vide. Choisissez une technique et un rang en haut puis Ajouter, ou « Depuis mon familier » pour ajouter les meilleurs rangs que sa famille peut apprendre à votre niveau.",
@@ -130,7 +131,7 @@ local NEW = {
     routeNoPet="Appelez d'abord votre familier.", routeFillNone="Rien à ajouter : votre familier a déjà les meilleurs rangs possibles.",
     routeFilled="%d techniques ajoutées à l'itinéraire.", routeNothing="Aucune étape ouverte.", routeStepDone="Itinéraire : %d sur %d appris.",
     ammoArrows="Flèches", ammoBullets="Balles", ammoArrowsW="flèches", ammoBulletsW="balles",
-    ammoNoPlace="Aucun vendeur de munitions ni ville connu sur ce continent.", ammoNearest="Le plus proche : %s",
+    ammoVendorGeneric="Vendeur de munitions", ammoNoPlace="Aucun vendeur de munitions ni ville connu sur ce continent.", ammoNearest="Le plus proche : %s",
     ammoLow="Munitions bientôt épuisées : %d %s restantes.", ammoCritical="Presque plus de munitions : %d %s !", ammoEmpty="Plus de munitions ! (%d %s)",
     ammoDungeon="Seulement %d %s pour ce donjon (réglage : %d).", ammoNotNeeded="Votre arme à distance n'utilise pas de munitions.",
     ammoGoTip="Flèche vers le vendeur de munitions le plus proche",
@@ -147,7 +148,7 @@ local NEW = {
     timerShortWait="réapparition dans ~%s", timerShortOpen="peut-être là (tué il y a %s)", timerShortLate="devrait être là (tué il y a %s)", timerShortUnknown="tué il y a %s, délai ?", timerShortInfo="réapparaît après ~%s",
   },
   it = {
-    tabRoute="Percorso", routeAdd="Aggiungi", routeFill="Dal mio famiglio", routeClear="Svuota", routeGo="Avvia percorso",
+    tabRoute="Percorso", routeAdd="Aggiungi", routeFill="Dal mio famiglio", routeClear="Svuota", routeGo="Avvia percorso", rareAtk="attacco %.1f s", trHunter="Istruttore dei cacciatori", trPet="Addestratore di famigli", trNone="%s: nessuno noto finora. Parlaci una volta e l'addon lo ricorderà.", trAt="%s: %s (%s), %s",
     routeSummary="%d tappe rimaste in %d zone", routeSummaryEmpty="Scegli abilità e grado, poi Aggiungi.",
     routeNextIs="prossima: %s (%s)", routeFinished="Percorso completato!",
     routeEmpty="Il percorso è vuoto. Scegli abilità e grado in alto e premi Aggiungi, oppure \"Dal mio famiglio\" per aggiungere i gradi migliori che la sua famiglia può imparare al tuo livello.",
@@ -159,7 +160,7 @@ local NEW = {
     routeNoPet="Evoca prima il famiglio.", routeFillNone="Niente da aggiungere: il famiglio ha già i gradi migliori disponibili.",
     routeFilled="%d abilità aggiunte al percorso.", routeNothing="Nessuna tappa aperta.", routeStepDone="Percorso: %d di %d imparate.",
     ammoArrows="Frecce", ammoBullets="Proiettili", ammoArrowsW="frecce", ammoBulletsW="proiettili",
-    ammoNoPlace="Nessun venditore di munizioni o città noti su questo continente.", ammoNearest="Più vicino: %s",
+    ammoVendorGeneric="Venditore di munizioni", ammoNoPlace="Nessun venditore di munizioni o città noti su questo continente.", ammoNearest="Più vicino: %s",
     ammoLow="Munizioni in esaurimento: restano %d %s.", ammoCritical="Quasi senza munizioni: %d %s!", ammoEmpty="Munizioni finite! (%d %s)",
     ammoDungeon="Solo %d %s per la spedizione (impostato %d).", ammoNotNeeded="La tua arma a distanza non usa munizioni.",
     ammoGoTip="Freccia verso il venditore di munizioni più vicino",
@@ -176,7 +177,7 @@ local NEW = {
     timerShortWait="ricompare tra ~%s", timerShortOpen="forse c'è (ucciso %s fa)", timerShortLate="dovrebbe esserci (ucciso %s fa)", timerShortUnknown="ucciso %s fa, ricomparsa ?", timerShortInfo="ricompare dopo ~%s",
   },
   es = {
-    tabRoute="Ruta", routeAdd="Añadir", routeFill="Desde mi mascota", routeClear="Vaciar", routeGo="Iniciar ruta",
+    tabRoute="Ruta", routeAdd="Añadir", routeFill="Desde mi mascota", routeClear="Vaciar", routeGo="Iniciar ruta", rareAtk="ataque %.1f s", trHunter="Instructor de cazadores", trPet="Instructor de mascotas", trNone="%s: aún no se conoce ninguno. Habla con uno una vez y el addon lo recordará.", trAt="%s: %s (%s), %s",
     routeSummary="Quedan %d paradas en %d zonas", routeSummaryEmpty="Elige habilidad y rango, luego Añadir.",
     routeNextIs="siguiente: %s (%s)", routeFinished="¡Ruta completada!",
     routeEmpty="La ruta está vacía. Elige habilidad y rango arriba y pulsa Añadir, o \"Desde mi mascota\" para añadir los mejores rangos que su familia puede aprender a tu nivel.",
@@ -188,7 +189,7 @@ local NEW = {
     routeNoPet="Invoca primero a tu mascota.", routeFillNone="Nada que añadir: tu mascota ya tiene los mejores rangos disponibles.",
     routeFilled="%d habilidades añadidas a la ruta.", routeNothing="No hay paradas abiertas.", routeStepDone="Ruta: %d de %d aprendidas.",
     ammoArrows="Flechas", ammoBullets="Balas", ammoArrowsW="flechas", ammoBulletsW="balas",
-    ammoNoPlace="No se conoce vendedor de munición ni pueblo en este continente.", ammoNearest="Más cerca: %s",
+    ammoVendorGeneric="Vendedor de munición", ammoNoPlace="No se conoce vendedor de munición ni pueblo en este continente.", ammoNearest="Más cerca: %s",
     ammoLow="Se acaba la munición: quedan %d %s.", ammoCritical="¡Casi sin munición: %d %s!", ammoEmpty="¡Sin munición! (%d %s)",
     ammoDungeon="Solo %d %s para la mazmorra (configurado: %d).", ammoNotNeeded="Tu arma a distancia no usa munición.",
     ammoGoTip="Flecha al vendedor de munición más cercano",

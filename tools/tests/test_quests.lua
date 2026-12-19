@@ -11,6 +11,8 @@ local function keys(list) local t = {} for _, r in ipairs(list) do t[r.e and r.e
 local function reset()
   PetSkillScoutDB = {language = "en"}
   PSS:InitializeDB()
+  -- Off by default since 3.7.197 (changes to the game's UI are opt-in): on for this test.
+  PetSkillScoutDB.questAlert = true;
   MOCK.done, MOCK.inlog, MOCK.owned, MOCK.prints, MOCK.warnings, MOCK.equipped = {}, {}, {}, {}, {}, {}
   MOCK.level, MOCK.faction, MOCK.class, MOCK.combat = 30, "Alliance", "HUNTER", false
 end
@@ -31,6 +33,24 @@ for _, e in ipairs(PSS.QuestData) do
   if e.tag == "dungeon" or e.tag == "raid" then ok(e.inst, "inst " .. e.key) end
   if e.note then ok(PSS.Locale.en[e.note], "note key " .. e.key) end
   ok(Q:ZoneMapID(e) ~= nil, "zone map known " .. e.key)
+end
+
+-- Rhok'delar / Lamina: the chain needs Onyxia (bow) and Winterspring sinew (quiver)
+do
+  local by = {}
+  for _, e in ipairs(PSS.QuestDataRaid or {}) do by[e.key] = e end
+  -- Raids are closed on WoW: Forever: raid chains are kept but not listed.
+  local listed = false
+  for _, e in ipairs(PSS.QuestData) do if e.tag == "raid" then listed = true end end
+  ok(not PSS.RAIDS_OPEN and not listed and by.rhokdelar ~= nil, "raid chains hidden while raids are closed")
+  ok(by.rhokdelar and by.rhokdelar.inst:find("Onyxia", 1, true), "rhokdelar inst names Onyxia")
+  ok(by.rhokdelar and by.rhokdelar.note == "qNoteRhok", "rhokdelar note")
+  ok(by.lamina and by.lamina.note == "qNoteLamina", "lamina note")
+  for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
+    local t = PSS.Locale[lang] or {}
+    ok(t.qNoteRhok and (t.qNoteRhok:find("Onyx", 1, true) or t.qNoteRhok:find("Оникс", 1, true)), "qNoteRhok " .. lang)
+    ok(t.qNoteLamina and t.qNoteLamina ~= t.qNoteRhok, "qNoteLamina " .. lang)
+  end
 end
 
 -- Faction filter --------------------------------------------------------------
@@ -54,8 +74,8 @@ ok(Q:Status(e, 20) == "later", "kraul later at 20")
 MOCK.done[1101] = true
 ok(Q:Status(e, 30) == "done", "kraul done by flag")
 reset()
-MOCK.owned[18714] = 1
-ok(Q:Status(Q:Get("lamina"), 60) == "done", "lamina done by owned item")
+MOCK.owned[16996] = 1
+ok(Q:Status(Q:Get("gorewood"), 60) == "done", "gorewood done by owned item")
 MOCK.inlog[208] = 4
 ok(Q:Status(Q:Get("nesingwary"), 41) == "active", "nesingwary active from log")
 -- Maraudon: either version counts.
@@ -176,9 +196,10 @@ ok(PetSkillScoutDB.questHidden[key], "hide button")
 MOCK.combat = true
 MOCK.prints = {}
 UI:OpenQuestMap(Q:Get("daryl"))
-ok(MOCK.prints[1] and MOCK.prints[1]:find("combat"), "no map in combat")
+ok(MOCK.prints[1] and (MOCK.prints[1]:find("|Hworldmap:", 1, true) or MOCK.prints[1]:find("(M)", 1, true)),
+  "in combat: a map link or where to look (" .. tostring(MOCK.prints[1]) .. ")")
 -- Header: tabs fit in every language.
-for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es"}) do
+for _, lang in ipairs({"en", "uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
   PetSkillScoutDB.language = lang
   UI:RefreshHeader()
   local last = UI.tabs[#UI.tabs]
@@ -199,7 +220,7 @@ local en = PSS.Locale.en
 local nkeys = 0
 local src = io.open(dir .. "/Locale6.lua"):read("*a")
 for k in src:gmatch("\n    ([%w_]+) = ") do end
-for _, lang in ipairs({"uk", "pl", "de", "fr", "it", "es"}) do
+for _, lang in ipairs({"uk", "pl", "de", "fr", "it", "es", "pt", "ru"}) do
   for k in pairs(en) do
     if k:match("^q") or k == "tabQuests" or k:match("^optQuest") then
       local v = PSS.Locale[lang][k]
@@ -213,6 +234,13 @@ for _, lang in ipairs({"uk", "pl", "de", "fr", "it", "es"}) do
   end
 end
 ok(nkeys > 40, "locale keys checked " .. nkeys)
+
+-- Chain start: Big Game Hunter (208) points to Welcome to the Jungle (583).
+reset()
+MOCK.level = 30
+ok(Q:FirstStep(208) == 583, "first step of Big Game Hunter (" .. tostring(Q:FirstStep(208)) .. ")")
+local tg = Q:Target(Q:Get("nesingwary"))
+ok(tg and tg.quest == 583 and tg.mapID == 1434, "arrow to the chain start")
 
 print(string.format("passed %d, failed %d", pass, fail))
 os.exit(fail == 0 and 0 or 1)

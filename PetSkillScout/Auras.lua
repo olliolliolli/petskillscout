@@ -1,3 +1,4 @@
+-- Copyright (c) 2025-2026 DarthRev1. All rights reserved. See LICENSE.txt.
 -- Buffs and debuffs in the interface theme (part of the "units" layout).
 --   * Player: the Blizzard buff and debuff frames are kept (right-click to
 --     cancel a buff stays a Blizzard action) but moved above the player
@@ -58,21 +59,28 @@ local styled = setmetatable({}, {__mode = "k"})
 function A:StyleButton(b, debuff)
   local S = Skin()
   if type(b) ~= "table" or not (S and S.active) then return end
+  if b.isAuraAnchor then return end -- the game's private-aura anchors: drawn by secure code, never ours
   local name = b.GetName and b:GetName()
   local icon = F(b, "Icon") or F(b, "icon") or (name and G(name .. "Icon"))
   -- Modern aura buttons are taller than wide (room for the duration), so
   -- the icon gets its own square box at the top of the button.
-  if not b.pssSide then
-    local side = icon and icon.GetWidth and Plain(icon:GetWidth()) or 0
-    if type(side) ~= "number" or side < 8 then side = Plain(b:GetWidth()) or 30 end
-    b.pssSide = side
-  end
+  -- Player buffs: big squares, the time written on the icon.
+  b.pssSide = 40
   local side = b.pssSide
+  if not InCombat() then pcall(b.SetSize, b, side, side) end
+  -- The aura container sets the stock size again on every layout: kept.
+  if not b.pssSizeHook and hooksecurefunc then
+    b.pssSizeHook = true
+    local busy = false
+    pcall(PSS.HookSecure, b, "SetSize", function(self, w, h)
+      if busy or not self.pssSide or (w == self.pssSide and h == self.pssSide) or InCombat() then return end
+      busy = true; pcall(self.SetSize, self, self.pssSide, self.pssSide); busy = false
+    end)
+  end
   local box = b.pssBox
   if not box and not InCombat() then
     box = CreateFrame("Frame", nil, b)
-    box:SetSize(side, side)
-    box:SetPoint("TOP", b, "TOP", 0, 0)
+    box:SetPoint("TOPLEFT"); box:SetPoint("BOTTOMRIGHT")
     box:SetFrameLevel(b:GetFrameLevel())
     b.pssBox = box
   end
@@ -103,28 +111,79 @@ function A:StyleButton(b, debuff)
   if debuff then EdgeColour(bd, typeColour or DEBUFF_COLOURS.none) else EdgeColour(bd, Col("edge")) end
   local dur = F(b, "Duration") or (name and G(name .. "Duration"))
   if dur then
-    Font(dur, 9)
+    Font(dur, 12)
+    pcall(dur.SetDrawLayer, dur, "OVERLAY", 7)
+    if dur.GetParent and box and dur:GetParent() ~= box then pcall(dur.SetParent, dur, box) end
     if not InCombat() then
       pcall(dur.ClearAllPoints, dur)
-      pcall(dur.SetPoint, dur, "TOP", box or b, "BOTTOM", 0, -1)
+      pcall(dur.SetPoint, dur, "BOTTOM", box or b, "BOTTOM", 0, 2)
     end
   end
   local count = F(b, "Count") or (name and G(name .. "Count"))
   if count then
-    Font(count, 10)
+    Font(count, 12)
     if not InCombat() then
       pcall(count.ClearAllPoints, count)
-      pcall(count.SetPoint, count, "BOTTOMRIGHT", box or b, "BOTTOMRIGHT", -1, 2)
+      pcall(count.SetPoint, count, "TOPRIGHT", box or b, "TOPRIGHT", -1, -1)
     end
   end
-  styled[b] = true
+  -- Done for this theme pass (Skin's generation); -1: made in combat without
+  -- its box, finished by the full pass after combat.
+  styled[b] = box and (S.gen or 0) or -1
+end
+
+-- Cheap part, after every layout of the game's aura container: the game puts
+-- the icon, the time and the count back where it wants them; they go back
+-- into our box (and a debuff's edge takes its new type colour).
+function A:Repin(b, debuff)
+  local S = Skin()
+  local box = b and b.pssBox
+  if not (S and S.active and box) then return end
+  local name = b.GetName and b:GetName()
+  if not InCombat() then
+    local icon = F(b, "Icon") or F(b, "icon") or (name and G(name .. "Icon"))
+    if icon and icon.ClearAllPoints then
+      pcall(icon.ClearAllPoints, icon)
+      pcall(icon.SetPoint, icon, "TOPLEFT", box, "TOPLEFT", 1, -1)
+      pcall(icon.SetPoint, icon, "BOTTOMRIGHT", box, "BOTTOMRIGHT", -1, 1)
+    end
+  end
+  local dur = F(b, "Duration") or (name and G(name .. "Duration"))
+  if dur then
+    if dur.GetParent and dur:GetParent() ~= box then pcall(dur.SetParent, dur, box) end
+    if not InCombat() then
+      pcall(dur.ClearAllPoints, dur)
+      pcall(dur.SetPoint, dur, "BOTTOM", box, "BOTTOM", 0, 2)
+    end
+  end
+  local count = F(b, "Count") or (name and G(name .. "Count"))
+  if count and not InCombat() then
+    pcall(count.ClearAllPoints, count)
+    pcall(count.SetPoint, count, "TOPRIGHT", box, "TOPRIGHT", -1, -1)
+  end
+  if debuff then
+    local border = F(b, "DebuffBorder") or F(b, "Border") or (name and G(name .. "Border"))
+    local bd = S.BackdropOf and S:BackdropOf(box)
+    if border and border.GetVertexColor and bd then
+      local ok, r, g, bl = pcall(border.GetVertexColor, border)
+      if ok and type(r) == "number" and not Secret(r) then EdgeColour(bd, {r, g, bl, 1}) end
+    end
+  end
+  A.repins = (A.repins or 0) + 1
+end
+
+-- One button: the full style once per theme pass, else only the repin.
+function A:Touch(b, debuff, force)
+  local S = Skin()
+  if force or styled[b] ~= (S and S.gen or 0) then self:StyleButton(b, debuff) else self:Repin(b, debuff) end
 end
 
 local function Container(frame)
   return F(frame, "AuraContainer") or frame
 end
 
-function A:StyleAll()
+-- force: style every button again (palette changed).
+function A:StyleAll(force)
   local S = Skin()
   if not (S and S.active and self.on) then return end
   for _, def in ipairs({{"BuffFrame", false}, {"DebuffFrame", true}}) do
@@ -136,20 +195,20 @@ function A:StyleAll()
         if t == "Button" or t == "Frame" then
           -- Debuff buttons inside BuffFrame (classic) carry "Debuff" in the name.
           local name = child.GetName and child:GetName() or ""
-          self:StyleButton(child, def[2] or (type(name) == "string" and name:find("Debuff") ~= nil))
+          self:Touch(child, def[2] or (type(name) == "string" and name:find("Debuff") ~= nil), force)
         end
       end
     end
   end
   for i = 1, 40 do
     local b = G("BuffButton" .. i)
-    if b then self:StyleButton(b, false) end
+    if b then self:Touch(b, false, force) end
     local d = G("DebuffButton" .. i)
-    if d then self:StyleButton(d, true) end
+    if d then self:Touch(d, true, force) end
   end
   for i = 1, 3 do
     local t = G("TempEnchant" .. i)
-    if t then self:StyleButton(t, false) end
+    if t then self:Touch(t, false, force) end
   end
 end
 
@@ -157,7 +216,7 @@ end
 -- rows grow upwards; debuffs start above the last buff row. Blizzard lays
 -- the buttons out top-down, so after each of its updates the shown buttons
 -- are re-anchored in Blizzard's order (layoutIndex, else screen position).
-local PER_ROW_PLAYER = 8
+local PER_ROW_PLAYER = 6
 
 local function Shown(b) return b and b.IsShown and b:IsShown() end
 
@@ -198,10 +257,19 @@ local function Stack(list, anchor, baseY)
     local ratio = ascale / scale -- anchor pixels -> button units
     local side = b.pssSide or Plain(b:GetWidth()) or 30
     local h = Plain(b:GetHeight()) or side
-    local step, rowH = side + 4, math.max(h, side + 12) + 2
+    -- Side by side, no gaps; rows straight on top of each other.
+    local step, rowH = side, side
     local col, row = (k - 1) % PER_ROW_PLAYER, math.floor((k - 1) / PER_ROW_PLAYER)
-    pcall(b.ClearAllPoints, b)
-    pcall(b.SetPoint, b, "BOTTOMRIGHT", anchor, "TOPRIGHT", -col * step, baseY * ratio + row * rowH)
+    -- Only move a button that is not already there: every move makes the
+    -- aura container lay itself out again, which calls our hook again.
+    local x, y = -col * step, baseY * ratio + row * rowH
+    local p, rel, rp, ox, oy = b:GetPoint(1)
+    local n = b.GetNumPoints and b:GetNumPoints() or 1
+    if not (n == 1 and p == "BOTTOMRIGHT" and rel == anchor and rp == "TOPRIGHT" and type(ox) == "number"
+        and type(oy) == "number" and math.abs(ox - x) < 0.5 and math.abs(oy - y) < 0.5) then
+      pcall(b.ClearAllPoints, b)
+      pcall(b.SetPoint, b, "BOTTOMRIGHT", anchor, "TOPRIGHT", x, y)
+    end
     used = math.max(used, (row + 1) * rowH / ratio)
   end
   return used
@@ -213,10 +281,15 @@ function A:Arrange()
   local player = LY and LY.units and LY.units.player
   if not player then return end
   -- Leave room for the XP bar when it sits on top of the player frame.
-  local xpShown = LY.xpBar and LY.xpBar:IsShown() and (LY.xpOffset or 0) or 0
-  local base = 6 + xpShown
-  local used = Stack(Collect(G("BuffFrame"), "BuffButton"), player, base)
-  Stack(Collect(G("DebuffFrame"), "DebuffButton"), player, base + used + (used > 0 and 4 or 0))
+  -- The first row stands right on top of the XP bar (anchored to the bar
+  -- itself), right aligned; debuffs above the buffs.
+  local xp = LY.xpBar
+  local anchor = (xp and xp:IsShown() and xp:IsVisible()) and xp or player
+  -- Buffs and debuffs (the Ghost / spirit one too) in the same rows, all
+  -- the same size: debuffs continue to the left of the buffs.
+  local list = Collect(G("BuffFrame"), "BuffButton")
+  for _, d in ipairs(Collect(G("DebuffFrame"), "DebuffButton")) do list[#list + 1] = d end
+  Stack(list, anchor, 0)
 end
 
 -- Above the player frame: buffs, then debuffs; right aligned with it.
@@ -250,7 +323,9 @@ end
 ---------------------------------------------------------------------------
 -- Target: own aura row
 ---------------------------------------------------------------------------
-local ICON, GAP, PER_ROW = 24, 3, 9
+-- Same look as your own buffs: bigger squares, the time written on the icon
+-- (the clock's own numbers ran into each other at 24 px: "25m27m").
+local ICON, GAP, PER_ROW = 32, 3, 7
 local row, icons = nil, {}
 
 local function AuraAt(unit, i, filter)
@@ -278,12 +353,18 @@ local function NewIcon(i)
   if ok and cd then
     cd:SetAllPoints(b.icon)
     if cd.SetDrawEdge then pcall(cd.SetDrawEdge, cd, false) end
-    if cd.SetHideCountdownNumbers then pcall(cd.SetHideCountdownNumbers, cd, false) end
+    if cd.SetHideCountdownNumbers then pcall(cd.SetHideCountdownNumbers, cd, true) end
     b.cd = cd
   end
-  b.count = b:CreateFontString(nil, "OVERLAY")
-  Font(b.count, 10)
-  b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+  -- Texts above the clock's swipe.
+  b.top = CreateFrame("Frame", nil, b)
+  b.top:SetAllPoints(); b.top:SetFrameLevel((b.cd and b.cd:GetFrameLevel() or b:GetFrameLevel()) + 2)
+  b.count = b.top:CreateFontString(nil, "OVERLAY")
+  Font(b.count, 12)
+  b.count:SetPoint("TOPRIGHT", b, "TOPRIGHT", -1, -1)
+  b.dur = b.top:CreateFontString(nil, "OVERLAY")
+  Font(b.dur, 11)
+  b.dur:SetPoint("BOTTOM", b, "BOTTOM", 0, 2)
   local S = Skin()
   if S then
     b.bd = S:Backdrop(b, "slot", {0, 0, 0, 0}, "OVERLAY")
@@ -307,10 +388,19 @@ local function NewIcon(i)
   return b
 end
 
+local function TimeText(left)
+  if left >= 3600 then return string.format("%dh", math.floor(left / 3600 + 0.5)) end
+  if left >= 60 then return string.format("%dm", math.floor(left / 60 + 0.5)) end
+  return string.format("%d", math.floor(left + 0.5))
+end
 local function SetCooldown(b, duration, expires, auraID)
+  b.expires = nil
+  if b.dur then b.dur:SetText("") end
   if not b.cd then return end
   local d, e = Plain(duration), Plain(expires)
+  if b.cd.SetHideCountdownNumbers then pcall(b.cd.SetHideCountdownNumbers, b.cd, true) end
   if type(d) == "number" and type(e) == "number" and d > 0 then
+    b.expires = e
     pcall(b.cd.SetCooldown, b.cd, e - d, d)
     b.cd:Show()
     return
@@ -318,7 +408,11 @@ local function SetCooldown(b, duration, expires, auraID)
   -- Secret values: the client can drive the swipe itself.
   if auraID and C_UnitAuras and C_UnitAuras.GetAuraDuration and b.cd.SetCooldownFromDurationObject then
     local obj = Call(C_UnitAuras.GetAuraDuration, "target", auraID)
-    if obj and pcall(b.cd.SetCooldownFromDurationObject, b.cd, obj) then b.cd:Show(); return end
+    if obj and pcall(b.cd.SetCooldownFromDurationObject, b.cd, obj) then
+      -- Time unknown to us (secret): the clock writes it itself.
+      if b.cd.SetHideCountdownNumbers then pcall(b.cd.SetHideCountdownNumbers, b.cd, false) end
+      b.cd:Show(); return
+    end
   end
   if b.cd.Clear then pcall(b.cd.Clear, b.cd) end
   b.cd:Hide()
@@ -374,7 +468,7 @@ function A:PlaceTargetRow()
   if badge and badge:IsShown() then
     row:SetPoint("BOTTOMRIGHT", badge, "TOPRIGHT", 0, 4)
   else
-    row:SetPoint("BOTTOMRIGHT", target, "TOPRIGHT", 0, 20)
+    row:SetPoint("BOTTOMRIGHT", target, "TOPRIGHT", 0, 3) -- right on the health bar (no XP bar on a target)
   end
 end
 
@@ -383,6 +477,20 @@ local function BuildTargetRow()
   local target = LY and LY.units and LY.units.target
   if not target or row then return end
   row = CreateFrame("Frame", "PetSkillScoutTargetAuras", target)
+  -- Times on the icons, 5 times a second, only while the row is shown.
+  local t = 0
+  row:SetScript("OnUpdate", function(_, e)
+    t = t + (e or 0)
+    if t < 0.2 then return end
+    t = 0
+    local now = GetTime()
+    for _, b in ipairs(icons) do
+      if b:IsShown() and b.expires and b.dur then
+        local left = b.expires - now
+        b.dur:SetText(left > 0 and TimeText(left) or "")
+      end
+    end
+  end)
   row:SetSize(PER_ROW * (ICON + GAP) - GAP, ICON * 2 + GAP)
   A.row, A.icons = row, icons
 end
@@ -399,24 +507,40 @@ function A:Apply()
   self:Arrange()
   if not hooked and hooksecurefunc then
     hooked = true
-    local function restyle() pcall(A.StyleAll, A); pcall(A.Arrange, A) end
+    local function restyle() PSS:Soon("auras", function() pcall(A.StyleAll, A); pcall(A.Arrange, A) end) end
     for _, n in ipairs({"BuffFrame", "DebuffFrame"}) do
       local f = G(n)
       if f then
         for _, m in ipairs({"UpdateAuraButtons", "Update", "UpdateGridLayout"}) do
-          if type(f[m]) == "function" then pcall(hooksecurefunc, f, m, restyle) end
+          if type(f[m]) == "function" then pcall(PSS.HookSecure, f, m, restyle) end
         end
-        -- The modern container lays itself out on its own (dirty flag).
+        -- The modern container lays itself out on its own (dirty flag): right
+        -- after its layout the buttons go back into our look in the same frame.
         local c = F(f, "AuraContainer")
         if c then
-          for _, m in ipairs({"Layout", "UpdateGridLayout"}) do
-            if type(c[m]) == "function" then pcall(hooksecurefunc, c, m, restyle) end
+          local debuffs = n == "DebuffFrame"
+          if type(c.UpdateGridLayout) == "function" then
+            pcall(PSS.HookSecure, c, "UpdateGridLayout", function(self, auras)
+              if not A.on then return end
+              local list = type(auras) == "table" and auras or {self:GetChildren()}
+              for _, b in ipairs(list) do
+                -- (not the private-aura anchors the game keeps in the same list:
+                -- always shown, empty unless a private aura is on - six empty
+                -- red boxes when styled)
+                if type(b) == "table" and b.GetObjectType and not b.isAuraAnchor then
+                  local nm = b.GetName and b:GetName() or ""
+                  pcall(A.Touch, A, b, debuffs or (type(nm) == "string" and nm:find("Debuff") ~= nil))
+                end
+              end
+              pcall(A.Arrange, A)
+            end)
           end
+          if type(c.Layout) == "function" then pcall(PSS.HookSecure, c, "Layout", restyle) end
         end
       end
     end
     for _, fn in ipairs({"BuffFrame_Update", "AuraButton_Update", "BuffFrame_UpdateAllBuffAnchors"}) do
-      if type(_G[fn]) == "function" then hooksecurefunc(fn, restyle) end
+      if type(_G[fn]) == "function" then PSS.HookSecure(fn, restyle) end
     end
     if EventRegistry and EventRegistry.RegisterCallback then
       pcall(EventRegistry.RegisterCallback, EventRegistry, "EditMode.Exit", function() pcall(A.Place, A) end, A)
@@ -432,10 +556,12 @@ end
 A.frame:SetScript("OnEvent", function(_, event, unit)
   if not A.on then return end
   if event == "PLAYER_REGEN_ENABLED" then
-    pcall(A.Place, A); pcall(A.StyleAll, A); pcall(A.Arrange, A)
+    PSS:Soon("auras-regen", function() pcall(A.Place, A); pcall(A.StyleAll, A); pcall(A.Arrange, A) end, 0.5)
   elseif event == "PLAYER_TARGET_CHANGED" or unit == "target" then
     pcall(A.UpdateTarget, A)
   elseif unit == "player" then
-    pcall(A.StyleAll, A); pcall(A.Arrange, A)
+    -- (the container's layout hook styles the buttons; only the rows here -
+    -- Stack moves a button only when it is not in its place already)
+    pcall(A.Arrange, A)
   end
 end)
