@@ -206,6 +206,10 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.245
+- Winterspring Owl no longer listed as a Claw 7 teacher (it teaches Dive 3).
+- Data update 2026-12-19: quests and gear (raid gear item levels).
+
 3.7.244
 - Ammo vendor names from other hunters only in your game language ("Ammo vendor" otherwise); your
   own visit uses your client's name.
