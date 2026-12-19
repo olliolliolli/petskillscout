@@ -56,7 +56,8 @@ for rec in db:gmatch("{id=[^\n]+") do
 end
 -- Teachers players reported in game as no longer teaching (ATT not updated
 -- yet): kept out. Database.lua drops them too. "npc:ability:rank".
-local REPORTED_NO = {["2960:Furious Howl:1"] = true} -- Prairie Wolf Alpha, Mulgore (CurseForge comment 2026-11-14)
+local REPORTED_NO = {["2960:Furious Howl:1"] = true, -- Prairie Wolf Alpha, Mulgore (CurseForge comment 2026-11-14)
+  ["7455:Claw:7"] = true} -- Winterspring Owl (site report 2026-12-19; ATT has none either)
 for k in pairs(REPORTED_NO) do have[k] = true end
 local old = read(OUT)
 for c, z in old:gmatch('continent="([^"]+)",zone="([^"]+)"') do cont[z] = c end

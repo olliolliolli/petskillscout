@@ -2611,5 +2611,15 @@ try("ammo vendor names in your language", function()
   PetSkillScoutDB.ammoVendors = nil
 end)
 
+-- Site report 2026-12-19: Winterspring Owl teaches no Claw (ATT: Dive 3, Mine! 4).
+try("pet teachers: Winterspring Owl", function()
+  local claw, dive
+  for _, b in ipairs(PSS.Beasts) do
+    if b.npcID == 7455 and b.ability == "Claw" then claw = true end
+    if b.npcID == 7455 and b.ability == "Dive" and b.rank == 3 then dive = true end
+  end
+  ok(not claw and dive, "Winterspring Owl: no Claw, still Dive 3")
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
