@@ -116,6 +116,18 @@ local function Prune(recs)
   end
 end
 
+-- enGB / enUS (and the two Spanish / Portuguese clients) word quests alike.
+local SAME = {enGB = "enUS", esMX = "esES", ptPT = "ptBR"}
+local function Lang(l) return l and (SAME[l] or l) end
+local function MyLang() return Lang(GetLocale and GetLocale() or nil) end
+-- Is a learned record's title in this client's language? (yours, or a
+-- shared one known to be in it)
+function QL:Readable(rec)
+  if not rec then return false end
+  if rec.me then return true end
+  return rec.l ~= nil and Lang(rec.l) == MyLang()
+end
+
 -- Merge one report (own or from the network). Returns the record.
 function QL:Add(id, data, who)
   id = tonumber(id)
@@ -133,9 +145,12 @@ function QL:Add(id, data, who)
   -- client's words). Another player cannot rename a quest for everyone - nor
   -- in another language.
   local mine = who == Me() or who == "~data"
-  if data.n and data.n ~= "" and (mine or not rec.n) then rec.n = PSS.Cut(tostring(data.n), 80) end
+  -- (a shared title in your language replaces one you cannot read)
+  local better = not mine and data.l and Lang(data.l) == MyLang() and not self:Readable(rec)
+  local lang = who == Me() and (GetLocale and GetLocale()) or data.l
+  if data.n and data.n ~= "" and (mine or not rec.n or better) then rec.n = PSS.Cut(tostring(data.n), 80); rec.l = lang end
   if data.g and (mine or not rec.g) then rec.g = data.g end
-  if data.gn and data.gn ~= "" and (mine or not rec.gn) then rec.gn = PSS.Cut(tostring(data.gn), 40) end
+  if data.gn and data.gn ~= "" and (mine or not rec.gn or better) then rec.gn = PSS.Cut(tostring(data.gn), 40) end
   if data.f and (mine or not rec.f) then rec.f = data.f end
   -- The quests a reporter handed in before (their own, never passed on), for
   -- a few reporters only.
@@ -190,7 +205,9 @@ function QL:Message(id, rec)
   -- Only your own handed-in quests: someone else's would be stored under
   -- your name by everyone who gets it.
   local pre = rec.pre and rec.pre[Me()] or ""
-  local msg = table.concat({"O", id, rec.g or "", p.m or "", p.x or "", p.y or "", rec.f or "", items, title, pre}, SEP)
+  -- 11th field: the language of the title (older versions ignore it).
+  local msg = table.concat({"O", id, rec.g or "", p.m or "", p.x or "", p.y or "", rec.f or "", items, title, pre,
+    rec.l or (rec.me and GetLocale and GetLocale()) or ""}, SEP)
   return PSS.Cut(msg, 250)
 end
 
@@ -273,13 +290,14 @@ end
 
 local function OnRecord(parts, who)
   if not QL:Enabled() then return end
-  local _, id, npc, map, x, y, fac, items, title, pre = unpack(parts)
+  local _, id, npc, map, x, y, fac, items, title, pre, lang = unpack(parts)
   id = Num(id)
   if not id or id < 1 or id > 1000000 or id ~= math.floor(id) then return end
   npc, map = Num(npc), Num(map)
   if npc and (npc < 1 or npc > 2000000) then npc = nil end
   if map and (map < 1 or map > 100000) then map = nil end
-  local data = {g = npc, m = map, x = Coord(x), y = Coord(y), n = title, pre = pre}
+  local data = {g = npc, m = map, x = Coord(x), y = Coord(y), n = title, pre = pre,
+    l = tostring(lang or ""):match("^%a%a%u%u$")}
   if fac == "A" or fac == "H" then data.f = fac end
   data.i = {}
   for item in tostring(items or ""):gmatch("%d+") do

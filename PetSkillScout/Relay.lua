@@ -178,7 +178,7 @@ function RL:Seed()
   local QL = PSS.QuestLearn
   for id, r in pairs(L.quests or {}) do
     if QL and not QL:Records()[id] then
-      local rec = QL:Add(id, {n = r.n, g = r.g, gn = r.gn, f = r.f, m = r.m, x = r.x, y = r.y, i = r.i}, "~data")
+      local rec = QL:Add(id, {n = r.n, g = r.g, gn = r.gn, f = r.f, m = r.m, x = r.x, y = r.y, i = r.i, l = r.l}, "~data")
       if rec then rec.b = true; n = n + 1 end
     end
   end

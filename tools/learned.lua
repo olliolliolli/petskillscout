@@ -28,7 +28,8 @@ for _, sv in ipairs(arg) do
     -- Your own records count even without a position (new rewards are worth it).
     if ((best and n >= 2) or r.me) and not data.quests[id] then
       best = best or {}
-      data.quests[id] = {n = r.n, g = r.g, gn = r.gn, f = r.f, m = best.m, x = best.x, y = best.y, i = r.i}
+      data.quests[id] = {n = r.n, g = r.g, gn = r.gn, f = r.f, m = best.m, x = best.x, y = best.y, i = r.i,
+        l = r.l}
       added.quests = added.quests + 1
     end
   end
@@ -66,10 +67,10 @@ local L = {"-- Copyright (c) 2025-2026 DarthRev1. All rights reserved. See LICEN
   "PetSkillScout.LearnedData = {", "quests = {"}
 for _, id in ipairs(keys(data.quests)) do
   local r = data.quests[id]
-  L[#L + 1] = string.format("  %s = {n = %s, g = %s, gn = %s, f = %s, m = %s, x = %s, y = %s, i = {%s}},", key(id),
+  L[#L + 1] = string.format("  %s = {n = %s, g = %s, gn = %s, f = %s, m = %s, x = %s, y = %s, i = {%s}%s},", key(id),
     r.n and q(r.n) or "nil", r.g or "nil", r.gn and q(r.gn) or "nil", r.f and q(r.f) or "nil",
     tostring(r.m or "nil"), tostring(r.x or "nil"), tostring(r.y or "nil"),
-    table.concat(r.i or {}, ", "))
+    table.concat(r.i or {}, ", "), r.l and (", l = " .. q(r.l)) or "")
 end
 L[#L + 1] = "},"; L[#L + 1] = "vendors = {"
 for _, id in ipairs(keys(data.vendors)) do

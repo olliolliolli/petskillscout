@@ -101,7 +101,8 @@ PSS.Sync:Receive("H~2.7.1~120~10~3~5~Guild", "CHANNEL", "Mira-Realm")
 local rare = PSS.RarePets.entries and PSS.RarePets.entries[1]
 if not rare then PSS.RarePets:Build(); rare = PSS.RarePets.entries[1] end
 PSS.Sync:Receive("S~" .. tostring(rare.npcID or 0) .. "~" .. tostring(rare.id) .. "~1429~40~50", "CHANNEL", "Mira-Realm")
-PSS.Sync:Receive("O~990010~88~1438~10~10~A~~Lost Necklace", "CHANNEL", "Mira-Realm")
+-- (the 11th field: the title's language; the same as this client's here)
+PSS.Sync:Receive("O~990010~88~1438~10~10~A~~Lost Necklace~~" .. (GetLocale and GetLocale() or "enUS"), "CHANNEL", "Mira-Realm")
 ok(#F.events == 2, "feed got rare and new quest, no hello: " .. #F.events)
 ok(F.events[1].kind == "quest" and F.events[1].a == "Lost Necklace", "newest first")
 ok(#F:List("quest", false) == 1 and #F:List("rare", false) == 1 and #F:List("all", true) == 0, "filters (my events: none yet)")
@@ -260,5 +261,26 @@ do
   ok(not PetSkillScoutDB.rareSpots.SoloRare[1].c, "one hunter twice: not confirmed")
   ok(N.Behind("3.7.229", "3.7.228") == 1 and N.Behind("3.7.229", "3.7.200") == 29 and N.Behind("3.7.229", "3.8.0") == 0, "releases behind")
 end
+-- A quest title in another language (or none known, an older version): not
+-- shown in the feed; a title in your language replaces an unreadable one.
+F.events, F.seenNews = {}, {}
+PSS.Sync:Receive("O~990021~88~1438~10~10~A~~Verlorene Kette~~deDE", "CHANNEL", "Hans-Realm")
+ok(F.events[1] and F.events[1].a == "#990021", "a quest title in another language is not shown (" .. tostring(F.events[1] and F.events[1].a) .. ")")
+local QLt = PSS.QuestLearn
+ok(QLt:Records()[990021] and QLt:Records()[990021].n == "Verlorene Kette" and not QLt:Readable(QLt:Records()[990021]), "kept, but not readable here")
+PSS.Sync:Receive("O~990021~88~1438~10~10~A~~Lost Chain~~enUS", "CHANNEL", "Bob-Realm")
+ok(QLt:Records()[990021].n == "Lost Chain" and QLt:Readable(QLt:Records()[990021]), "a title in your language replaces it")
+-- Your own record is sent with your language as the 11th field.
+local own = {n = "My Quest", me = true, r = {}, i = {}}
+local msg = QLt:Message(990022, own)
+local fields = {}
+for f in (msg .. "~"):gmatch("([^~]*)~") do fields[#fields + 1] = f end
+ok(fields[11] == "enUS", "own quest record: language sent (" .. tostring(fields[11]) .. ")")
+-- A confirmed learned quest missing from the database: its title only when readable.
+QLt:Add(990030, {n = "Verlorene Kette", g = 88, m = 1429, x = 40, y = 40, l = "deDE"}, "Hans")
+QLt:Add(990030, {g = 88, m = 1429, x = 40, y = 40, l = "deDE"}, "Uwe")
+local wr = PSS.QuestWorth:Record(990030)
+ok(wr and wr.n == nil, "map / list title of a German learned quest: not shown (" .. tostring(wr and wr.n) .. ")")
+
 print("passed " .. pass .. ", failed " .. fail)
 os.exit(fail == 0 and 0 or 1)

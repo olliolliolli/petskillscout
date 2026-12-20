@@ -61,7 +61,7 @@ function W:Record(id)
   c = {}
   for k, v in pairs(r or {}) do c[k] = v end
   c.m, c.x, c.y, c.g, c.learned = p.m, p.x, p.y, rec.g or c.g, true
-  c.n = c.n or rec.n
+  c.n = c.n or (QLm:Readable(rec) and rec.n) or nil
   learnedCache[id] = c
   return c
 end
