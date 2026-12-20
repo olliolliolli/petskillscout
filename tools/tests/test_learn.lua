@@ -281,6 +281,18 @@ QLt:Add(990030, {n = "Verlorene Kette", g = 88, m = 1429, x = 40, y = 40, l = "d
 QLt:Add(990030, {g = 88, m = 1429, x = 40, y = 40, l = "deDE"}, "Uwe")
 local wr = PSS.QuestWorth:Record(990030)
 ok(wr and wr.n == nil, "map / list title of a German learned quest: not shown (" .. tostring(wr and wr.n) .. ")")
+PSS.Sync:Receive("O~990030~88~1429~40~40~A~~Lost Chain~~enUS", "CHANNEL", "Bob-Realm")
+wr = PSS.QuestWorth:Record(990030)
+ok(wr and wr.n == "Lost Chain", "a readable title shows at once, without a reload (" .. tostring(wr and wr.n) .. ")")
+ok(not QLt:Readable({me = true, l = "deDE"}) and QLt:Readable({me = true}), "the language decides first; own records with none stay readable")
+-- Seeding again: a shipped record without a language takes the newer one.
+local oldL, oldSeed = PSS.LearnedData, PetSkillScoutDB.learnedSeed
+QLt:Records()[990040] = {n = "Alt", r = {}, i = {}, b = true}
+PSS.LearnedData = {quests = {[990040] = {n = "New Title", l = "enUS"}}, vendors = {}, rares = {}}
+PetSkillScoutDB.learnedSeed = nil
+pcall(PSS.Relay.Seed, PSS.Relay)
+ok(QLt:Records()[990040].n == "New Title" and QLt:Records()[990040].l == "enUS", "seed: a shipped record without a language takes the newer one")
+PSS.LearnedData, PetSkillScoutDB.learnedSeed = oldL, oldSeed
 
 print("passed " .. pass .. ", failed " .. fail)
 os.exit(fail == 0 and 0 or 1)

@@ -40,3 +40,23 @@ block2 = LINE.sub(sub, block)
 open(path, 'w', encoding='utf-8', newline='').write(s[:i] + block2 + s[j:])
 total = len(LINE.findall(block))
 print('vendors %d, English names from ATT %d' % (total, fixed))
+
+# Learned quests: a title equal to QuestDB's (English, from ATT) is English.
+qdb_path = os.path.join(os.path.dirname(path), 'QuestDB.lua')
+qdb = {}
+for m in re.finditer(r'^\[(\d+)\]=\{.*?n="((?:[^"\\]|\\.)*)"', open(qdb_path, encoding='utf-8').read(), re.M):
+    qdb[int(m.group(1))] = m.group(2)
+s = open(path, encoding='utf-8').read()
+i = s.index('quests = {')
+j = s.index('\nvendors = {')
+QL = re.compile(r'^(  \[(\d+)\] = \{n = "((?:[^"\\]|\\.)*)", .*?i = \{[^}]*\})(, l = "[^"]*")?\},$', re.M)
+qfixed = 0
+def qsub(m):
+    global qfixed
+    if m.group(4) or qdb.get(int(m.group(2))) != m.group(3):
+        return m.group(0)
+    qfixed += 1
+    return m.group(1) + ', l = "enUS"},'
+block = QL.sub(qsub, s[i:j])
+open(path, 'w', encoding='utf-8', newline='').write(s[:i] + block + s[j:])
+print('quests with the database English title: %d' % qfixed)

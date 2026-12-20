@@ -26,7 +26,7 @@ for _, sv in ipairs(arg) do
       if c > n then best, n = p, c end
     end
     -- Your own records count even without a position (new rewards are worth it).
-    if ((best and n >= 2) or r.me) and not data.quests[id] then
+    if ((best and n >= 2) or r.me) and (not data.quests[id] or (r.l and not data.quests[id].l)) then
       best = best or {}
       data.quests[id] = {n = r.n, g = r.g, gn = r.gn, f = r.f, m = best.m, x = best.x, y = best.y, i = r.i,
         l = r.l}

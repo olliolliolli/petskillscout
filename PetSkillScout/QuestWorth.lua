@@ -598,6 +598,7 @@ local function Drop(list, id)
   for i = #list, 1, -1 do if list[i] == id then table.remove(list, i) end end
 end
 function W:Touch(id)
+  if id then learnedCache[id] = nil end
   if not self.byMap then return end
   self.dirty = self.dirty or {}
   self.dirty[id] = true

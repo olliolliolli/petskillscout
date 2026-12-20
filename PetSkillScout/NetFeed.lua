@@ -76,7 +76,8 @@ function F:OnMessage(parts, who)
     if id and not (r and r.m and r.x) and not learned then
       local lang = tostring(parts[11] or ""):match("^%a%a%u%u$")
       local QLx = PSS.QuestLearn
-      local title = QLx and QLx.Readable and QLx:Readable({l = lang}) and parts[9] or ("#" .. id)
+      local t9 = parts[9] or ""
+      local title = t9 ~= "" and QLx and QLx.Readable and QLx:Readable({l = lang}) and t9 or ("#" .. id)
       self:Add("quest", who, title, nil, false, id)
     end
   elseif kind == "Q" and (parts[3] == "j") then

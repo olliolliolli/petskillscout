@@ -124,8 +124,8 @@ local function MyLang() return Lang(GetLocale and GetLocale() or nil) end
 -- shared one known to be in it)
 function QL:Readable(rec)
   if not rec then return false end
-  if rec.me then return true end
-  return rec.l ~= nil and Lang(rec.l) == MyLang()
+  if rec.l then return Lang(rec.l) == MyLang() end
+  return rec.me == true
 end
 
 -- Merge one report (own or from the network). Returns the record.
@@ -359,7 +359,7 @@ function QL:ByTitle(title)
       local score = (p and 2 or 0) + (confirmed and 1 or 0)
       if not bestScore or score > bestScore then
         bestScore, bestID = score, id
-        best = {n = rec.n, g = rec.g, gn = rec.gn, f = rec.f, i = rec.i, confirmed = confirmed, reporters = n,
+        best = {n = rec.n, g = rec.g, gn = self:Readable(rec) and rec.gn or nil, f = rec.f, i = rec.i, confirmed = confirmed, reporters = n,
           m = p and p.m, x = p and p.x, y = p and p.y, learned = true}
       end
     end
