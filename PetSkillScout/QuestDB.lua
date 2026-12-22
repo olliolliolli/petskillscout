@@ -1,7 +1,7 @@
 -- Quests of WoW Forever (generated, do not edit by hand).
 -- Data: AllTheThings by the ATT team (https://github.com/ATTWoWAddon/AllTheThings),
 -- Forever database, MIT licence - the licence text is in QuestDB-LICENSE.txt.
--- Source commit b2d3cb26. Fields: g quest giver NPC, ob start object, x/y/m giver position (0-100, uiMapID),
+-- Source commit de97b59c. Fields: g quest giver NPC, ob start object, x/y/m giver position (0-100, uiMapID),
 -- l minimum level, s faction, rc races, cl classes, p previous quests (pn: how many of them),
 -- a alternative quests, b breadcrumb, r repeatable, sk skill line needed, mr {faction, reputation}, d dungeon / raid (iz its name),
 -- o objectives (n kill, i item, o object, x other), ox/oy/om first objective position, i rewards, hol holiday event ID (calendar; -1 unknown), n name.
@@ -2268,8 +2268,8 @@ PSS.QuestDB = {
 [4969]={g=4563,x=86,y=15.6,m=1458,l=35,s="H",cl={9},b=1,n="Knowledge of the Orb of Orahil [Undercity]"},
 [4970]={g=10618,x=49.8,y=9.8,m=1452,l=58,s="A",r=1,mr={589,0},o="ii",n="Frostsaber Provisions"},
 [4971]={g=10667,x=39.4,y=66.8,m=1422,l=53,o="n",i={15812,15813},n="A Matter of Time"},
-[4972]={g=10667,x=39.4,y=66.8,m=1422,l=53,p={4971},o="i",ox=41.3,oy=69.8,om=1422,i={12650},n="Counting Out Time (1/2)"},
-[4973]={g=10667,x=39.4,y=66.8,m=1422,l=53,p={4972},r=1,o="i",ox=41.3,oy=69.8,om=1422,i={12650},n="Counting Out Time (2/2)"},
+[4972]={g=10667,x=39.4,y=66.8,m=1422,l=53,p={4971},o="i",ox=38.3,oy=69.4,om=1422,i={12650},n="Counting Out Time (1/2)"},
+[4973]={g=10667,x=39.4,y=66.8,m=1422,l=53,p={4972},r=1,o="i",ox=38.3,oy=69.4,om=1422,i={12650},n="Counting Out Time (2/2)"},
 [4974]={g=4949,x=32,y=37.8,m=1454,l=55,s="H",p={4941},d=1,iz="Blackrock Spire",o="i",i={13965,13968,13966},n="For The Horde!"},
 [4975]={g=6266,x=62.4,y=35.4,m=1413,l=35,cl={9},p={4976,4963},i={15107,15105},n="The Completed Orb of Noh'Orahil"},
 [4976]={g=6546,x=46,y=57,m=1445,l=35,cl={9},p={4961},n="Returning the Cleansed Orb"},
