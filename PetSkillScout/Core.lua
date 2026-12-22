@@ -937,6 +937,9 @@ SlashCmdList.PETSKILLSCOUT = function(msg)
         PSS:Print("CPU check will run for 30 s after the next /reload or login.")
     elseif msg == "cpu" then
         if PSS.Profiler then PSS.Profiler:Start() end
+    elseif msg == "postcard" then
+        -- (a preview of the Christmas postcard; remembers nothing, not in the help)
+        if PSS.Postcard then PSS.Postcard:Show() end
     elseif msg == "fps" or msg:match("^fps %d+$") then
         if PSS.Profiler then PSS.Profiler:Fps(msg:match("%d+")) end
     elseif msg == "net" or msg == "network" then

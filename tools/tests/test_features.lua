@@ -2621,5 +2621,41 @@ try("pet teachers: Winterspring Owl", function()
   ok(not claw and dive, "Winterspring Owl: no Claw, still Dive 3")
 end)
 
+-- The Christmas postcard (2026-12-23): December 25-30, once per account and year.
+try("christmas postcard", function()
+  local PC = PSS.Postcard
+  local oldDate = date
+  local function day(m, d) date = function(f) if f == "*t" then return {year = 2026, month = m, day = d, hour = 12} end return "" end end
+  local function shown() return PC.frame and PC.frame:IsShown() or false end
+  if PC.frame then PC.frame:Hide() end
+  PetSkillScoutDB.postcardXmas2026 = nil
+  day(12, 24); PC:Try()
+  ok(not shown(), "December 24: no postcard")
+  day(1, 26); PC:Try()
+  ok(not shown(), "January 26: no postcard")
+  day(12, 25); PC:Try()
+  ok(shown() and PetSkillScoutDB.postcardXmas2026 == true, "December 25: shown and remembered for this year")
+  ok(PC.frame.pic ~= nil, "the picture is on the card")
+  PC.frame:Hide()
+  day(12, 28); PC:Try()
+  ok(not shown(), "once per account: not again on December 28")
+  PetSkillScoutDB.postcardXmas2026 = nil
+  local oldIC = InCombatLockdown
+  InCombatLockdown = function() return true end
+  day(12, 30); PC:Try()
+  ok(not shown() and not PetSkillScoutDB.postcardXmas2026, "in a fight: not yet")
+  InCombatLockdown = oldIC
+  MOCK.Fire("PLAYER_REGEN_ENABLED")
+  ok(shown() and PetSkillScoutDB.postcardXmas2026 == true, "after the fight: shown")
+  PC.frame:Hide()
+  -- the preview command remembers nothing
+  PetSkillScoutDB.postcardXmas2026 = nil
+  day(6, 1)
+  SlashCmdList.PETSKILLSCOUT("postcard")
+  ok(shown() and PetSkillScoutDB.postcardXmas2026 == nil, "/pss postcard: shown any day, nothing remembered")
+  PC.frame:Hide()
+  date = oldDate
+end)
+
 print(string.format("passed %d, failed %d", pass, fail))
 if fail > 0 then os.exit(1) end
