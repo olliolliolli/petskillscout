@@ -206,6 +206,9 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.247
+- Data update 2026-12-22: Hyjal Summit raid quests, quest objective types, more Forever gear.
+
 3.7.246
 - Quest titles and giver names from other hunters only in your game language.
 - Data update 2026-12-20: quests and gear.
