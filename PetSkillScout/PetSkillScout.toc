@@ -8,7 +8,7 @@
 ## Category: Gameplay
 ## IconTexture: Interface\AddOns\PetSkillScout\Textures\PetSkillScoutLogo
 ## X-License: All Rights Reserved (see LICENSE.txt)
-## X-Donate: https://buymeacoffee.com/darthrev1
+## X-Donate: https://ko-fi.com/darthrev1 https://buymeacoffee.com/darthrev1
 Core.lua
 Credit.lua
 Data.lua

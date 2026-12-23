@@ -203,7 +203,7 @@ by Nakroma / nexus-devs (https://github.com/nexus-devs/wow-classic-items),
 MIT licence - the licence text is in GearData-LICENSE.txt.
 
 SUPPORT THE AUTHOR
-If you enjoy PetSkillScout: https://buymeacoffee.com/darthrev1
+If you enjoy PetSkillScout: https://ko-fi.com/darthrev1 or https://buymeacoffee.com/darthrev1
 
 CHANGELOG
 3.7.248
