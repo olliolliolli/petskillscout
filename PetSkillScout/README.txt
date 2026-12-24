@@ -206,6 +206,9 @@ SUPPORT THE AUTHOR
 If you enjoy PetSkillScout: https://ko-fi.com/darthrev1 or https://buymeacoffee.com/darthrev1
 
 CHANGELOG
+3.7.249
+- Data update 2026-12-24: quests and gear (Hyjal Summit raid gear).
+
 3.7.248
 - Data update 2026-12-23: quests and gear.
 
